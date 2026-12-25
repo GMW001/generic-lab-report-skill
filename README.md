@@ -1,4 +1,4 @@
-# lab-report-skill
+# 通用实验报告生成 Skill（generic-lab-report-skill）
 
 通用实验报告生成 Skill 的新仓库（v0.29.0 原型）。
 
