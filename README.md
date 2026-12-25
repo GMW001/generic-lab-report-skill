@@ -1,6 +1,6 @@
 # lab-report-skill
 
-通用实验报告生成 Skill 的新仓库（v0.11.0 原型）。
+通用实验报告生成 Skill 的新仓库（v0.12.0 原型）。
 
 目标：不再绑定数据结构课程。AI 从用户上传的模板学习版式、可填部分、字体行距、截图/流程图选项和少量正式表达偏好，保存到用户本地档案；后续同一模板直接复用。学术风格固定，个人文风弱化；只在与其他人的报告比较时做防雷同检查。
 
@@ -29,6 +29,7 @@
 - `core/validators.py`：渲染后验证——非 `document.xml` 的 zip 部件逐字节不变、未选区域文字不变、选中区域无占位符、同一段不能挤入两个编号条目（`1. ... 2. ...`）；
 - `core/usage.py`：后续使用——按模板查档案、生成“本次使用《…》…”回显、解析本次临时填充范围、更新“以后默认”填充范围并写回 `fill_scope.json`；
 - `core/deai.py`：范围感知的 AI 格式痕迹清理——移除 emoji、Markdown 残留、零宽字符、装饰符号；`·` 做上下文判断（人名/化学式保护）；“综上所述”等套话只警告不删除；**自动跳过标签为附录/源码/代码等的 part**；只清理正文内容，不改模板固定文字与代码；
+- deai 已接入渲染：`render --deai` 在写 Word 前自动清理正文（跳过代码 part），可加 `--deai-report` 保存清理报告；不再需要手动把 `deai-content` 的输出转给 `render`；
 - `domains/pdsu-data-structures/`：保留的 v1.3.41 数据结构专用版领域包（原始自动填充、流程图、截图、防雷同能力完整保留）。
 
 尚未实现（见设计文档第 14 节）：
@@ -51,6 +52,8 @@ python core/cli.py parts contract.json --out contract_with_parts.json
 python core/cli.py render <模板.docx> contract_with_parts.json content.json --out report.docx
 python core/cli.py render <模板.docx> contract_with_parts.json content.json \
   --out report.docx --typography <profile>/typography.json
+python core/cli.py render <模板.docx> contract_with_parts.json content.json \
+  --out report.docx --deai --deai-report deai-report.json
 # 首次学习：查档案 → 草稿 → 用户确认后 accept → finalize
 python core/cli.py lookup <模板.docx> --course 数据结构 --report-type 实验报告
 python core/cli.py draft <模板.docx> --course 数据结构 --report-type 实验报告 \
@@ -92,7 +95,7 @@ python -m unittest discover -s tests -v
 
 `use` 返回 `status=matched / no_profile / ambiguous`；`--only` 只影响本次，不改档案默认；`set-default` 才会写回 `fill_scope.json`。回显行会在每次生成时以“本次使用《模板》……”开头。
 
-`deai-content` 在 `render` 之前清理生成正文：默认按 part 标签跳过代码/附录内容，也可用 `--code-ids` 显式指定；输出清理后的内容 JSON 与清理报告。它是**格式残留清理 + 提示**，不承诺绕过 AIGC 检测，也不会自动删除“综上所述”等文风问题句子。
+`deai-content` 可单独在 `render` 之前清理生成正文：默认按 part 标签跳过代码/附录内容，也可用 `--code-ids` 显式指定；输出清理后的内容 JSON 与清理报告。**`render --deai` 已把同一步自动接入渲染流程**，并可用 `--deai-report` 留下报告。它是**格式残留清理 + 提示**，不承诺绕过 AIGC 检测，也不会自动删除“综上所述”等文风问题句子。
 
 ## 目录
 

@@ -1,11 +1,11 @@
 ---
 name: lab-report-skill
-description: 通用实验报告生成 Skill。第一次使用时学习用户上传的 Word 模板、可填部分、字体行距、截图/流程图选项和少量正式表达偏好；保存到本地档案，后续同一模板直接复用。支持任意课程的实验报告或课程设计，不限于数据结构。当用户要求写实验报告、课程设计报告，或上传新的报告模板时使用。这是 v0.11.0 原型：模板解析、默认设置、草稿/确认/设置与部分编辑/样品修订确认/保存档案、后续使用回显与样式变更检测、填充计划、通用 DOCX 填充器与字体行距应用、渲染后验证和范围感知 deai 已实现，完整领域适配仍在开发中。
-version: "0.11.0"
+description: 通用实验报告生成 Skill。第一次使用时学习用户上传的 Word 模板、可填部分、字体行距、截图/流程图选项和少量正式表达偏好；保存到本地档案，后续同一模板直接复用。支持任意课程的实验报告或课程设计，不限于数据结构。当用户要求写实验报告、课程设计报告，或上传新的报告模板时使用。这是 v0.12.0 原型：模板解析、默认设置、草稿/确认/设置与部分编辑/样品修订确认/保存档案、后续使用回显与样式变更检测、填充计划、通用 DOCX 填充器与字体行距应用、渲染后验证和接入渲染的范围感知 deai 已实现，完整领域适配仍在开发中。
+version: "0.12.0"
 license: MIT
 ---
 
-# 通用实验报告 Skill（v0.11.0 原型）
+# 通用实验报告 Skill（v0.12.0 原型）
 
 完整设计以 `docs/通用实验报告Skill设计方案.md` 为准。该文件记录首次学习、默认优先、低置信度确认、部分填充、文字换行、代码边框、学术风格、开放章节、去 AI 痕迹和实现路线。
 
@@ -102,7 +102,7 @@ license: MIT
   python core/cli.py deai-content content.json contract_with_parts.json --out content_clean.json
   ```
 
-  它会清理 emoji、Markdown 残留、零宽字符等；`·` 按上下文判断（人名/化学式保护）；“综上所述”等套话只给 warnings 不删除；默认跳过标签含附录/源码/代码的 part，可用 `--code-ids` 显式指定。不要误改代码、模板固定文字和开发流程的 `→`。这是格式残留检查，不承诺规避 AIGC 检测。
+  也可以直接在 `render` 时用 `--deai` 自动完成同一清理（可加 `--deai-report` 保存报告），推荐默认用这个；`deai-content` 用于需要提前查看清理结果的场景。它会清理 emoji、Markdown 残留、零宽字符等；`·` 按上下文判断（人名/化学式保护）；“综上所述”等套话只给 warnings 不删除；默认跳过标签含附录/源码/代码的 part，可用 `--code-ids` 显式指定。不要误改代码、模板固定文字和开发流程的 `→`。这是格式残留检查，不承诺规避 AIGC 检测。
 
 ## 领域能力
 
@@ -118,6 +118,7 @@ python core/cli.py parts contract.json --out contract_with_parts.json
 python core/cli.py plan contract.json --request "只填第 4、6 部分"
 python core/cli.py render <template.docx> contract_with_parts.json content.json --out out.docx
 python core/cli.py render <template.docx> contract_with_parts.json content.json --out out.docx --typography <profile>/typography.json
+python core/cli.py render <template.docx> contract_with_parts.json content.json --out out.docx --deai --deai-report deai-report.json
 python core/cli.py verify <template.docx> out.docx contract_with_parts.json
 python core/cli.py use <模板.docx> --course <课程> --report-type <报告类型> [--only "第 4、6 部分"]
 python core/cli.py set-default <模板.docx> --course <课程> --report-type <报告类型> --request "第 4、6 部分"

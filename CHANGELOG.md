@@ -1,5 +1,15 @@
 # 更新记录
 
+## 0.12.0（2026-12-25）
+
+- `core/cli.py` 的 `render` 新增 `--deai` 与 `--deai-report PATH`：
+  - 在写 Word 之前调用 `clean_content`，按 part 标签自动跳过代码/附录；
+  - 渲染结果 JSON 的 `deai` 字段记录 changed/skipped/hits/warnings；
+  - `--deai-report` 保存完整清理结果（含清理后的 content）；
+  - 修正未提供 `--deai` 却传 `--deai-report` 的调用（argparse 报错）。
+- 新增 CLI 集成测试：带 emoji/Markdown 的正文被清理、附录代码原文不动、报告落盘；
+- 单元测试共 51 项通过。
+
 ## 0.11.0（2026-12-25）
 
 - 字体行距覆盖真正写入 Word（`core/renderer.py`）：

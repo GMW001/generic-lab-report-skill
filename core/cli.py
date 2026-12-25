@@ -73,6 +73,9 @@ def main(argv=None):
     p.add_argument("--out", required=True)
     p.add_argument("--only", help="只写这些 part id，逗号分隔；默认全部 fillable")
     p.add_argument("--typography", help="可选：字体行距覆盖 JSON（{body:{...}, heading:{...}} 或带 overrides 的档案）")
+    p.add_argument("--deai", action="store_true",
+                   help="渲染前自动运行范围感知 deai 清理（跳过代码/附录部分）")
+    p.add_argument("--deai-report", help="可选：--deai 的清理报告 JSON 写到此路径")
 
     p = sub.add_parser("lookup", help="按模板结构指纹查已有档案")
     p.add_argument("template")
@@ -210,9 +213,22 @@ def main(argv=None):
         content = _read_json(args.content)
         selected = [x.strip() for x in args.only.split(",") if x.strip()] if args.only else None
         typography = _read_json(args.typography) if args.typography else None
+        deai_summary = None
+        if args.deai_report and not args.deai:
+            ap.error("--deai-report 需要同时提供 --deai")
+        if args.deai:
+            cleaned = clean_content(content, contract.get("parts", []))
+            content = cleaned["content"]
+            deai_summary = {k: v for k, v in cleaned.items() if k != "content"}
+            if args.deai_report:
+                Path(args.deai_report).write_text(
+                    json.dumps(cleaned, ensure_ascii=False, indent=2) + "\n",
+                    encoding="utf-8")
         result = render_document(args.template, args.out, contract,
                                  contract.get("parts", []), content, selected,
                                  typography=typography)
+        if deai_summary is not None:
+            result["deai"] = deai_summary
         print(json.dumps(result, ensure_ascii=False, indent=2))
         return 0
     elif args.command == "lookup":

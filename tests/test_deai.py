@@ -10,6 +10,10 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
 from core.deai import clean_content, clean_text  # noqa: E402
+from core.contract_tools import make_parts  # noqa: E402
+from core.template_parser import inspect_template  # noqa: E402
+
+SAMPLE = ROOT / "domains" / "pdsu-data-structures" / "assets" / "report_base.docx"
 
 
 class DeaiTests(unittest.TestCase):
@@ -76,6 +80,35 @@ class DeaiTests(unittest.TestCase):
         self.assertEqual(cleaned["p2"], content["p2"])
         report = json.loads(r.stdout)
         self.assertEqual(report["skipped_code_part_ids"], ["p2"])
+
+    def test_cli_render_with_deai_cleans_prose_and_skips_appendix(self):
+        c = inspect_template(SAMPLE)
+        prose = next(r for r in c["regions"] if "实验设计方案" in r["text"])
+        appendix = next(r for r in c["regions"] if "附录" in r["text"])
+        parts = make_parts(c, [prose["id"], appendix["id"]])
+        c["parts"] = parts
+        contract = self.tmp / "contract.json"
+        content = self.tmp / "content.json"
+        out = self.tmp / "out.docx"
+        report_path = self.tmp / "deai-report.json"
+        contract.write_text(json.dumps(c, ensure_ascii=False), encoding="utf-8")
+        raw = {parts[0]["id"]: "**重点**✨", parts[1]["id"]: "// ✨ 代码\n#include <iostream>"}
+        content.write_text(json.dumps(raw, ensure_ascii=False), encoding="utf-8")
+        r = subprocess.run([sys.executable, str(ROOT / "core" / "cli.py"), "render",
+                            str(SAMPLE), str(contract), str(content), "--out", str(out),
+                            "--deai", "--deai-report", str(report_path)],
+                           capture_output=True, text=True, encoding="utf-8", errors="replace")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        result = json.loads(r.stdout)
+        self.assertEqual(result["deai"]["changed_part_ids"], [parts[0]["id"]])
+        self.assertEqual(result["deai"]["skipped_code_part_ids"], [parts[1]["id"]])
+        self.assertTrue(report_path.is_file())
+        after = inspect_template(out)
+        by_loc = {json.dumps(x["locator"], sort_keys=True): x for x in after["regions"]}
+        prose_after = by_loc[json.dumps(prose["locator"], sort_keys=True)]
+        appendix_after = by_loc[json.dumps(appendix["locator"], sort_keys=True)]
+        self.assertEqual(prose_after["text"], "重点")
+        self.assertEqual(appendix_after["text"], raw[parts[1]["id"]])
 
 
 if __name__ == "__main__":
