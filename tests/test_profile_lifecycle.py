@@ -9,6 +9,7 @@ sys.path.insert(0, str(ROOT))
 
 from core.onboarding import (  # noqa: E402
     accept_draft,
+    accept_typography_recommendation,
     approve_sample,
     create_draft,
     finalize_draft,
@@ -39,6 +40,7 @@ class ProfileLifecycleTests(unittest.TestCase):
     def _make_profile(self, user):
         draft = create_draft(SAMPLE, "数据结构", "实验报告", user=user,
                              region_ids=[self.region["id"]])
+        accept_typography_recommendation(draft)
         submit_sample(draft, {"sample": "示例"})
         approve_sample(draft)
         return finalize_draft(accept_draft(draft), self.root)

@@ -1,5 +1,18 @@
 # 更新记录
 
+## 0.29.0（2026-12-26）
+
+- 首次学习新增字体/字号/行间距确认题：
+  - `ensure_typography_question(draft)` 由 `create_draft` 自动调用（推荐“沿用模板字体、字号和行间距”）；问题列出模板线索并必须回答后才能 accept；
+  - `accept_typography_recommendation(draft)` 便于接受推荐；回答推荐不会改变设置/不会让样品失效；
+  - 用户回复自定义字体/字号/行间距时，`answer` 会记录回答并标 `setting_applied=false`；随后用 `set-setting --key typography --value '<JSON>'` 写入；
+  - typography 行距线索转成易读格式（如 `400/exact` → `20pt 固定值`、`360/auto` → `1.50 倍`）；
+- 修复 CLI 尾部 `args.out` 缺陷（所有不写 JSON 文件的命令现在都显式打印 JSON 并返回）：
+  - `flowchart-render`、`profile-list`、`profile-delete`、`profile-edit`、`profile-history`、`profile-rollback`、`flowchart-embed`；
+  - `profile-edit` 不再把结果 JSON 覆盖到 draft 文件上；`flowchart-embed` 不再把结果 JSON 覆盖到输出 docx 上；
+  - 尾部通用输出增加 `getattr(args, "out", None)` 防护；
+- 新增 7 项测试（2 项 typography 询问 + 5 项 CLI 尾部回归）；单元测试共 116 项通过。
+
 ## 0.28.1（2026-12-26）
 
 - 在真实 PyCharm 2026.2.1 完成验收（Windows 2560×1600 @150% 缩放）：

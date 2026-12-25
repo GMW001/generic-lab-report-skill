@@ -11,6 +11,7 @@ sys.path.insert(0, str(ROOT))
 
 from core.onboarding import (  # noqa: E402
     accept_draft,
+    accept_typography_recommendation,
     add_part,
     approve_sample,
     create_draft,
@@ -38,6 +39,7 @@ class PartEditTests(unittest.TestCase):
         ]
         self.draft = create_draft(SAMPLE, "数据结构", "实验报告", user="测试",
                                   region_ids=[self.regions[0]["id"]])
+        accept_typography_recommendation(self.draft)
         self.part1 = self.draft["contract"]["parts"][0]["id"]
 
     def tearDown(self):

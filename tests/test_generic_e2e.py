@@ -15,6 +15,7 @@ from core.onboarding import (  # noqa: E402
     create_draft,
     finalize_draft,
     get_setting_items,
+    pending_confirmations,
     render_sample_preview,
     set_setting,
     submit_sample,
@@ -54,6 +55,10 @@ class GenericChemistryEndToEnd(unittest.TestCase):
         self.assertEqual([x["key"] for x in get_setting_items(draft)],
                          ["fill_scope", "numbering", "typography", "writing_style",
                           "screenshot", "flowchart", "screenshot_mode"])
+        tq = next(q for q in pending_confirmations(draft) if q["target"] == "typography")
+        self.assertIn("字体", tq["question"])
+        self.assertIn("行间距", tq["question"])
+        answer_confirmation(draft, tq["id"])
 
         # A low-confidence question bound to a setting applies on answer.
         set_setting(draft, "screenshot", "auto")

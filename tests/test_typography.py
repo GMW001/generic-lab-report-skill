@@ -90,11 +90,13 @@ class TypographyApplyTests(unittest.TestCase):
             self._render({"body": {"no_such_field": 1}})
 
     def test_profile_typography_artifact_marks_custom(self):
-        from core.onboarding import (accept_draft, approve_sample, create_draft,
+        from core.onboarding import (accept_draft, accept_typography_recommendation,
+                                     approve_sample, create_draft,
                                      finalize_draft, set_setting, submit_sample)
         from core.profile_store import ProfileStore
         d = create_draft(SAMPLE, "数据结构", "实验报告", user="测试",
                          region_ids=[self.region["id"]])
+        accept_typography_recommendation(d)
         set_setting(d, "typography", self.spec)
         self.assertEqual(d["settings"]["typography"]["value"], self.spec)
         self.assertEqual(d["settings"]["typography"]["display"], "自定义字体行距")

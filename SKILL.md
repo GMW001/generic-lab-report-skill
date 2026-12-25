@@ -1,11 +1,11 @@
 ---
 name: lab-report-skill
-description: 通用实验报告生成 Skill。第一次使用时学习用户上传的 Word 模板、可填部分、字体行距、截图/流程图选项和少量正式表达偏好；保存到本地档案，后续同一模板直接复用。支持任意课程的实验报告或课程设计，不限于数据结构。当用户要求写实验报告、课程设计报告，或上传新的报告模板时使用。这是 v0.28.1 原型：模板解析（含嵌套表格/文本框/内容控件/页眉页脚）、默认设置、草稿/确认/设置与部分编辑、样品预览与修订确认、保存档案、档案修改/生命周期/历史回滚、后续使用回显与样式变更检测、填充计划、通用 DOCX 填充器与字体行距/Word 自动编号应用、内容级审计、渲染后验证、接入渲染的范围感知 deai、流程图渲染/嵌入与资产计划、Windows 截屏、Agent 可自适配的截图配方/截图方式选择/统一截图流程、PNG 嵌入与题注、Code::Blocks 自动截图适配和一键 generate 管线已实现，并用化学实验报告模板做了非数据结构端到端验证；PyCharm 2026.2.1 已完成实机验收，完整领域适配仍在开发中。
-version: "0.28.1"
+description: 通用实验报告生成 Skill。第一次使用时学习用户上传的 Word 模板、可填部分、字体行距、截图/流程图选项和少量正式表达偏好；保存到本地档案，后续同一模板直接复用。支持任意课程的实验报告或课程设计，不限于数据结构。当用户要求写实验报告、课程设计报告，或上传新的报告模板时使用。这是 v0.29.0 原型：模板解析（含嵌套表格/文本框/内容控件/页眉页脚）、默认设置、字体/字号/行间距首次确认、草稿/确认/设置与部分编辑、样品预览与修订确认、保存档案、档案修改/生命周期/历史回滚、后续使用回显与样式变更检测、填充计划、通用 DOCX 填充器与字体行距/Word 自动编号应用、内容级审计、渲染后验证、接入渲染的范围感知 deai、流程图渲染/嵌入与资产计划、Windows 截屏、Agent 可自适配的截图配方/截图方式选择/统一截图流程、PNG 嵌入与题注、Code::Blocks 自动截图适配和一键 generate 管线已实现，并用化学实验报告模板做了非数据结构端到端验证；PyCharm 2026.2.1 已完成实机验收，完整领域适配仍在开发中。
+version: "0.29.0"
 license: MIT
 ---
 
-# 通用实验报告 Skill（v0.28.1 原型）
+# 通用实验报告 Skill（v0.29.0 原型）
 
 完整设计以 `docs/通用实验报告Skill设计方案.md` 为准。该文件记录首次学习、默认优先、低置信度确认、部分填充、文字换行、代码边框、学术风格、开放章节、去 AI 痕迹和实现路线。
 
@@ -37,9 +37,9 @@ license: MIT
 3. 阅读 `inspect` 的候选区域与 `draft` 的 `summary_lines`，按设计方案向用户展示：
    - 模板名称、结构指纹；
    - 候选可填部分及模板实际顺序（编号不写死，先显示建议）；
-   - 默认填充范围、字体行距、截图/流程图默认、固定学术风格；
+   - 默认填充范围、模板检测到的字体/字号/行间距线索、截图/流程图默认、固定学术风格；
    - 低置信度且会影响结果的项目，集中列入“需确认清单”，附推荐答案，最多 3～5 项。
-4. 低置信度且会影响结果的事项用 `ask` 加入“需确认清单”（`create_draft` 未传 `--ids` 时会自动加入“自动选择候选部分”的 q1）；每项带推荐答案，最多保留 3～5 项。
+4. 低置信度且会影响结果的事项用 `ask` 加入“需确认清单”。`create_draft` 会自动加入：未传 `--ids` 时的“自动选择候选部分”、截图开启时的“截图方式”、以及**每次首次学习的“字体、字号、行间距”确认题**（推荐沿用模板）；每项带推荐答案，最多保留 3～5 项。字体/字号/行间距必须让用户明确确认，不能只展示在汇总里。
 5. 用户不调整就按默认生成样品；用户可按汇总卡设置编号修改草稿：
 
    ```bash
@@ -51,7 +51,7 @@ license: MIT
 
    `settings` 返回的 index 是设置序号，与可填部分的 `display_no` 不同；“只填第 2 部分”里的 2 指模板已确认的部分编号。用户说某部分改名、改编号、不填时，用 `part-list` 查看后 `part-set`；需要新增/删除部分用 `part-add` / `part-remove`。
 
-   若用户要改字体行距，用 `typography` 设置（字典会经过校验）：`{"heading": {...}, "body": {...}}`，可用字段 `east_asia_font`、`latin_font`、`size_pt`、`bold`、`line_spacing_pt`、`line_rule`、`first_line_chars`、`alignment`、`space_before_pt`、`space_after_pt`。也可写 `"inherit_template"` 恢复沿用模板。渲染时传 `--typography <profile>/typography.json`。
+   若用户要改字体/字号/行间距：先 `answer` 记录其回答（如果直接回复了自定义内容，`answer` 会记录但把 `setting_applied` 标为 false），再按用户要求构造 `typography` 设置并写入：`{"heading": {...}, "body": {...}}`，可用字段 `east_asia_font`、`latin_font`、`size_pt`、`bold`、`line_spacing_pt`、`line_rule`、`first_line_chars`、`alignment`、`space_before_pt`、`space_after_pt`。也可写 `"inherit_template"` 恢复沿用模板。渲染时传 `--typography <profile>/typography.json`。
 
    ```bash
    python core/cli.py part-list draft.json
@@ -289,8 +289,8 @@ python -m unittest discover -s tests -v
 ### 待确认事项规则
 
 - `needs_confirmation[]` 每项包含 `id`、`question`、`recommendation`、`target`、`impact`、`setting_value`、`status`、`answer`；未确认时 `status="pending"`。
-- `create_draft` 若未传 `--ids`，会自动选择所有非空区域并生成 q1 待确认；传了 `--ids` 表示用户/你已经确认候选部分。
+- `create_draft` 若未传 `--ids`，会自动选择所有非空区域并生成“候选部分”待确认；传了 `--ids` 表示用户/你已经确认候选部分。无论如何，创建草稿都会自动加入一道 `target=typography` 的“字体、字号、行间距”确认题。
 - 每个问题带推荐答案，用户可回复“全部按推荐”；此时运行 `accept draft.json --use-recommendations` 将全部待确认项标为已确认。否则逐项 `answer`。
-- 如果 `target` 是草稿已有的设置 key（fill_scope、screenshot、flowchart、typography 等），`answer_confirmation` 会通过 `set_setting` 自动应用答案；`ask` 可加 `--setting-value` 提供与自然语言推荐答案对应的确切值。target 不是设置（如 `parts`）时只记录答案，需要再用 part-set/set-setting 应用。若自动应用改变了设置，已批准/待确认的样品会变成 `stale`，要重新 sample → approve-sample。
+- 如果 `target` 是草稿已有的设置 key（fill_scope、screenshot、flowchart、typography 等），`answer_confirmation` 会通过 `set_setting` 自动应用答案；`ask` 可加 `--setting-value` 提供与自然语言推荐答案对应的确切值。target 不是设置（如 `parts`）时只记录答案，需要再用 part-set/set-setting 应用。若 `target=typography` 的自定义回答不能被自动识别，`answer` 会记录回答并标 `setting_applied=false`，随后请用 `set-setting --key typography --value '<JSON>'` 写入规格。若自动应用改变了设置，已批准/待确认的样品会变成 `stale`，要重新 sample → approve-sample。
 - `finalize` 会拒绝任何仍有 pending 事项的草稿，即使被错误标为 accepted。
 - 低置信度但不影响结果的事项只展示为建议，不要加入必须确认的清单，也不写入正式档案。

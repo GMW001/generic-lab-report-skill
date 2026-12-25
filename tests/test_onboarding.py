@@ -33,9 +33,17 @@ SAMPLE = ROOT / "domains" / "pdsu-data-structures" / "assets" / "report_base.doc
 
 
 def _with_approved_sample(draft):
+    _accept_typography(draft)
     submit_sample(draft, {"sample": "示例样品"})
     approve_sample(draft)
     return draft
+
+
+def _accept_typography(draft):
+    for q in pending_confirmations(draft):
+        if q.get("target") == "typography":
+            return answer_confirmation(draft, q["id"])
+    return None
 
 
 class OnboardingTests(unittest.TestCase):
@@ -109,7 +117,7 @@ class OnboardingTests(unittest.TestCase):
              "--user", "测试", "--ids", self.region["id"], "--out", str(draft)],
             ["sample", str(draft), str(sample)],
             ["approve-sample", str(draft)],
-            ["accept", str(draft)],
+            ["accept", str(draft), "--use-recommendations"],
             ["finalize", str(draft)],
             ["lookup", str(SAMPLE), "--course", "数据结构", "--report-type", "实验报告"],
         ]
@@ -124,7 +132,9 @@ class OnboardingTests(unittest.TestCase):
 
     def test_automatic_parts_selection_needs_confirmation(self):
         draft = create_draft(SAMPLE, "数据结构", "实验报告", user="测试")
-        self.assertEqual(len(pending_confirmations(draft)), 1)
+        pending = pending_confirmations(draft)
+        self.assertEqual(len(pending), 2)
+        self.assertEqual({q["target"] for q in pending}, {"parts", "typography"})
         self.assertIn("需你确认", "\n".join(draft["summary_lines"]))
         _with_approved_sample(draft)
         with self.assertRaises(ValueError):
@@ -135,13 +145,42 @@ class OnboardingTests(unittest.TestCase):
         self.assertEqual(accepted["needs_confirmation"][0]["resolution"],
                          "accepted_recommendation")
 
+    def test_typography_question_asks_font_size_and_line_spacing(self):
+        draft = create_draft(SAMPLE, "数据结构", "实验报告", user="测试",
+                             region_ids=[self.region["id"]])
+        q = next(q for q in pending_confirmations(draft)
+                 if q.get("target") == "typography")
+        self.assertIn("字体", q["question"])
+        self.assertIn("字号", q["question"])
+        self.assertIn("行间距", q["question"])
+        self.assertEqual(q["setting_value"], "inherit_template")
+        answered = answer_confirmation(draft, q["id"])
+        self.assertEqual(answered["status"], "confirmed")
+        self.assertEqual(answered["answer"], "沿用模板字体、字号和行间距")
+        self.assertEqual(draft["settings"]["typography"]["value"], "inherit_template")
+        self.assertEqual(pending_confirmations(draft), [])
+
+    def test_typography_custom_reply_can_be_applied_after_recording(self):
+        draft = create_draft(SAMPLE, "数据结构", "实验报告", user="测试",
+                             region_ids=[self.region["id"]])
+        q = next(q for q in pending_confirmations(draft)
+                 if q.get("target") == "typography")
+        answered = answer_confirmation(draft, q["id"], "我想换成宋体小四，1.5 倍行距")
+        self.assertEqual(answered["resolution"], "user_answer")
+        self.assertFalse(answered["setting_applied"])
+        set_setting(draft, "typography", {"body": {"east_asia_font": "宋体",
+                                                   "size_pt": 12}})
+        self.assertEqual(draft["settings"]["typography"]["value"]["body"]["east_asia_font"],
+                         "宋体")
+
     def test_answer_confirmation_records_decision_and_updates_summary(self):
         draft = create_draft(SAMPLE, "数据结构", "实验报告", user="测试",
                              region_ids=[self.region["id"]])
+        _accept_typography(draft)
         qid = add_confirmation(draft, "截图不确定？", "不生成截图",
                                target="screenshot", impact="截图默认")
-        self.assertEqual(qid, "q1")
-        self.assertIn("Q1：截图不确定？", "\n".join(draft["summary_lines"]))
+        self.assertEqual(qid, "q2")
+        self.assertIn("Q2：截图不确定？", "\n".join(draft["summary_lines"]))
         q = answer_confirmation(draft, qid, "生成截图")
         self.assertEqual(q["status"], "confirmed")
         self.assertEqual(q["answer"], "生成截图")
@@ -165,6 +204,7 @@ class OnboardingTests(unittest.TestCase):
     def test_setting_change_invalidates_approved_sample(self):
         draft = create_draft(SAMPLE, "数据结构", "实验报告", user="测试",
                              region_ids=[self.region["id"]])
+        _accept_typography(draft)
         submit_sample(draft, {"sample": "按旧设置的样品"})
         approve_sample(draft)
         set_setting(draft, "screenshot", "auto")
@@ -179,6 +219,7 @@ class OnboardingTests(unittest.TestCase):
     def test_recommendation_that_changes_setting_requires_new_sample(self):
         draft = create_draft(SAMPLE, "数据结构", "实验报告", user="测试",
                              region_ids=[self.region["id"]])
+        _accept_typography(draft)
         submit_sample(draft, {"sample": "按旧设置的样品"})
         approve_sample(draft)
         add_confirmation(draft, "是否需要截图？", "自动生成截图",
@@ -201,6 +242,7 @@ class OnboardingTests(unittest.TestCase):
     def test_accept_requires_approved_sample(self):
         draft = create_draft(SAMPLE, "数据结构", "实验报告", user="测试",
                              region_ids=[self.region["id"]])
+        _accept_typography(draft)
         with self.assertRaises(ValueError):
             accept_draft(draft)
         submit_sample(draft, {"sample": "第一版样品"})
@@ -212,6 +254,7 @@ class OnboardingTests(unittest.TestCase):
     def test_sample_revision_feedback_and_finalize(self):
         draft = create_draft(SAMPLE, "数据结构", "实验报告", user="测试",
                              region_ids=[self.region["id"]])
+        _accept_typography(draft)
         s1 = submit_sample(draft, {"sample": "第一版样品"})
         self.assertEqual((s1["revision"], s1["status"]), (1, "pending"))
         request_sample_revision(draft, "句子再短一些")

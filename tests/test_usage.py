@@ -13,6 +13,7 @@ sys.path.insert(0, str(ROOT))
 from core.contract_tools import make_parts  # noqa: E402
 from core.onboarding import (  # noqa: E402
     accept_draft,
+    accept_typography_recommendation,
     approve_sample,
     create_draft,
     finalize_draft,
@@ -39,6 +40,7 @@ class UsageTests(unittest.TestCase):
         self.parts = make_parts(contract, [r["id"] for r in self.regions])
         draft = create_draft(SAMPLE, "数据结构", "实验报告", user="测试",
                              region_ids=[r["id"] for r in self.regions])
+        accept_typography_recommendation(draft)
         submit_sample(draft, {"sample": "示例样品"})
         approve_sample(draft)
         self.saved = finalize_draft(accept_draft(draft), self.root)

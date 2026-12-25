@@ -213,9 +213,11 @@ def set_setting(draft, key, value, display=None, note=None):
         new_value = _normalize_screenshot_mode(value)
         new_display = display or _SCREENSHOT_MODE_DISPLAY[new_value]
     elif key == "typography":
-        if isinstance(value, str) and value.strip() in ("inherit_template", "沿用模板", "沿用"):
+        if isinstance(value, str) and (
+                value.strip() in ("inherit_template", "沿用模板", "沿用")
+                or "沿用" in value or "按模板" in value or "模板默认" in value):
             new_value = "inherit_template"
-            new_display = display or "沿用模板字体行距"
+            new_display = display or old.get("display") or "沿用模板字体行距"
         elif isinstance(value, dict):
             from .renderer import _normalize_typography
             _normalize_typography(value)
@@ -499,6 +501,40 @@ def ensure_screenshot_mode_question(draft):
     )
 
 
+def ensure_typography_question(draft):
+    """Ask the user to confirm the font / size / line-spacing choice.
+
+    Typography defaults come from template hints; they are high-confidence
+    guesses, not user decisions. The Skill must show this question before
+    accepting the draft.
+    """
+    settings = draft.get("settings", {})
+    if "typography" not in settings:
+        return None
+    for q in draft.get("needs_confirmation", []):
+        if q.get("target") == "typography":
+            return q.get("id") if q.get("status", "pending") == "pending" else None
+    display = settings.get("typography", {}).get("display") or "沿用模板字体、字号和行间距"
+    if display.startswith("沿用模板："):
+        display = display[len("沿用模板："):]
+    return add_confirmation(
+        draft,
+        "请确认字体、字号和行间距：%s。是否沿用模板？如需调整，请告诉我想用的字体、字号和行间距。" % display,
+        "沿用模板字体、字号和行间距",
+        target="typography",
+        impact="生成内容的字体、字号与行间距",
+        setting_value="inherit_template",
+    )
+
+
+def accept_typography_recommendation(draft):
+    """Answer the pending typography question with "沿用模板..."."""
+    for q in draft.get("needs_confirmation", []):
+        if q.get("target") == "typography" and q.get("status", "pending") == "pending":
+            return answer_confirmation(draft, q["id"])
+    return None
+
+
 def _apply_confirmation_setting(draft, q, answer):
     target = q.get("target")
     if target not in draft.get("settings", {}):
@@ -513,7 +549,15 @@ def _apply_confirmation_setting(draft, q, answer):
         value = q.get("setting_value")
     else:
         value = answer
-    setting = set_setting(draft, target, value, note="confirmation:%s" % q.get("id"))
+    try:
+        setting = set_setting(draft, target, value, note="confirmation:%s" % q.get("id"))
+    except ValueError:
+        if target == "typography":
+            q["setting_applied"] = False
+            q["setting_note"] = ("回答不是可自动识别的 typography 规格；请用 "
+                                 "set-setting --key typography --value '<JSON>' 写入自定义字体后继续")
+            return False
+        raise
     q["setting_applied"] = True
     q["applied_value"] = copy.deepcopy(setting.get("value"))
     return True
@@ -683,6 +727,7 @@ def create_draft(template_path, course, report_type, user="default",
             target="parts",
             impact="可填部分与编号",
         )
+    ensure_typography_question(draft)
     return draft
 
 

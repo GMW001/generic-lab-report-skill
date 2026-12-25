@@ -1,6 +1,6 @@
 # lab-report-skill
 
-通用实验报告生成 Skill 的新仓库（v0.28.1 原型）。
+通用实验报告生成 Skill 的新仓库（v0.29.0 原型）。
 
 目标：不再绑定数据结构课程。AI 从用户上传的模板学习版式、可填部分、字体行距、截图/流程图选项和少量正式表达偏好，保存到用户本地档案；后续同一模板直接复用。学术风格固定，个人文风弱化；只在与其他人的报告比较时做防雷同检查。
 
@@ -16,7 +16,7 @@
 - `core/settings_resolver.py`：按模板生成默认设置和汇总说明文字（全部填充、沿用模板字体行距、识别到截图/流程图要求则默认开启）；
 - `core/fill_planner.py`：按用户确认的部分编号/标题解析“只填第 4、6 部分”；
 - `core/profile_store.py`：用户档案与 `index.json` 的本地读写；
-- `core/onboarding.py`：首次学习草稿 `create_draft → load/save → 待确认事项 → accept_draft → finalize_draft`，以及按模板指纹查档案 `lookup_profiles`；低置信度项可用 `add_confirmation` 加入汇总卡，未确认时 `accept_draft` 会拒绝；`accept_draft(use_recommendations=True)` 对应“用户全部按推荐”；
+- `core/onboarding.py`：首次学习草稿 `create_draft → load/save → 待确认事项 → accept_draft → finalize_draft`，以及按模板指纹查档案 `lookup_profiles`；低置信度项可用 `add_confirmation` 加入汇总卡，未确认时 `accept_draft` 会拒绝；`accept_draft(use_recommendations=True)` 对应“用户全部按推荐”；首次学习自动加入“字体、字号、行间距”确认题（推荐沿用模板，`ensure_typography_question` / `accept_typography_recommendation`）；
 - 草稿设置可修改：`get_setting_items`、`set_setting`、`set_setting_by_index`；`fill_scope` 支持“只填第 X 部分”解析并写入档案 `fill_scope.json`，截图/流程图可切换 auto/off，全部修改记录在 `setting_changes`，设置汇总卡会重算；
 - 样品流程：`submit_sample` → 用户确认 → `approve_sample`；用户不满意时 `request_sample_revision` 记录反馈，下一版 revision 递增；`accept_draft`/`finalize_draft` 现在要求样品已 `approved`；样品的修改意见写入正式档案的 `feedback.jsonl`；
 - 样品预览：`render_sample_preview(draft, out_path)` / `sample-preview` 将 `sample.content`（必须是 `{part_id: 文本或行数组}` 映射）通过同一模板和当前 typography 渲染成 `sample_preview.docx`；在 `sample` 中写入 `preview_path`、`preview_rendered_at`；
@@ -43,6 +43,7 @@
 - 样式指纹：`inspect_template` 额外输出 `style_fingerprint`（字体/字号/行距、页面设置、styles/theme/fontTable 定义）；后续 `use` 遇到同结构但样式变化的模板会返回 `status=style_changed`，不复用旧档案；
 - 确认项自动应用：`add_confirmation` 可带 `setting_value`，`answer_confirmation` 若 `target` 是设置 key 会自动调用 `set_setting`；
 - 字体行距覆盖：`render_document(..., typography=...)` 支持 `heading/body` 两套 spec，将中文字体、西文字体、字号、加粗、行距、首行缩进、对齐、段前段后写入生成的段落（Word 的 rFonts/sz/b/spacing/ind/jc）；`typography="inherit_template"`/None 保持模板克隆样式不变；
+- 字体/字号/行间距询问：`create_draft` 会把模板检测到的字体、字号、行间距线索放进一道 `target=typography` 确认题，推荐“沿用模板字体、字号和行间距”；必须回答后才能 accept。用户自定义回答若不能自动解析，`answer` 会记录回答并标 `setting_applied=false`，随后用 `set-setting --key typography --value '<JSON>'` 写入自定义规格；
 - `core/contract_tools.py`：把候选区域生成待用户确认的 `parts` 草稿；
 - `core/renderer.py`：按已确认的 `parts` 和 locator 写入选中的顶层/嵌套表格单元格、正文段落、文本框、块级/内联内容控件、页眉页脚段落，保留未选区域；一般情况下只改 `word/document.xml`，选中页眉页脚时同时写回对应部件，`word_auto` 编号时新增/修改 numbering 部件；`numbering` 通过 `w:numPr` 应用；
 - `core/validators.py`：渲染后验证——未选中区域文字不变、选中区域无占位符、同一段不能挤入两个编号条目（`1. ... 2. ...`）；允许所选页眉页脚、自动编号和嵌图引起的合法部件变化，其余 zip 部件仍要求字节一致；
@@ -140,7 +141,7 @@ python core/cli.py codeblocks-capture --src-dir <ASCII源码目录> --bin-dir bi
 python -m unittest discover -s tests -v
 ```
 
-`inspect` 输出候选区域、结构指纹、样式指纹和样式线索；`parts` 和 `draft` 只生成草稿，未经用户确认不得当作正式编号表。`draft` 若不传 `--ids` 会自动把非空区域列为候选并生成一条待确认问题；低置信度项可用 `ask` 添加。`ask --setting-value` 可提供自然语言推荐对应的确切设置值；`answer` 的 target 是设置 key 时会自动应用答案到草稿设置，target 不是设置（如 `parts`）时只记录答案，需要自己用 `part-set`/`part-add`/`part-remove` 处理部分变更。`settings` 的编号是“设置编号”，与可填部分编号不同；如“只填第 2 部分”里的 2 指该模板中已确认的 `display_no`。`defaults` 生成默认设置和汇总文字；`render` 只填 JSON 中指定且有内容的部分。`verify` 成功退出码 0，有问题退出码 2；它还能检出“1. ... 2. ...”被合成一段的换行问题。**样品流程必须走 `sample → approve-sample`；用户反馈走 `revise-sample`。`accept_draft` 要求待确认事项清空、样品 approved，且样品未因设置/部分变更而 stale；`finalize` 同样拒绝未 accepted、有 pending 或样品未 approved 的草稿。** 用户档案默认写到 `LAB_REPORT_PROFILES_ROOT`，否则写到 `%LOCALAPPDATA%\lab-report-skill\profiles`（或在 Linux 的 XDG 数据目录）。
+`inspect` 输出候选区域、结构指纹、样式指纹和样式线索；`parts` 和 `draft` 只生成草稿，未经用户确认不得当作正式编号表。`draft` 若不传 `--ids` 会自动把非空区域列为候选并生成一条待确认问题；此外还会自动生成一道字体/字号/行间距确认题（推荐沿用模板），截图开启时另有截图方式确认题；低置信度项可用 `ask` 添加。`ask --setting-value` 可提供自然语言推荐对应的确切设置值；`answer` 的 target 是设置 key 时会自动应用答案到草稿设置，target 不是设置（如 `parts`）时只记录答案，需要自己用 `part-set`/`part-add`/`part-remove` 处理部分变更。`target=typography` 的自定义文字回答会记录但不会自动写入规格；请按用户回复用 `set-setting --key typography --value '<JSON>'` 应用后继续。`settings` 的编号是“设置编号”，与可填部分编号不同；如“只填第 2 部分”里的 2 指该模板中已确认的 `display_no`。`defaults` 生成默认设置和汇总文字；`render` 只填 JSON 中指定且有内容的部分。`verify` 成功退出码 0，有问题退出码 2；它还能检出“1. ... 2. ...”被合成一段的换行问题。**样品流程必须走 `sample → approve-sample`；用户反馈走 `revise-sample`。`accept_draft` 要求待确认事项清空、样品 approved，且样品未因设置/部分变更而 stale；`finalize` 同样拒绝未 accepted、有 pending 或样品未 approved 的草稿。** 用户档案默认写到 `LAB_REPORT_PROFILES_ROOT`，否则写到 `%LOCALAPPDATA%\lab-report-skill\profiles`（或在 Linux 的 XDG 数据目录）。
 
 样品要套模板出预览时，`sample content` 必须是 `{part_id: 文本或行数组}`；如果只是随便一个字符串，`submit_sample` 仍可记录，但 `sample-preview` 会要求 part 映射。
 

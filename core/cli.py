@@ -604,28 +604,42 @@ def main(argv=None):
     elif args.command == "profile-list":
         root = Path(args.profiles_root or default_profiles_root())
         result = ProfileStore(root).load_index()
+        print(json.dumps(result, ensure_ascii=False, indent=2))
+        return 0
     elif args.command == "profile-delete":
         root = Path(args.profiles_root or default_profiles_root())
         result = ProfileStore(root).delete_profile(args.id)
+        print(json.dumps(result, ensure_ascii=False, indent=2))
+        return 0
     elif args.command == "profile-edit":
         draft = reopen_profile(args.id, args.profiles_root)
         save_draft(draft, args.out)
         result = {"draft": args.out, "profile_id": args.id,
                   "profile_version": draft["profile_version"],
                   "summary_lines": draft["summary_lines"]}
+        print(json.dumps(result, ensure_ascii=False, indent=2))
+        return 0
     elif args.command == "profile-history":
         root = Path(args.profiles_root or default_profiles_root())
         result = {"profile_id": args.id,
                   "versions": ProfileStore(root).list_history(args.id)}
+        print(json.dumps(result, ensure_ascii=False, indent=2))
+        return 0
     elif args.command == "profile-rollback":
         root = Path(args.profiles_root or default_profiles_root())
         result = ProfileStore(root).rollback_profile(args.id, args.to_version)
+        print(json.dumps(result, ensure_ascii=False, indent=2))
+        return 0
     elif args.command == "flowchart-render":
         result = render_flowchart(args.spec, svg_path=args.svg, png_path=args.png,
                                   scale=args.scale)
+        print(json.dumps(result, ensure_ascii=False, indent=2))
+        return 0
     elif args.command == "flowchart-embed":
         contract = _read_json(args.contract)
         result = embed_flowchart(args.docx, contract, args.part, args.spec, args.out)
+        print(json.dumps(result, ensure_ascii=False, indent=2))
+        return 0
     elif args.command == "flowchart-check":
         spec = _read_json(args.spec)
         result = validate_flowchart_spec(spec)
@@ -720,7 +734,7 @@ def main(argv=None):
         print(json.dumps(result, ensure_ascii=False, indent=2))
         return 0
     text = json.dumps(result, ensure_ascii=False, indent=2) + "\n"
-    if args.out:
+    if getattr(args, "out", None):
         Path(args.out).write_text(text, encoding="utf-8")
         print("written=%s" % args.out)
     else:
