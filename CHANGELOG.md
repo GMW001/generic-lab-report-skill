@@ -1,5 +1,14 @@
 # 更新记录
 
+## 0.28.0（2026-12-26）
+
+- 截图配方新增通用 `actions[]`（用户侧 Agent 可据此自适配 IDE，无需改核心）：
+  - `focus`（按 `title_contains`/`hwnd` 前置窗口）、`hotkey`（字符串 `"shift+f10"` 或列表 `["shift","f10"]`，Windows `keybd_event`）、`sleep`、`wait_window`、`wait_file`；
+  - `capture_recipe` 在 `launch[]` 之后、截图之前执行 `actions[]`；`screenshot-recipe` / `screenshot-apply` 自动支持；
+  - 新增 `adapters/README.md`（用户侧 Agent 适配步骤与边界）与 `adapters/pycharm.example.json`（PyCharm `pycharm64.exe` + `Shift+F10` 示例）；
+- 新增 2 项测试（真实 Tk 窗口的 focus+hotkey+wait_file、hotkey 解析）；单元测试共 108 项通过。
+- `actions` 只支持已配置的聚焦/按键/等待；不自动点任意菜单，热键依赖前台焦点，PyCharm 真实操作尚未在本机执行验收。
+
 ## 0.27.0（2026-12-26）
 
 - Word 自动编号（`core/numbering.py`）：

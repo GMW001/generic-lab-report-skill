@@ -1,0 +1,21 @@
+{
+  "_comment": "复制为工作目录里的 my_pycharm_recipe.json，替换 <...> 后使用。先用 screenshot-list 确认 main.py 的窗口标题唯一。",
+  "launch": [
+    {
+      "command": [
+        "D:\\PyCharm\\PyCharm\\PyCharm 2026.2.1\\bin\\pycharm64.exe",
+        "<绝对路径>\\main.py"
+      ],
+      "wait_for": "main.py",
+      "wait_timeout_s": 30
+    }
+  ],
+  "actions": [
+    {"type": "focus", "title_contains": "main.py"},
+    {"type": "hotkey", "keys": ["shift", "f10"]},
+    {"type": "sleep", "seconds": 2.5}
+  ],
+  "windows": [
+    {"name": "pycharm", "title_contains": "main.py"}
+  ]
+}

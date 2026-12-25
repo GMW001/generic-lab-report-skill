@@ -1,0 +1,51 @@
+# IDE 适配配方（Agent 可自行生成）
+
+这里不内置每个 IDE 的自动化代码；`core` 只提供通用的 `launch` / `actions` /
+`windows` 配方。用户侧的 Agent 可以观察用户电脑上的 IDE，生成或修改一份配方 JSON，
+不需要改核心代码。
+
+## 配方字段
+
+- `launch[]`：按顺序启动命令。
+  - `command`：必填，参数列表；`cwd`：工作目录；
+  - `wait`：等待命令结束并检查退出码（适合编译器）；
+  - `new_console`：新开控制台窗口；
+  - `wait_for`：等待含该唯一标题片段的窗口出现；`wait_timeout_s`；
+  - `sleep_s`：启动后额外等待；`terminate`：截图后只结束自己启动的该进程。
+- `actions[]`：启动后、截图前执行的 UI 动作。
+  - `{"type":"focus","title_contains":"..."}` 或 `{"hwnd":123}`：把窗口带到前台；
+  - `{"type":"hotkey","keys":["shift","f10"],"title_contains":"..."}`：给指定窗口发快捷键
+    （`combo` 也可，如 `"shift+f10"`）；
+  - `{"type":"sleep","seconds":2}`；
+  - `{"type":"wait_window","title_contains":"..."}`：等待窗口出现；
+  - `{"type":"wait_file","path":".../done.txt","timeout_s":20}`：等待程序输出/标记文件。
+- `windows[]`：截图目标；`title_contains` 或 `hwnd`、可选 `crop`、
+  `method=auto|print|screen`；`layout=horizontal|vertical`、`gap_px`、背景色。
+- 其余字段与完整示例见 `../SKILL.md`。
+
+## 用户侧 Agent 的适配步骤
+
+1. **观察窗口**：打开目标 IDE 和运行结果，运行
+   `python core/cli.py screenshot-list --title-contains "PyCharm"`，
+   记下当前窗口的 `title`、`hwnd`、`pid`；不要把 `title_contains` 写成会匹配多个窗口的词。
+2. **定位启动方式**：从快捷方式、进程路径或用户告知的安装目录找到
+   `pycharm64.exe` / `code` 等可执行文件；Python 程序优先用 `python main.py` 在外部
+   控制台运行，避免依赖 IDE 的 UI 菜单。
+3. **写配方**：复制 `pycharm.example.json` 并替换路径、标题、快捷键、等待时间。
+4. **先试跑截图**：
+   `python core/cli.py screenshot-recipe adapters/my_recipe.json --out shots/test.png`。
+   人工检查 PNG；标题不唯一 / 等不到窗口 / 运行结果没出来时调整 `wait_for`、
+   `actions.sleep`、`wait_file` 或改用 `screenshot-window` 手工补拍。
+5. **正式执行**：按 `screenshot_mode` 调 `screenshot-apply`，或
+   `embed-png` 嵌入。运行后把配方路径留在报告工作目录，便于下次复用。
+
+## 已知边界
+
+- `hotkey` 使用 Windows 虚拟键 `keybd_event`，需要目标窗口可被带到前台；
+  远程桌面/锁屏/焦点被系统拒绝时会失败。
+- 只能发送已配置的按键、等待和截图；不自动点任意菜单、不读取 IDE 内部状态。
+  需要鼠标点击时，用户侧 Agent 可以用自己的计算机操作工具完成点击后，再调用
+  `screenshot-recipe` / `screenshot-window`。
+- 配方是用户/Agent 在用户电脑上生成的，不是核心内置的 IDE 适配器；
+  在复用前先用 `screenshot-list` 确认标题和版本没有变化。
+- 不要向标题不可信或不属于目标 IDE 的窗口发送热键；启动和关闭 IDE 前先获得用户同意。

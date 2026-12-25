@@ -11,6 +11,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
 from core.screenshots import (  # noqa: E402
+    _parse_hotkey,
     _looks_blank_bgra,
     capture_recipe,
     capture_window_by_title,
@@ -168,6 +169,39 @@ class ScreenshotTests(unittest.TestCase):
         self.assertTrue(marker.is_file())
         self.assertEqual(marker.read_text(encoding="utf-8"), "done")
         self.assertEqual(len(result["launch"]), 2)
+
+    def test_recipe_actions_focus_hotkey_wait_file(self):
+        title = "lab-hotkey-window-" + uuid.uuid4().hex[:10]
+        marker = self.tmp / "hotkey-fired.txt"
+        script = self.tmp / "hotkey_window.py"
+        script.write_text(
+            "import pathlib, sys, tkinter as tk\n"
+            "root = tk.Tk()\n"
+            "root.title(sys.argv[2])\n"
+            "root.geometry('260x100+175+175')\n"
+            "tk.Label(root, text='waiting hotkey').pack()\n"
+            "root.bind('<Shift-F10>', lambda e: pathlib.Path(sys.argv[1]).write_text('ok'))\n"
+            "root.mainloop()\n", encoding="utf-8")
+        result = capture_recipe({
+            "launch": [{"command": [sys.executable, str(script), str(marker), title],
+                        "wait_for": title, "terminate": True}],
+            "actions": [
+                {"type": "focus", "title_contains": title},
+                {"type": "hotkey", "keys": ["shift", "f10"]},
+                {"type": "wait_file", "path": str(marker), "timeout_s": 8},
+            ],
+            "windows": [{"title_contains": title}],
+        }, self.tmp / "hotkey.png")
+        self.assertTrue(marker.is_file())
+        self.assertEqual(marker.read_text(encoding="utf-8"), "ok")
+        self.assertTrue((self.tmp / "hotkey.png").is_file())
+        self.assertEqual(len(result["windows"]), 1)
+
+    def test_hotkey_parser(self):
+        self.assertEqual(_parse_hotkey("shift+f10"), [0x10, 0x79])
+        self.assertEqual(_parse_hotkey(["ctrl", "shift", "F5"]), [0x11, 0x10, 0x74])
+        with self.assertRaises(ValueError):
+            _parse_hotkey("shift+not-a-key")
 
 
 if __name__ == "__main__":

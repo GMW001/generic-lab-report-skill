@@ -1,6 +1,6 @@
 # lab-report-skill
 
-通用实验报告生成 Skill 的新仓库（v0.27.0 原型）。
+通用实验报告生成 Skill 的新仓库（v0.28.0 原型）。
 
 目标：不再绑定数据结构课程。AI 从用户上传的模板学习版式、可填部分、字体行距、截图/流程图选项和少量正式表达偏好，保存到用户本地档案；后续同一模板直接复用。学术风格固定，个人文风弱化；只在与其他人的报告比较时做防雷同检查。
 
@@ -30,6 +30,7 @@
 - 资产计划与校验：`validate_flowchart_spec` 静态检查节点/边/形状/可达性；`find_asset_targets` 按 part 标签关键词建议位置；`plan_assets` 根据 settings 返回 `disabled / needs_target / needs_spec / missing_spec_file / invalid_spec / ready / needs_provider / ready_external` 等状态，不假装已生成截图；
 - 截图基础 provider：迁入 `core/win_capture.py`，`core/screenshots.py` 支持 `list_windows`、`find_windows`、`capture_window(hwnd)`、`capture_window_by_title(unique title)`、`capture_screen`、`capture_rect`；底层截图不自动启动程序、不伪造截图；
 - 通用截图配方：`capture_recipe` / CLI `screenshot-recipe` 接收 `windows[]`（`title_contains` 或 `hwnd`、可选 `crop`、`method=auto|print|screen`，默认 auto）、`layout=horizontal|vertical`、`gap_px`、背景色；默认 auto 在 PrintWindow 结果疑似黑屏/空白时回退到 screen 抓取（临时前置窗口）；顶层 `launch[]` 可配置 `command` / `cwd` / `wait` / `new_console` / `wait_for` / `wait_timeout_s` / `sleep_s` / `terminate`，用于通用地启动任意 IDE/控制台并等待窗口；`screenshot-list` 也返回 `pid`；
+- Agent 可自适配的 UI 动作：配方新增 `actions[]` —— `focus`（按标题/hwnd 聚焦）、`hotkey`（如 `["shift","f10"]` / `"shift+f10"`，Windows `keybd_event`）、`sleep`、`wait_window`、`wait_file`；用户侧 Agent 可生成自己的 PyCharm/IDE 配方，无需改核心代码。示例与适配步骤见 `adapters/README.md`、`adapters/pycharm.example.json`；
 - 截图方式选择：新增 `screenshot_mode` 设置（`single_window` 单窗截图 / `side_by_side` 并排截图 / `full_screen` 整屏截图 / `existing_file` 已有截图直接插入）；CLI `screenshot-choices` 输出四种选项；模板含截图要求时 `create_draft` 自动生成选择问题（推荐并排截图）；答案自动写入设置并进入档案 `assets_options.screenshot_mode`；`plan_assets` 在截图开启但方式未选时返回 `needs_mode`，选 `existing_file` 且无文件时返回 `needs_screenshot_file`；
 - 统一截图流程：`core/screenshot_apply.py` 的 `apply_screenshot` / CLI `screenshot-apply` 根据 `screenshot_mode`（或 `--draft` 中的选择）自动完成 capture/已有图校验 → `embed_pngs`；`single_window` 要求 1 窗配方、`side_by_side` 要求 2 窗配方、`full_screen` 直接整屏、`existing_file` 用 `--image`；可用 `--image-out` / `--out` 指定 PNG 与 docx；
 - 截图模式补问：`ensure_screenshot_mode_question(draft)` / CLI `screenshot-mode-question draft.json`：只要 `screenshot=auto` 且 `screenshot_mode=unset`，就幂等添加（或复用）一道截图方式确认题；`create_draft` 自动调用；模板检测还包含“截屏”关键词；
@@ -53,7 +54,7 @@
 尚未实现（见设计文档第 14 节）：
 
 - 完整首次学习对话的自动编排与样品内容自动生成（核心提供状态与命令，样品正文仍需由 Agent 生成后提交）；
-- Code::Blocks 自动截图在真实 CB17 环境的端到端运行验证（本机未安装）；其他 IDE 没有内置适配器（需在 recipe.launch 填启动命令或人工打开窗口，不能自动点菜单/快捷键）；流程图 spec 仍由 Agent 生成；流程图 VML 目前仍只能嵌入 table_cell；
+- Code::Blocks 自动截图在真实 CB17 环境的端到端运行验证（本机未安装）；其他 IDE 没有内置适配器，但用户侧 Agent 可用 `adapters/README.md` 的 `launch` + `actions` 配方自行适配（如 PyCharm 的 `Shift+F10`）；动作只支持配置好的聚焦/热键/等待，不支持任意菜单点击；流程图 spec 仍由 Agent 生成；流程图 VML 目前仍只能嵌入 table_cell；
 - 嵌套表格只能编辑内层单元格，含嵌套表格的外层单元格仍不能整体替换；内联内容控件只支持文本替换，不支持 Word 自动编号或嵌图；页眉页脚内文本框/内容控件不单独解析；正文嵌图使用同段换行题注（不是独立题注段）；
 - Word 自动编号是简化实现：只识别段首显式号码标记，按 part+样式起号，不改变模板已有编号样式，也不支持任意自定义列表层级；全部新 XML 尚未在真实 Word/WPS 中打开验收（本机无 Word/LibreOffice）。
 

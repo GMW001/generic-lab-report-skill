@@ -8,6 +8,7 @@ import ctypes
 from ctypes import wintypes
 import os
 from pathlib import Path
+import re
 import subprocess
 import time
 
@@ -258,6 +259,111 @@ def _start_launches(recipe):
     return launched
 
 
+_VK = {
+    "ctrl": 0x11, "control": 0x11, "shift": 0x10, "alt": 0x12,
+    "win": 0x5B, "enter": 0x0D, "return": 0x0D, "esc": 0x1B,
+    "escape": 0x1B, "tab": 0x09, "space": 0x20, "backspace": 0x08,
+    "delete": 0x2E, "del": 0x2E, "insert": 0x2D, "home": 0x24,
+    "end": 0x23, "pageup": 0x21, "pagedown": 0x22, "up": 0x26,
+    "down": 0x28, "left": 0x25, "right": 0x27,
+}
+_VK.update({"f%d" % i: 0x6F + i for i in range(1, 13)})
+
+
+def _parse_hotkey(value):
+    """Turn "shift+f10" or ["shift", "f10"] into virtual-key codes."""
+    if isinstance(value, str):
+        parts = [p.strip() for p in re.split(r"\+", value) if p.strip()]
+    elif isinstance(value, (list, tuple)):
+        parts = [str(p).strip() for p in value if str(p).strip()]
+    else:
+        raise ValueError("hotkey 需要字符串或列表：%r" % (value,))
+    if not parts:
+        raise ValueError("hotkey 不能为空")
+    codes = []
+    for part in parts:
+        low = part.lower()
+        if low in _VK:
+            codes.append(_VK[low])
+        elif len(part) == 1:
+            codes.append(ord(part.upper()))
+        else:
+            raise ValueError("未知按键：%r" % part)
+    return codes
+
+
+def _send_hotkey(keys):
+    _require_windows()
+    user32 = ctypes.windll.user32
+    codes = _parse_hotkey(keys)
+    for vk in codes:
+        user32.keybd_event(vk, 0, 0, 0)
+        time.sleep(0.02)
+    for vk in reversed(codes):
+        user32.keybd_event(vk, 0, 2, 0)  # KEYEVENTF_KEYUP
+        time.sleep(0.02)
+
+
+def _focus_window(hwnd):
+    user32 = ctypes.windll.user32
+    user32.ShowWindow(int(hwnd), 9)  # SW_RESTORE
+    user32.SetForegroundWindow(int(hwnd))
+    user32.BringWindowToTop(int(hwnd))
+    time.sleep(0.25)
+
+
+def _wait_window(title, timeout_s=20):
+    deadline = time.time() + float(timeout_s)
+    while time.time() < deadline:
+        if find_windows(title):
+            return True
+        time.sleep(0.2)
+    return False
+
+
+def _run_actions(recipe):
+    """Run optional UI actions after launch and before capture.
+
+    Supported action types: focus (title_contains/hwnd), hotkey (keys or
+    combo, optional window), sleep (seconds), wait_window (title_contains,
+    timeout_s), wait_file (path, timeout_s).
+    """
+    for i, action in enumerate(recipe.get("actions") or []):
+        if not isinstance(action, dict):
+            raise ValueError("actions[%d] 必须是对象" % i)
+        kind = str(action.get("type") or action.get("action") or "").lower()
+        if kind == "sleep":
+            time.sleep(float(action.get("seconds", action.get("sleep_s", 0.5))))
+        elif kind in ("focus", "window"):
+            hwnd = _resolve_recipe_window(action)
+            _focus_window(hwnd)
+        elif kind == "hotkey":
+            window_spec = action.get("window")
+            if isinstance(window_spec, dict):
+                _focus_window(_resolve_recipe_window(window_spec))
+            elif action.get("title_contains") or action.get("hwnd") is not None:
+                _focus_window(_resolve_recipe_window(action))
+            _send_hotkey(action.get("keys", action.get("combo")))
+            time.sleep(float(action.get("after_sleep_s", 0.1)))
+        elif kind == "wait_window":
+            title = action.get("title_contains") or ""
+            if not title or not _wait_window(title, action.get("timeout_s", 20)):
+                raise RuntimeError("actions[%d] 等待窗口超时：%r" % (i, title))
+        elif kind == "wait_file":
+            path = Path(action.get("path", ""))
+            if not str(path):
+                raise ValueError("actions[%d] wait_file 缺少 path" % i)
+            deadline = time.time() + float(action.get("timeout_s", 20))
+            while time.time() < deadline:
+                if path.is_file():
+                    break
+                time.sleep(0.15)
+            else:
+                raise RuntimeError("actions[%d] 等待文件超时：%s" % (i, path))
+        else:
+            raise ValueError("未知 actions[%d] 类型：%r" % (i, kind))
+
+
 def _capture_recipe_impl(recipe, out_path=None):
     """Capture one or more windows and compose them into one PNG.
 
@@ -349,6 +455,7 @@ def capture_recipe(recipe, out_path=None):
     """Capture a recipe, optionally launching the specified editor/console commands."""
     launched = _start_launches(recipe)
     try:
+        _run_actions(recipe)
         result = _capture_recipe_impl(recipe, out_path)
         if launched:
             result["launch"] = [{"pid": x["pid"], "command": x["command"]}
