@@ -1,11 +1,11 @@
 ---
 name: lab-report-skill
-description: 通用实验报告生成 Skill。第一次使用时学习用户上传的 Word 模板、可填部分、字体行距、截图/流程图选项和少量正式表达偏好；保存到本地档案，后续同一模板直接复用。支持任意课程的实验报告或课程设计，不限于数据结构。当用户要求写实验报告、课程设计报告，或上传新的报告模板时使用。这是 v0.19.0 原型：模板解析、默认设置、草稿/确认/设置与部分编辑/样品预览与修订确认/保存档案、档案修改与生命周期、后续使用回显与样式变更检测、填充计划、通用 DOCX 填充器与字体行距应用、内容级审计、渲染后验证、接入渲染的范围感知 deai、流程图渲染/嵌入与资产计划、Windows 截屏基础 provider 已实现，并用化学实验报告模板做了非数据结构端到端验证；完整领域适配仍在开发中。
-version: "0.19.0"
+description: 通用实验报告生成 Skill。第一次使用时学习用户上传的 Word 模板、可填部分、字体行距、截图/流程图选项和少量正式表达偏好；保存到本地档案，后续同一模板直接复用。支持任意课程的实验报告或课程设计，不限于数据结构。当用户要求写实验报告、课程设计报告，或上传新的报告模板时使用。这是 v0.20.0 原型：模板解析、默认设置、草稿/确认/设置与部分编辑/样品预览与修订确认/保存档案、档案修改与生命周期、后续使用回显与样式变更检测、填充计划、通用 DOCX 填充器与字体行距应用、内容级审计、渲染后验证、接入渲染的范围感知 deai、流程图渲染/嵌入与资产计划、Windows 截屏基础 provider 与 PNG 嵌入已实现，并用化学实验报告模板做了非数据结构端到端验证；完整领域适配仍在开发中。
+version: "0.20.0"
 license: MIT
 ---
 
-# 通用实验报告 Skill（v0.19.0 原型）
+# 通用实验报告 Skill（v0.20.0 原型）
 
 完整设计以 `docs/通用实验报告Skill设计方案.md` 为准。该文件记录首次学习、默认优先、低置信度确认、部分填充、文字换行、代码边框、学术风格、开放章节、去 AI 痕迹和实现路线。
 
@@ -138,7 +138,16 @@ license: MIT
   python core/cli.py screenshot-window --hwnd <hwnd> --out run.png
   ```
 
-  这是低层抓取，不会自动启动 IDE 或伪造截图。pdsu 数据结构领域包仍保留自动编译+成对截图的完整脚本；通用核心尚不支持图像自动嵌入表格（流程图 VML 嵌入除外）。`screenshot-screen` / `screenshot-rect` 仅在用户明确要求时使用。
+  这是低层抓取，不会自动启动 IDE 或伪造截图。pdsu 数据结构领域包仍保留自动编译+成对截图的完整脚本。PNG 图片可通过下方 `embed-png` 嵌入 table_cell 部分。`screenshot-screen` / `screenshot-rect` 仅在用户明确要求时使用。
+
+  若要放入报告，用 PNG 嵌入（目前只支持 table_cell part）：
+
+  ```bash
+  python core/cli.py embed-png --docx report.docx --contract contract_with_parts.json \
+    --part part_003 --image run.png --width 280 --out report_with_shot.docx
+  ```
+
+  图片会以居中的嵌入型（inline）段落追加到该 part 末尾；可多次 `--image`。不传 `--out` 时原子写回原 docx。
 
 ## 领域能力
 
@@ -179,6 +188,7 @@ python core/cli.py flowchart-embed flowchart_spec.json --docx report.docx --cont
 python core/cli.py asset-plan contract_with_parts.json settings.json --flowchart-spec flowchart_spec.json
 python core/cli.py screenshot-list --title-contains "Code::Blocks"
 python core/cli.py screenshot-window --title-contains "<窗口标题片段>" --out run.png
+python core/cli.py embed-png --docx report.docx --contract contract_with_parts.json --part part_003 --image run.png --out report_with_shot.docx
 python core/cli.py sample draft.json sample_content.json --note "首版样品"
 python core/cli.py sample-preview draft.json --out sample_preview.docx
 python core/cli.py revise-sample draft.json --feedback "句子再短一些"

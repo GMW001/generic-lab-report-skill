@@ -32,6 +32,7 @@ from core.screenshots import (  # noqa: E402
     capture_window_by_title,
     list_windows,
 )
+from core.image_embed import embed_pngs  # noqa: E402
 from core.profile_store import ProfileStore, default_profiles_root  # noqa: E402
 from core.onboarding import (  # noqa: E402
     accept_draft,
@@ -273,6 +274,14 @@ def main(argv=None):
     p.add_argument("--width", type=int, required=True)
     p.add_argument("--height", type=int, required=True)
     p.add_argument("--out", required=True)
+
+    p = sub.add_parser("embed-png", help="把一张或多张 PNG 以嵌入型图片追加到 table_cell part")
+    p.add_argument("--docx", required=True)
+    p.add_argument("--contract", required=True)
+    p.add_argument("--part", required=True)
+    p.add_argument("--image", action="append", required=True)
+    p.add_argument("--width", type=float, default=280.0)
+    p.add_argument("--out", help="可选；省略则原地替换（原子写）")
 
     args = ap.parse_args(argv)
     if args.command == "inspect":
@@ -542,6 +551,12 @@ def main(argv=None):
         return 0
     elif args.command == "screenshot-rect":
         result = capture_rect(args.x, args.y, args.width, args.height, args.out)
+        print(json.dumps(result, ensure_ascii=False, indent=2))
+        return 0
+    elif args.command == "embed-png":
+        contract = _read_json(args.contract)
+        result = embed_pngs(args.docx, contract, args.part, args.image,
+                            out_path=args.out, width_pt=args.width)
         print(json.dumps(result, ensure_ascii=False, indent=2))
         return 0
     text = json.dumps(result, ensure_ascii=False, indent=2) + "\n"

@@ -1,5 +1,15 @@
 # 更新记录
 
+## 0.20.0（2026-12-25）
+
+- 新增通用 PNG 嵌入（`core/image_embed.py`）：
+  - `embed_pngs(docx, contract, part_id, images, out_path=None, width_pt=280)`：按 table_cell part 的 locator，在单元格末尾追加一张或多张嵌入型居中图片；
+  - 按 `window` 宽度等比缩放，自动分配 `word/media/imageN.png`、唯一 `wp:docPr`/`pic:cNvPr` id、`rId`、关系项与 PNG content type；不传 out 时原子写回；
+  - 保留源模板其他部件；body_paragraph 目标明确拒绝；验证 PNG 头与宽高；
+  - CLI `embed-png --docx --contract --part --image ... [--width] [--out]`。
+- 新增 4 项 PNG 嵌入测试；单元测试共 74 项通过。
+- 仍未实现：自动截图编排（Code::Blocks 自动编译+成对截图仍只在 pdsu 领域包）、从代码自动生成 flowchart spec、段落目标图片嵌入。
+
 ## 0.19.0（2026-12-25）
 
 - 新增 Windows 通用窗口截图基础 provider（从原领域包迁入 `core/win_capture.py`）：

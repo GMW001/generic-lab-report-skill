@@ -1,0 +1,200 @@
+# -*- coding: utf-8 -*-
+"""Embed inline PNG images into a table-cell part (generic locator based)."""
+import os
+from pathlib import Path
+import re
+import tempfile
+import zipfile
+import xml.etree.ElementTree as ET
+
+from .ooxml import W
+from .renderer import _read_root, _serialize_document
+
+NS_WP = "http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing"
+NS_A = "http://schemas.openxmlformats.org/drawingml/2006/main"
+NS_PIC = "http://schemas.openxmlformats.org/drawingml/2006/picture"
+NS_R = "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
+NS_REL = "http://schemas.openxmlformats.org/package/2006/relationships"
+CT_NS = "http://schemas.openxmlformats.org/package/2006/content-types"
+ET.register_namespace("wp", NS_WP)
+ET.register_namespace("a", NS_A)
+ET.register_namespace("pic", NS_PIC)
+ET.register_namespace("r", NS_R)
+
+
+def png_size(path):
+    data = Path(path).read_bytes()
+    if len(data) < 24 or data[:8] != b"\x89PNG\r\n\x1a\n":
+        raise ValueError("不是有效 PNG：%s" % path)
+    return int.from_bytes(data[16:20], "big"), int.from_bytes(data[20:24], "big")
+
+
+def make_image_paragraph(rid, docpr_id, cnvpr_id, name, width_pt, px_w, px_h):
+    """Build one centered inline picture paragraph (same OOXML layout as old embed_png)."""
+    h_pt = width_pt * px_h / px_w
+    emu = lambda pt: int(pt * 12700)
+    p = ET.Element(W + "p")
+    ppr = ET.SubElement(p, W + "pPr")
+    ET.SubElement(ppr, W + "jc").set(W + "val", "center")
+    run = ET.SubElement(p, W + "r")
+    drawing = ET.SubElement(run, W + "drawing")
+    inline = ET.SubElement(drawing, "{%s}inline" % NS_WP,
+                           {"distT": "0", "distB": "0", "distL": "0", "distR": "0"})
+    ET.SubElement(inline, "{%s}extent" % NS_WP,
+                  {"cx": str(emu(width_pt)), "cy": str(emu(h_pt))})
+    ET.SubElement(inline, "{%s}effectExtent" % NS_WP,
+                  {"l": "0", "t": "0", "r": "0", "b": "0"})
+    ET.SubElement(inline, "{%s}docPr" % NS_WP, {"id": str(docpr_id), "name": name})
+    ET.SubElement(inline, "{%s}cNvGraphicFramePr" % NS_WP)
+    graphic = ET.SubElement(inline, "{%s}graphic" % NS_A)
+    gdata = ET.SubElement(graphic, "{%s}graphicData" % NS_A,
+                          {"uri": "http://schemas.openxmlformats.org/drawingml/2006/picture"})
+    pic = ET.SubElement(gdata, "{%s}pic" % NS_PIC)
+    nv = ET.SubElement(pic, "{%s}nvPicPr" % NS_PIC)
+    ET.SubElement(nv, "{%s}cNvPr" % NS_PIC, {"id": str(cnvpr_id), "name": name})
+    ET.SubElement(nv, "{%s}cNvPicPr" % NS_PIC)
+    bf = ET.SubElement(pic, "{%s}blipFill" % NS_PIC)
+    ET.SubElement(bf, "{%s}blip" % NS_A).set("{%s}embed" % NS_R, rid)
+    stretch = ET.SubElement(bf, "{%s}stretch" % NS_A)
+    ET.SubElement(stretch, "{%s}fillRect" % NS_A)
+    sp_pr = ET.SubElement(pic, "{%s}spPr" % NS_PIC)
+    xfrm = ET.SubElement(sp_pr, "{%s}xfrm" % NS_A)
+    ET.SubElement(xfrm, "{%s}off" % NS_A, {"x": "0", "y": "0"})
+    ET.SubElement(xfrm, "{%s}ext" % NS_A,
+                  {"cx": str(emu(width_pt)), "cy": str(emu(h_pt))})
+    geom = ET.SubElement(sp_pr, "{%s}prstGeom" % NS_A, {"prst": "rect"})
+    ET.SubElement(geom, "{%s}avLst" % NS_A)
+    return p
+
+
+def _cell_from_locator(root, locator):
+    tables = root.find(W + "body").findall(W + "tbl")
+    t, r, c = locator["table"], locator["row"], locator["cell"]
+    if not (0 <= t < len(tables)):
+        raise ValueError("表格定位越界：%r" % locator)
+    rows = tables[t].findall(W + "tr")
+    if not (0 <= r < len(rows)):
+        raise ValueError("表格行定位越界：%r" % locator)
+    cells = rows[r].findall(W + "tc")
+    if not (0 <= c < len(cells)):
+        raise ValueError("表格单元格定位越界：%r" % locator)
+    return cells[c]
+
+
+def _write_entries(path, entries):
+    path = Path(path).resolve()
+    fd, tmp_name = tempfile.mkstemp(prefix=".lab-report-img-", suffix=".docx",
+                                    dir=str(path.parent))
+    os.close(fd)
+    tmp = Path(tmp_name)
+    try:
+        with zipfile.ZipFile(tmp, "w", zipfile.ZIP_DEFLATED) as zout:
+            for info, data in entries:
+                zout.writestr(info, data)
+        with zipfile.ZipFile(tmp) as z:
+            if z.testzip() is not None:
+                raise ValueError("PNG 嵌入后的 docx 压缩包校验失败")
+            ET.fromstring(z.read("word/document.xml"))
+        os.replace(str(tmp), str(path))
+    finally:
+        if tmp.exists():
+            tmp.unlink()
+
+
+def embed_pngs(docx_path, contract, part_id, images, out_path=None, width_pt=280.0):
+    """Append inline PNG images to a table-cell part and save a docx.
+
+    images: list of PNG paths. width_pt: default width for all.
+    Only table_cell locators are supported. The input docx is not changed unless
+    out_path is omitted (then it is atomically replaced in place).
+    """
+    parts = {p["id"]: p for p in contract.get("parts", [])}
+    if part_id not in parts:
+        raise KeyError("part id 不存在：%s" % part_id)
+    locator = parts[part_id].get("locator", {})
+    if locator.get("kind") != "table_cell":
+        raise ValueError("PNG 嵌入目前只支持 table_cell 定位")
+    images = [Path(p) for p in images]
+    if not images:
+        raise ValueError("没有图片")
+    for p in images:
+        png_size(p)
+
+    source = Path(docx_path)
+    target = Path(out_path) if out_path else source
+    target.parent.mkdir(parents=True, exist_ok=True)
+    with zipfile.ZipFile(source) as zf:
+        parts_list = [(info, zf.read(info.filename)) for info in zf.infolist()]
+    part_map = {info.filename: data for info, data in parts_list}
+    if "word/_rels/document.xml.rels" not in part_map:
+        raise ValueError("docx 缺少 word/_rels/document.xml.rels")
+    if "[Content_Types].xml" not in part_map:
+        raise ValueError("docx 缺少 [Content_Types].xml")
+    root, original_doc = _read_root(source)
+    cell = _cell_from_locator(root, locator)
+
+    media_nums = []
+    for name in part_map:
+        m = re.search(r"image(\d+)\.", name)
+        if m:
+            media_nums.append(int(m.group(1)))
+    next_media = max(media_nums) + 1 if media_nums else 1
+
+    wp_ns = "{%s}" % NS_WP
+    a_ns = "{%s}" % NS_A
+    pic_ns = "{%s}" % NS_PIC
+
+    def max_id(*tags):
+        values = [int(e.get("id")) for tag in tags for e in root.iter(tag)
+                  if (e.get("id") or "").strip().isdigit()]
+        return max(values, default=0)
+
+    next_docpr = max_id(wp_ns + "docPr") + 1
+    next_cnvpr = max_id(pic_ns + "cNvPr", a_ns + "cNvPr") + 1
+    rels = ET.fromstring(part_map["word/_rels/document.xml.rels"])
+    rids = [int(m.group(1)) for e in rels
+            if (m := re.match(r"rId(\d+)", e.get("Id") or ""))]
+    next_rid = max(rids) + 1
+    ct = ET.fromstring(part_map["[Content_Types].xml"])
+    if not any(e.get("Extension") == "png" for e in ct.findall("{%s}Default" % CT_NS)):
+        ET.SubElement(ct, "{%s}Default" % CT_NS,
+                      {"Extension": "png", "ContentType": "image/png"})
+
+    media_names = []
+    for idx, png in enumerate(images):
+        width = png_size(png)
+        rid = "rId%d" % next_rid
+        media_name = "image%d.png" % next_media
+        ET.SubElement(rels, "{%s}Relationship" % NS_REL, {
+            "Id": rid,
+            "Type": "http://schemas.openxmlformats.org/officeDocument/2006/relationships/image",
+            "Target": "media/" + media_name,
+        })
+        part_map["word/media/" + media_name] = png.read_bytes()
+        para = make_image_paragraph(rid, next_docpr, next_cnvpr,
+                                    "image_" + png.stem[:30], width_pt, width[0], width[1])
+        cell.append(para)
+        media_names.append(media_name)
+        next_media += 1
+        next_rid += 1
+        next_docpr += 1
+        next_cnvpr += 1
+
+    part_map["word/document.xml"] = _serialize_document(root, original_doc)
+    ET.register_namespace("", NS_REL)
+    part_map["word/_rels/document.xml.rels"] = ET.tostring(
+        rels, encoding="utf-8", xml_declaration=True)
+    ET.register_namespace("", CT_NS)
+    part_map["[Content_Types].xml"] = ET.tostring(
+        ct, encoding="utf-8", xml_declaration=True)
+
+    entries = [(info, part_map[info.filename]) for info, _ in parts_list]
+    known = {i.filename for i, _ in parts_list}
+    for name, data in part_map.items():
+        if name not in known:
+            info = zipfile.ZipInfo(name)
+            info.compress_type = zipfile.ZIP_DEFLATED
+            entries.append((info, data))
+    _write_entries(target, entries)
+    return {"docx": str(target), "part_id": part_id,
+            "media": media_names, "count": len(images)}
