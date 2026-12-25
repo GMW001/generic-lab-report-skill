@@ -1,11 +1,11 @@
 ---
 name: lab-report-skill
-description: 通用实验报告生成 Skill。第一次使用时学习用户上传的 Word 模板、可填部分、字体行距、截图/流程图选项和少量正式表达偏好；保存到本地档案，后续同一模板直接复用。支持任意课程的实验报告或课程设计，不限于数据结构。当用户要求写实验报告、课程设计报告，或上传新的报告模板时使用。这是 v0.4.0 原型：模板解析、默认设置、草稿/接受/保存档案、填充计划、通用 DOCX 填充器和渲染后验证已实现，完整首次学习对话与领域适配仍在开发中。
-version: "0.4.0"
+description: 通用实验报告生成 Skill。第一次使用时学习用户上传的 Word 模板、可填部分、字体行距、截图/流程图选项和少量正式表达偏好；保存到本地档案，后续同一模板直接复用。支持任意课程的实验报告或课程设计，不限于数据结构。当用户要求写实验报告、课程设计报告，或上传新的报告模板时使用。这是 v0.5.0 原型：模板解析、默认设置、草稿/确认/接受/保存档案、填充计划、通用 DOCX 填充器和渲染后验证已实现，完整领域适配仍在开发中。
+version: "0.5.0"
 license: MIT
 ---
 
-# 通用实验报告 Skill（v0.4.0 原型）
+# 通用实验报告 Skill（v0.5.0 原型）
 
 完整设计以 `docs/通用实验报告Skill设计方案.md` 为准。该文件记录首次学习、默认优先、低置信度确认、部分填充、文字换行、代码边框、学术风格、开放章节、去 AI 痕迹和实现路线。
 
@@ -39,8 +39,9 @@ license: MIT
    - 候选可填部分及模板实际顺序（编号不写死，先显示建议）；
    - 默认填充范围、字体行距、截图/流程图默认、固定学术风格；
    - 低置信度且会影响结果的项目，集中列入“需确认清单”，附推荐答案，最多 3～5 项。
-4. 用户不调整就按默认生成样品；用户可按汇总卡编号修改草稿中的 parts/settings。低置信度且会影响结果的事项应列入“需确认清单”（当前 `needs_confirmation` 默认为空，遇到不确定项由你按规范补充），确认前不得 `accept`。
-5. 展示样品并请用户确认；用户明确接受后，才运行 `accept draft.json` 和 `finalize draft.json`（可加 `--profiles-root`）；之后同一模板不再重复询问。没有 `accepted` 的草稿会被 `finalize` 拒绝。
+4. 低置信度且会影响结果的事项用 `ask` 加入“需确认清单”（`create_draft` 未传 `--ids` 时会自动加入“自动选择候选部分”的 q1）；每项带推荐答案，最多保留 3～5 项。
+5. 用户不调整就按默认生成样品；用户可按汇总卡编号修改草稿中的 parts/settings。对每个问题用 `answer` 记录决定；**只有用户明确说“全部按推荐”才可用 `accept --use-recommendations`**。`answer` 仅记录答案；若答案与当前设置不同，必须同步修改草稿设置再 accept。未确认的草稿不能 `accept`。
+6. 展示样品并请用户确认；用户明确接受后，才运行 `accept draft.json` 和 `finalize draft.json`（可加 `--profiles-root`）；之后同一模板不再重复询问。没有 `accepted` 或有待确认事项的草稿会被 `finalize` 拒绝。
 
 ## 后续生成
 
@@ -69,7 +70,10 @@ python core/cli.py render <template.docx> contract_with_parts.json content.json 
 python core/cli.py verify <template.docx> out.docx contract_with_parts.json
 python core/cli.py lookup <template.docx> --course <课程> --report-type <报告类型>
 python core/cli.py draft <template.docx> --course <课程> --report-type <报告类型> --ids <region...> --out draft.json
+python core/cli.py ask draft.json --question "<问题>" --recommendation "<推荐>" --target screenshot
+python core/cli.py answer draft.json --id q1 --value "<用户回答>"
 python core/cli.py accept draft.json
+python core/cli.py accept draft.json --use-recommendations
 python core/cli.py finalize draft.json
 python -m unittest discover -s tests -v
 ```
@@ -77,3 +81,12 @@ python -m unittest discover -s tests -v
 `plan` 需要 `contract_with_parts.json` 里有用户确认过的 `parts`（`id`、`display_no`、`label`、`aliases`、`fillable`）；`inspect` 输出的是候选区域，不能直接当成已确认的编号表。`render` 的 `content.json` 是 `{part_id: 文本或段落数组}`；它只写选中的 part，未选中的模板内容保持原样。
 
 渲染后运行 `verify`；`ok=true` 才可视为通过本阶段检查。它检查：非 `word/document.xml` 的 zip 部件未变、未选区域文字未变、选中区域没有 `{{...}}` 占位符、选中区域非空、每个编号条目独立成段（段落中不能出现两个 `1. ... 2. ...` 项）；验证失败时退出码为 2。
+
+### 待确认事项规则
+
+- `needs_confirmation[]` 每项包含 `id`、`question`、`recommendation`、`target`、`impact`、`status`、`answer`；未确认时 `status="pending"`。
+- `create_draft` 若未传 `--ids`，会自动选择所有非空区域并生成 q1 待确认；传了 `--ids` 表示用户/你已经确认候选部分。
+- 每个问题带推荐答案，用户可回复“全部按推荐”；此时运行 `accept draft.json --use-recommendations` 将全部待确认项标为已确认。否则逐项 `answer`。
+- `answer` 只记录答案；如果用户答案改变了设置，Skill 必须同时修改草稿的 `settings`（写入 `settings.<key>.value`）再 accept。
+- `finalize` 会拒绝任何仍有 pending 事项的草稿，即使被错误标为 accepted。
+- 低置信度但不影响结果的事项只展示为建议，不要加入必须确认的清单，也不写入正式档案。

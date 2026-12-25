@@ -18,6 +18,8 @@ from core.renderer import render_document  # noqa: E402
 from core.validators import verify_render  # noqa: E402
 from core.onboarding import (  # noqa: E402
     accept_draft,
+    add_confirmation,
+    answer_confirmation,
     create_draft,
     finalize_draft,
     load_draft,
@@ -76,10 +78,25 @@ def main(argv=None):
 
     p = sub.add_parser("accept", help="记录用户已接受草稿的设置/汇总")
     p.add_argument("draft")
+    p.add_argument("--use-recommendations",
+                   action="store_true",
+                   help="用户明确说“全部按推荐”时，确认全部待确认项并接受草稿")
 
     p = sub.add_parser("finalize", help="把已接受的草稿写入正式档案和索引")
     p.add_argument("draft")
     p.add_argument("--profiles-root")
+
+    p = sub.add_parser("ask", help="给草稿添加一个低置信度待确认事项（附推荐答案）")
+    p.add_argument("draft")
+    p.add_argument("--question", required=True)
+    p.add_argument("--recommendation", required=True)
+    p.add_argument("--target")
+    p.add_argument("--impact")
+
+    p = sub.add_parser("answer", help="记录待确认事项的用户回答；省略 --value 表示接受推荐")
+    p.add_argument("draft")
+    p.add_argument("--id", required=True)
+    p.add_argument("--value")
 
     p = sub.add_parser("verify", help="验证渲染结果只改选中区域、换行合规、无占位符")
     p.add_argument("template")
@@ -122,10 +139,32 @@ def main(argv=None):
                          ensure_ascii=False, indent=2))
         return 0
     elif args.command == "accept":
-        draft = accept_draft(load_draft(args.draft))
+        draft = accept_draft(load_draft(args.draft),
+                             use_recommendations=args.use_recommendations)
         save_draft(draft, args.draft)
         print(json.dumps({"draft": args.draft, "status": draft["status"],
-                          "accepted_at": draft["accepted_at"]}, ensure_ascii=False, indent=2))
+                          "accepted_at": draft["accepted_at"],
+                          "pending_confirmations": len([
+                              q for q in draft.get("needs_confirmation", [])
+                              if q.get("status", "pending") == "pending"])},
+                         ensure_ascii=False, indent=2))
+        return 0
+    elif args.command == "ask":
+        draft = load_draft(args.draft)
+        qid = add_confirmation(draft, args.question, args.recommendation,
+                               target=args.target, impact=args.impact)
+        save_draft(draft, args.draft)
+        print(json.dumps({"draft": args.draft, "question_id": qid,
+                          "summary_lines": draft["summary_lines"]},
+                         ensure_ascii=False, indent=2))
+        return 0
+    elif args.command == "answer":
+        draft = load_draft(args.draft)
+        q = answer_confirmation(draft, args.id, args.value)
+        save_draft(draft, args.draft)
+        print(json.dumps({"draft": args.draft, "question": q,
+                          "summary_lines": draft["summary_lines"]},
+                         ensure_ascii=False, indent=2))
         return 0
     elif args.command == "finalize":
         result = finalize_draft(load_draft(args.draft), args.profiles_root)

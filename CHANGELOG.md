@@ -1,5 +1,18 @@
 # 更新记录
 
+## 0.5.0（2026-12-25）
+
+- 新增低置信度待确认事项状态：
+  - `pending_confirmations` / `build_summary_lines`；
+  - `add_confirmation`：为草稿加入 `q1/q2...` 待确认项，记录 question、recommendation、target、impact、source、confidence、status、answer；
+  - `answer_confirmation`：记录用户回答或接受推荐答案；
+  - `accept_all_recommendations`；
+  - `accept_draft` 现在会拒绝仍有 pending 的草稿；仅在调用方明确传 `use_recommendations=True` 时接受全部推荐；
+  - `finalize_draft` 对有 pending 的草稿也拒绝。
+- `create_draft` 未指定 `--ids` 时自动选择所有非空区域，并生成一条“候选可填部分/编号”的 q1 待确认事项。
+- CLI 新增 `ask`、`answer`，`accept` 新增 `--use-recommendations`。
+- 新增 3 项确认规则测试；单元测试共 19 项通过。
+
 ## 0.4.0（2026-12-25）
 
 - 新增 `core/validators.py`：`verify_render()` 渲染后验证器。

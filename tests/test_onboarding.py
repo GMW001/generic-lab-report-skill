@@ -12,10 +12,13 @@ sys.path.insert(0, str(ROOT))
 
 from core.onboarding import (  # noqa: E402
     accept_draft,
+    add_confirmation,
+    answer_confirmation,
     create_draft,
     finalize_draft,
     load_draft,
     lookup_profiles,
+    pending_confirmations,
     save_draft,
 )
 from core.profile_store import ProfileStore  # noqa: E402
@@ -100,6 +103,42 @@ class OnboardingTests(unittest.TestCase):
                 found = json.loads(r.stdout)
                 self.assertEqual(len(found["matches"]), 1)
         self.assertTrue((self.profiles_root / "index.json").is_file())
+
+    def test_automatic_parts_selection_needs_confirmation(self):
+        draft = create_draft(SAMPLE, "数据结构", "实验报告", user="测试")
+        self.assertEqual(len(pending_confirmations(draft)), 1)
+        self.assertIn("需你确认", "\n".join(draft["summary_lines"]))
+        with self.assertRaises(ValueError):
+            accept_draft(draft)
+        accepted = accept_draft(draft, use_recommendations=True)
+        self.assertEqual(pending_confirmations(accepted), [])
+        self.assertEqual(accepted["needs_confirmation"][0]["status"], "confirmed")
+        self.assertEqual(accepted["needs_confirmation"][0]["resolution"],
+                         "accepted_recommendation")
+
+    def test_answer_confirmation_records_decision_and_updates_summary(self):
+        draft = create_draft(SAMPLE, "数据结构", "实验报告", user="测试",
+                             region_ids=[self.region["id"]])
+        qid = add_confirmation(draft, "截图不确定？", "不生成截图",
+                               target="screenshot", impact="截图默认")
+        self.assertEqual(qid, "q1")
+        self.assertIn("Q1：截图不确定？", "\n".join(draft["summary_lines"]))
+        q = answer_confirmation(draft, qid, "生成截图")
+        self.assertEqual(q["status"], "confirmed")
+        self.assertEqual(q["answer"], "生成截图")
+        self.assertEqual(q["resolution"], "user_answer")
+        self.assertNotIn("需你确认", "\n".join(draft["summary_lines"]))
+
+    def test_pending_confirmation_blocks_finalize(self):
+        draft = create_draft(SAMPLE, "数据结构", "实验报告", user="测试",
+                             region_ids=[self.region["id"]])
+        add_confirmation(draft, "待确认", "推荐")
+        # Even a wrongly marked accepted draft with a pending question is blocked.
+        draft["status"] = "accepted"
+        draft["accepted_at"] = "2026-12-25T00:00:00+08:00"
+        with self.assertRaises(ValueError):
+            finalize_draft(draft, self.profiles_root)
+        self.assertFalse(self.profiles_root.exists())
 
 
 if __name__ == "__main__":

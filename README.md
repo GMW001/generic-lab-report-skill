@@ -1,6 +1,6 @@
 # lab-report-skill
 
-通用实验报告生成 Skill 的新仓库（v0.4.0 原型）。
+通用实验报告生成 Skill 的新仓库（v0.5.0 原型）。
 
 目标：不再绑定数据结构课程。AI 从用户上传的模板学习版式、可填部分、字体行距、截图/流程图选项和少量正式表达偏好，保存到用户本地档案；后续同一模板直接复用。学术风格固定，个人文风弱化；只在与其他人的报告比较时做防雷同检查。
 
@@ -16,7 +16,7 @@
 - `core/settings_resolver.py`：按模板生成默认设置和汇总说明文字（全部填充、沿用模板字体行距、识别到截图/流程图要求则默认开启）；
 - `core/fill_planner.py`：按用户确认的部分编号/标题解析“只填第 4、6 部分”；
 - `core/profile_store.py`：用户档案与 `index.json` 的本地读写；
-- `core/onboarding.py`：首次学习草稿 `create_draft → load/save → accept_draft → finalize_draft`，以及按模板指纹查档案 `lookup_profiles`；
+- `core/onboarding.py`：首次学习草稿 `create_draft → load/save → 待确认事项 → accept_draft → finalize_draft`，以及按模板指纹查档案 `lookup_profiles`；低置信度项可用 `add_confirmation` 加入汇总卡，未确认时 `accept_draft` 会拒绝；`accept_draft(use_recommendations=True)` 对应“用户全部按推荐”；
 - `core/contract_tools.py`：把候选区域生成待用户确认的 `parts` 草稿；
 - `core/renderer.py`：按已确认的 `parts` 和 locator 写入选中的表格单元格/顶层段落，保留未选区域；只改 `word/document.xml`，其他 OOXML 部件逐字节不变；
 - `core/validators.py`：渲染后验证——非 `document.xml` 的 zip 部件逐字节不变、未选区域文字不变、选中区域无占位符、同一段不能挤入两个编号条目（`1. ... 2. ...`）；
@@ -24,7 +24,7 @@
 
 尚未实现（见设计文档第 14 节）：
 
-- 完整首次学习对话状态机（低置信度逐项确认、用户修改设置、样品生成与回退）；
+- 完整首次学习对话编排（按编号修改设置并应用到草稿、样品生成与回退状态机）；
 - 通用领域包的代码执行/截图/流程图适配；
 - 去 AI 痕迹检查的范围感知改造。
 
@@ -44,13 +44,18 @@ python core/cli.py render <模板.docx> contract_with_parts.json content.json --
 python core/cli.py lookup <模板.docx> --course 数据结构 --report-type 实验报告
 python core/cli.py draft <模板.docx> --course 数据结构 --report-type 实验报告 \
   --ids t0_r8_c0 --out draft.json
+python core/cli.py ask draft.json --question "截图是否自动生成？" \
+  --recommendation "自动生成" --target screenshot
+python core/cli.py answer draft.json --id q1 --value "不生成"
+python core/cli.py answer draft.json --id q2           # 接受推荐答案
 python core/cli.py accept draft.json        # 仅在用户确认汇总/样品之后
+python core/cli.py accept draft.json --use-recommendations  # 用户明确说“全部按推荐”
 python core/cli.py finalize draft.json --profiles-root profiles
 python core/cli.py verify <原模板.docx> report.docx contract_with_parts.json
 python -m unittest discover -s tests -v
 ```
 
-`inspect` 输出候选区域、结构指纹和样式线索；`parts` 和 `draft` 只生成草稿，未经用户确认不得当作正式编号表。`defaults` 生成默认设置和汇总文字；`render` 只填 JSON 中指定且有内容的部分。`verify` 成功退出码 0，有问题退出码 2；它还能检出“1. ... 2. ...”被合成一段的换行问题。`finalize` 会拒绝未 `accepted` 的草稿；用户档案默认写到 `LAB_REPORT_PROFILES_ROOT`，否则写到 `%LOCALAPPDATA%\lab-report-skill\profiles`（或在 Linux 的 XDG 数据目录）。
+`inspect` 输出候选区域、结构指纹和样式线索；`parts` 和 `draft` 只生成草稿，未经用户确认不得当作正式编号表。`draft` 若不传 `--ids` 会自动把非空区域列为候选并生成一条待确认问题；低置信度项可用 `ask` 添加。`answer` 只记录答案；如果答案改变了设置，Skill 还需同步修改草稿对应设置。`defaults` 生成默认设置和汇总文字；`render` 只填 JSON 中指定且有内容的部分。`verify` 成功退出码 0，有问题退出码 2；它还能检出“1. ... 2. ...”被合成一段的换行问题。`finalize` 会拒绝未 `accepted` 或有待确认事项的草稿；用户档案默认写到 `LAB_REPORT_PROFILES_ROOT`，否则写到 `%LOCALAPPDATA%\lab-report-skill\profiles`（或在 Linux 的 XDG 数据目录）。
 
 ## 目录
 
