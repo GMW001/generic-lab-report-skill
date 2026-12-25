@@ -53,7 +53,7 @@ class GenericChemistryEndToEnd(unittest.TestCase):
                          ["收获", "心得体会", "注意事项", "存在问题及解决办法", "建议"])
         self.assertEqual([x["key"] for x in get_setting_items(draft)],
                          ["fill_scope", "numbering", "typography", "writing_style",
-                          "screenshot", "flowchart"])
+                          "screenshot", "flowchart", "screenshot_mode"])
 
         # A low-confidence question bound to a setting applies on answer.
         set_setting(draft, "screenshot", "auto")

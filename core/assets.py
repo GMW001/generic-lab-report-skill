@@ -219,8 +219,16 @@ def plan_assets(contract, settings, flowchart_spec=None, screenshots=None, targe
                         item["status"] = "invalid_spec"
                         item["spec_errors"] = invalid["errors"]
         else:
+            mode = (settings.get("screenshot_mode") or {}).get("value", "unset")
+            item["mode"] = mode
             mapping = screenshots or {}
-            if mapping:
+            if mode in (None, "", "unset", "auto"):
+                item["status"] = "needs_mode"
+                item["message"] = "先让用户选择截图方式：单窗截图 / 并排截图 / 整屏截图 / 已有截图直接插入"
+            elif mode == "existing_file" and not mapping:
+                item["status"] = "needs_screenshot_file"
+                item["message"] = "用户选择已有截图，请提供 PNG 文件路径后用 embed-png 插入"
+            elif mapping:
                 paths = []
                 for pid in candidates:
                     val = mapping.get(pid)

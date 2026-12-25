@@ -1,11 +1,11 @@
 ---
 name: lab-report-skill
-description: 通用实验报告生成 Skill。第一次使用时学习用户上传的 Word 模板、可填部分、字体行距、截图/流程图选项和少量正式表达偏好；保存到本地档案，后续同一模板直接复用。支持任意课程的实验报告或课程设计，不限于数据结构。当用户要求写实验报告、课程设计报告，或上传新的报告模板时使用。这是 v0.23.0 原型：模板解析、默认设置、草稿/确认/设置与部分编辑/样品预览与修订确认/保存档案、档案修改与生命周期、后续使用回显与样式变更检测、填充计划、通用 DOCX 填充器与字体行距应用、内容级审计、渲染后验证、接入渲染的范围感知 deai、流程图渲染/嵌入与资产计划、Windows 截屏与通用截图配方、PNG 嵌入、Code::Blocks 自动截图适配和一键 generate 管线已实现，并用化学实验报告模板做了非数据结构端到端验证；完整领域适配仍在开发中。
-version: "0.23.0"
+description: 通用实验报告生成 Skill。第一次使用时学习用户上传的 Word 模板、可填部分、字体行距、截图/流程图选项和少量正式表达偏好；保存到本地档案，后续同一模板直接复用。支持任意课程的实验报告或课程设计，不限于数据结构。当用户要求写实验报告、课程设计报告，或上传新的报告模板时使用。这是 v0.24.0 原型：模板解析、默认设置、草稿/确认/设置与部分编辑/样品预览与修订确认/保存档案、档案修改与生命周期、后续使用回显与样式变更检测、填充计划、通用 DOCX 填充器与字体行距应用、内容级审计、渲染后验证、接入渲染的范围感知 deai、流程图渲染/嵌入与资产计划、Windows 截屏与通用截图配方/截图方式选择、PNG 嵌入、Code::Blocks 自动截图适配和一键 generate 管线已实现，并用化学实验报告模板做了非数据结构端到端验证；完整领域适配仍在开发中。
+version: "0.24.0"
 license: MIT
 ---
 
-# 通用实验报告 Skill（v0.23.0 原型）
+# 通用实验报告 Skill（v0.24.0 原型）
 
 完整设计以 `docs/通用实验报告Skill设计方案.md` 为准。该文件记录首次学习、默认优先、低置信度确认、部分填充、文字换行、代码边框、学术风格、开放章节、去 AI 痕迹和实现路线。
 
@@ -140,6 +140,19 @@ license: MIT
 
 - 截图（若用户启用/模板要求）：`asset-plan` 在 Windows 上返回 `needs_capture` 时，先确认用户已打开目标窗口，再：
 
+  先按截图要求让用户选方式（来自 `screenshot_mode` 设置；模板含截图要求时 `create_draft` 会自动生成这道确认题）：
+
+  ```bash
+  python core/cli.py screenshot-choices
+  python core/cli.py set-setting draft.json --key screenshot_mode --value single_window
+  ```
+
+  - `single_window`：代码和运行结果在同一窗口；
+  - `side_by_side`：编辑器 + 控制台两窗口拼接；
+  - `full_screen`：整屏截图；
+  - `existing_file`：用户已有截图直接插入。
+  未选择时 `asset-plan` 返回 `needs_mode`；选择 `existing_file` 但没给文件时返回 `needs_screenshot_file`。
+
   ```bash
   python core/cli.py screenshot-list --title-contains "Code::Blocks"
   python core/cli.py screenshot-window --title-contains "<唯一窗口标题片段>" --out run.png
@@ -227,6 +240,7 @@ python core/cli.py asset-plan contract_with_parts.json settings.json --flowchart
 python core/cli.py screenshot-list --title-contains "Code::Blocks"
 python core/cli.py screenshot-window --title-contains "<窗口标题片段>" --out run.png
 python core/cli.py screenshot-recipe shot_recipe.json --out run.png
+python core/cli.py screenshot-choices
 python core/cli.py embed-png --docx report.docx --contract contract_with_parts.json --part part_003 --image run.png --out report_with_shot.docx
 python core/cli.py codeblocks-env
 python core/cli.py codeblocks-capture --src-dir <ASCII源码目录> --bin-dir bin --out-dir shots --name <name> --job <name>

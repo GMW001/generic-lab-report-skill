@@ -226,3 +226,29 @@ def capture_recipe(recipe, out_path=None):
     return {"path": str(out), "width": out_w, "height": out_h, "bytes": size,
             "layout": layout if len(shots) > 1 else "single",
             "windows": [{k: v for k, v in s.items() if k != "data"} for s in shots]}
+
+
+SCREENSHOT_MODES = [
+    {"id": "single_window", "name": "单窗截图",
+     "description": "代码和运行结果在同一个窗口内，直接截这个窗口。",
+     "use_when": "IDE 在同一个窗口同时显示代码和终端/运行结果时。",
+     "next_steps": ["screenshot-list 找到窗口", "screenshot-window 或 screenshot-recipe（一个窗口）截图"]},
+    {"id": "side_by_side", "name": "并排截图",
+     "description": "编辑器窗口 + 控制台窗口分别截图并左右拼接。",
+     "use_when": "代码和运行结果分属两个窗口时（旧版 Code::Blocks、Dev-C++ 等）。",
+     "next_steps": ["打开两个窗口", "screenshot-list 获取 hwnd/标题",
+                    "screenshot-recipe 设置两个 window 与 layout=horizontal"]},
+    {"id": "full_screen", "name": "整屏截图",
+     "description": "截取整个主屏幕。",
+     "use_when": "需要保留桌面上下文、或多个窗口布局已摆好时。",
+     "next_steps": ["用户明确同意后使用 screenshot-screen"]},
+    {"id": "existing_file", "name": "已有截图直接插入",
+     "description": "使用用户已有的 PNG 截图，不再重新截屏。",
+     "use_when": "用户已有符合条件的截图。",
+     "next_steps": ["记录文件路径，验证 PNG", "embed-png 写入报告"]},
+]
+
+
+def screenshot_choices():
+    """The four screenshot choices to show the user (never auto-pick full screen)."""
+    return [dict(x) for x in SCREENSHOT_MODES]

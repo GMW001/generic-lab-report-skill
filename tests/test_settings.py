@@ -52,11 +52,23 @@ class SettingEditTests(unittest.TestCase):
 
     def test_setting_items_are_numbered_in_summary_order(self):
         items = get_setting_items(self.draft)
-        self.assertEqual([x["index"] for x in items], list(range(1, 7)))
+        self.assertEqual([x["index"] for x in items], list(range(1, 8)))
         self.assertEqual(items[0]["key"], "fill_scope")
         self.assertEqual(items[0]["label"], "填充范围")
         self.assertEqual(items[4]["key"], "screenshot")
+        self.assertEqual(items[6]["key"], "screenshot_mode")
         self.assertIn("1. 填充范围：全部可填区域", "\n".join(self.draft["summary_lines"]))
+
+    def test_screenshot_mode_choice(self):
+        set_setting(self.draft, "screenshot_mode", "单窗截图")
+        self.assertEqual(self.draft["settings"]["screenshot_mode"]["value"], "single_window")
+        self.assertEqual(self.draft["settings"]["screenshot_mode"]["display"],
+                         "单窗截图（代码和运行结果在同一窗口）")
+        self.assertIn("7. 截图方式：单窗截图", "\n".join(self.draft["summary_lines"]))
+        set_setting(self.draft, "screenshot_mode", "existing")
+        self.assertEqual(self.draft["settings"]["screenshot_mode"]["value"], "existing_file")
+        with self.assertRaises(ValueError):
+            set_setting(self.draft, "screenshot_mode", "bogus")
 
     def test_set_fill_scope_by_index_updates_summary_and_final_profile(self):
         set_setting_by_index(self.draft, 1, "只填第 2 部分", note="用户只填实验小结")
@@ -98,7 +110,7 @@ class SettingEditTests(unittest.TestCase):
         r = subprocess.run(cli + ["settings", str(draft_path)], capture_output=True,
                            text=True, encoding="utf-8", errors="replace")
         self.assertEqual(r.returncode, 0, r.stderr)
-        self.assertEqual(len(json.loads(r.stdout)), 6)
+        self.assertEqual(len(json.loads(r.stdout)), 7)
         r = subprocess.run(cli + ["set-setting", str(draft_path), "--index", "1",
                                   "--value", "只填第 2 部分"],
                            capture_output=True, text=True, encoding="utf-8",

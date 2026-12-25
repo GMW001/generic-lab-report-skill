@@ -1,5 +1,12 @@
 # 更新记录
 
+## 0.24.0（2026-12-25）
+
+- 新增 `screenshot_mode` 设置与四种选择：`single_window` 单窗截图、`side_by_side` 并排截图、`full_screen` 整屏截图、`existing_file` 已有截图直接插入；默认 `unset`。
+- `create_draft` 检测到模板/样例存在截图要求时自动生成 `screenshot_mode` 确认问题（推荐并排截图），`answer_confirmation` 自动写入设置；`finalize` 把选择保存到 `assets_options.screenshot_mode`。
+- `set_setting` 支持 `screenshot_mode` 中英文别名并写入汇总；`plan_assets` 新增 `needs_mode` / `needs_screenshot_file` 状态；CLI 新增 `screenshot-choices`。
+- 新增 3 项截图方式测试；单元测试共 85 项通过。
+
 ## 0.23.0（2026-12-25）
 
 - 通用截图配方（`core/screenshots.py`）：

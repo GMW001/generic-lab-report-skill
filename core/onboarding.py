@@ -139,6 +139,38 @@ def _normalize_asset_value(value):
     raise ValueError("无法识别的选项：%r（请用 auto/off 或 自动生成/不生成）" % value)
 
 
+_SCREENSHOT_MODE_ALIASES = {
+    "single_window": "single_window", "single": "single_window",
+    "单窗": "single_window", "单窗口": "single_window", "单窗截图": "single_window",
+    "同一个窗口": "single_window", "同窗": "single_window",
+    "side_by_side": "side_by_side", "side-by-side": "side_by_side",
+    "并排": "side_by_side", "并排截图": "side_by_side", "两窗口": "side_by_side",
+    "双窗": "side_by_side", "拼接": "side_by_side",
+    "full_screen": "full_screen", "full": "full_screen",
+    "全屏": "full_screen", "整屏": "full_screen", "整屏截图": "full_screen",
+    "existing_file": "existing_file", "existing": "existing_file",
+    "已有": "existing_file", "已有截图": "existing_file",
+    "已有截图直接插入": "existing_file", "直接插入": "existing_file",
+    "unset": "unset", "auto": "unset", "待选择": "unset",
+}
+_SCREENSHOT_MODE_DISPLAY = {
+    "single_window": "单窗截图（代码和运行结果在同一窗口）",
+    "side_by_side": "并排截图（编辑器 + 控制台两窗口拼接）",
+    "full_screen": "整屏截图",
+    "existing_file": "已有截图直接插入",
+    "unset": "待选择（单窗截图 / 并排截图 / 整屏截图 / 已有截图直接插入）",
+}
+
+
+def _normalize_screenshot_mode(value):
+    key = str(value).strip()
+    if key in _SCREENSHOT_MODE_ALIASES:
+        return _SCREENSHOT_MODE_ALIASES[key]
+    if key.lower() in _SCREENSHOT_MODE_ALIASES:
+        return _SCREENSHOT_MODE_ALIASES[key.lower()]
+    raise ValueError("未知截图方式：%r（single_window/side_by_side/full_screen/existing_file）" % value)
+
+
 def set_setting(draft, key, value, display=None, note=None):
     """Apply a user-requested change and rebuild the summary.
 
@@ -172,6 +204,9 @@ def set_setting(draft, key, value, display=None, note=None):
     elif key in ("screenshot", "flowchart"):
         new_value = _normalize_asset_value(value)
         new_display = display or ("自动生成" if new_value == "auto" else "不生成")
+    elif key == "screenshot_mode":
+        new_value = _normalize_screenshot_mode(value)
+        new_display = display or _SCREENSHOT_MODE_DISPLAY[new_value]
     elif key == "typography":
         if isinstance(value, str) and value.strip() in ("inherit_template", "沿用模板", "沿用"):
             new_value = "inherit_template"
@@ -608,6 +643,15 @@ def create_draft(template_path, course, report_type, user="default",
         "accepted_at": None,
     }
     draft["summary_lines"] = build_summary_lines(draft)
+    if draft["settings"].get("screenshot", {}).get("value") == "auto":
+        add_confirmation(
+            draft,
+            "模板或样例提到了运行截图。请选择截图方式：单窗截图 / 并排截图 / 整屏截图 / 已有截图直接插入。",
+            "并排截图（编辑器 + 控制台两窗口拼接）",
+            target="screenshot_mode",
+            impact="运行截图方式",
+            setting_value="side_by_side",
+        )
     if automatic_selection:
         add_confirmation(
             draft,
@@ -706,6 +750,7 @@ def finalize_draft(draft, profile_root=None):
         },
         "assets_options": {
             "screenshot": settings.get("screenshot", {}),
+            "screenshot_mode": settings.get("screenshot_mode", {}),
             "flowchart": settings.get("flowchart", {}),
         },
         "formal_preferences": {

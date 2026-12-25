@@ -32,6 +32,7 @@ from core.screenshots import (  # noqa: E402
     capture_window,
     capture_window_by_title,
     list_windows,
+    screenshot_choices,
 )
 from core.image_embed import embed_pngs  # noqa: E402
 from core.codeblocks import check_environment, compile_and_capture  # noqa: E402
@@ -293,6 +294,8 @@ def main(argv=None):
     p = sub.add_parser("screenshot-recipe", help="按配方抓取多个窗口、裁剪并拼成一张 PNG（任意软件）")
     p.add_argument("recipe", help="JSON：windows/title_contains/hwnd/crop/layout")
     p.add_argument("--out", help="输出路径；也可写在 recipe.out")
+
+    p = sub.add_parser("screenshot-choices", help="列出四种截图方式（让用户选择，不自动替用户决定）")
 
     p = sub.add_parser("embed-png", help="把一张或多张 PNG 以嵌入型图片追加到 table_cell part")
     p.add_argument("--docx", required=True)
@@ -604,6 +607,8 @@ def main(argv=None):
         result = capture_recipe(recipe, args.out)
         print(json.dumps(result, ensure_ascii=False, indent=2))
         return 0
+    elif args.command == "screenshot-choices":
+        result = screenshot_choices()
     elif args.command == "embed-png":
         contract = _read_json(args.contract)
         result = embed_pngs(args.docx, contract, args.part, args.image,
