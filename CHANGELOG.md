@@ -1,5 +1,15 @@
 # 更新记录
 
+## 0.11.0（2026-12-25）
+
+- 字体行距覆盖真正写入 Word（`core/renderer.py`）：
+  - `render_document(..., typography=...)` 支持 `{heading:{...}, body:{...}}`、简单 body spec、`inherit_template`/None、带 `overrides` 的档案 typography.json；
+  - 支持 `east_asia_font`、`latin_font`、`size_pt`、`bold`、`line_spacing_pt`、`line_rule`、`first_line_chars`、`alignment`、`space_before_pt`、`space_after_pt`；
+  - 写入 `w:rFonts`、`w:sz/w:szCs`、`w:b/w:bCs`、`w:spacing`、`w:ind`、`w:jc`；默认保持模板克隆样式；
+  - CLI `render` 新增 `--typography`（可读档案 `typography.json` 或直接 spec）；
+  - `set-setting --key typography --value '<JSON>'` 可设置并校验自定义字体行距；`finalize` 写 `typography.json` 为 `mode=custom + overrides`；
+- 新增 4 项字体行距应用测试；单元测试共 50 项通过。
+
 ## 0.10.0（2026-12-25）
 
 修复四项一致性问题：

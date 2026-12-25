@@ -1,6 +1,6 @@
 # lab-report-skill
 
-通用实验报告生成 Skill 的新仓库（v0.10.0 原型）。
+通用实验报告生成 Skill 的新仓库（v0.11.0 原型）。
 
 目标：不再绑定数据结构课程。AI 从用户上传的模板学习版式、可填部分、字体行距、截图/流程图选项和少量正式表达偏好，保存到用户本地档案；后续同一模板直接复用。学术风格固定，个人文风弱化；只在与其他人的报告比较时做防雷同检查。
 
@@ -23,6 +23,7 @@
 - 一致性门禁：修改设置、部分、或确认项导致设置变化时，已批准/待确认的样品变为 `stale`；必须重新 `sample → approve-sample` 才能 accept；
 - 样式指纹：`inspect_template` 额外输出 `style_fingerprint`（字体/字号/行距、页面设置、styles/theme/fontTable 定义）；后续 `use` 遇到同结构但样式变化的模板会返回 `status=style_changed`，不复用旧档案；
 - 确认项自动应用：`add_confirmation` 可带 `setting_value`，`answer_confirmation` 若 `target` 是设置 key 会自动调用 `set_setting`；
+- 字体行距覆盖：`render_document(..., typography=...)` 支持 `heading/body` 两套 spec，将中文字体、西文字体、字号、加粗、行距、首行缩进、对齐、段前段后写入生成的段落（Word 的 rFonts/sz/b/spacing/ind/jc）；`typography="inherit_template"`/None 保持模板克隆样式不变；
 - `core/contract_tools.py`：把候选区域生成待用户确认的 `parts` 草稿；
 - `core/renderer.py`：按已确认的 `parts` 和 locator 写入选中的表格单元格/顶层段落，保留未选区域；只改 `word/document.xml`，其他 OOXML 部件逐字节不变；
 - `core/validators.py`：渲染后验证——非 `document.xml` 的 zip 部件逐字节不变、未选区域文字不变、选中区域无占位符、同一段不能挤入两个编号条目（`1. ... 2. ...`）；
@@ -34,7 +35,7 @@
 
 - 完整首次学习对话的自动编排与样品内容自动生成（核心提供状态与命令，样品正文仍需由 Agent 生成后提交）；
 - 通用领域包的代码执行/截图/流程图适配；
-- 把用户修改的字体行距/编号写入 Word 的通用排版应用。
+- 编号体系的自动重排/编号样式应用（当前编号由生成文本自身控制）。
 
 在通用实现完成前，不要把它描述成已经可以生成任意课程报告。
 
@@ -48,6 +49,8 @@ python core/cli.py defaults contract.json --out defaults.json
 python core/cli.py parts contract.json --out contract_with_parts.json
 # content.json 示例：{"part_001": ["第一段", "第二段"]}
 python core/cli.py render <模板.docx> contract_with_parts.json content.json --out report.docx
+python core/cli.py render <模板.docx> contract_with_parts.json content.json \
+  --out report.docx --typography <profile>/typography.json
 # 首次学习：查档案 → 草稿 → 用户确认后 accept → finalize
 python core/cli.py lookup <模板.docx> --course 数据结构 --report-type 实验报告
 python core/cli.py draft <模板.docx> --course 数据结构 --report-type 实验报告 \
@@ -59,6 +62,7 @@ python core/cli.py answer draft.json --id q2           # 接受推荐答案
 python core/cli.py settings draft.json                  # 查看设置编号
 python core/cli.py set-setting draft.json --index 1 --value "只填第 2 部分"
 python core/cli.py set-setting draft.json --key screenshot --value auto
+python core/cli.py set-setting draft.json --key typography --value '{"body":{"size_pt":10.5,"line_spacing_pt":20,"first_line_chars":2}}'
 python core/cli.py part-list draft.json
 python core/cli.py part-set draft.json --id part_001 --label "实验方案" --display-no 4
 python core/cli.py part-add draft.json --region-id <region_id>
@@ -84,7 +88,7 @@ python -m unittest discover -s tests -v
 
 后续使用 `use` 的状态为 `matched / no_profile / ambiguous / style_changed`。同一结构指纹但字体/字号/行距/页面设置等样式发生变更时返回 `style_changed`，不要直接复用旧档案；应让用户确认后重新学习。
 
-设置修改目前真正落入档案并影响后续行为的是 `fill_scope`（默认填充范围）及 `assets_options`（截图/流程图开关）；字体行距、编号、写作风格的覆盖会保存在设置和汇总里，但当前通用渲染器不会自动做字体样式重写。
+`fill_scope`、`assets_options` 和 `typography` 修改会进入档案并生效：`render --typography <profile>/typography.json` 可按档案里的 `heading/body` 覆盖写字体、字号、行距、首行缩进、对齐和段前段后；默认 `inherit_template` 直接保留原模板克隆样式。编号体系和写作风格仍主要记录在设置中，编号内容由生成文本自身控制。
 
 `use` 返回 `status=matched / no_profile / ambiguous`；`--only` 只影响本次，不改档案默认；`set-default` 才会写回 `fill_scope.json`。回显行会在每次生成时以“本次使用《模板》……”开头。
 

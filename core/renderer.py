@@ -107,6 +107,108 @@ def _new_paragraph(ppr, rpr, text):
     return p
 
 
+def _normalize_typography(typography):
+    """Return (heading_spec, body_spec); both may be None.
+
+    Accepted: None / "inherit_template" / {"body": {...}, "heading": {...}} /
+    simple {"east_asia_font": ..., ...} (treated as body) / {"overrides": ...}.
+    """
+    if not typography or isinstance(typography, str):
+        return None, None
+    if not isinstance(typography, dict):
+        raise ValueError("typography 必须是 dict、'inherit_template' 或 None")
+    if "overrides" in typography:
+        typography = typography.get("overrides") or {}
+    if not typography:
+        return None, None
+    allowed = {"east_asia_font", "latin_font", "size_pt", "bold",
+               "line_spacing_pt", "line_rule", "first_line_chars", "alignment",
+               "space_before_pt", "space_after_pt"}
+    if "body" in typography or "heading" in typography:
+        heading = typography.get("heading") or None
+        body = typography.get("body") or None
+    else:
+        heading, body = None, typography
+    for spec in (heading, body):
+        if spec is not None:
+            if not isinstance(spec, dict):
+                raise ValueError("typography 的 body/heading 必须是对象")
+            extra = set(spec) - allowed
+            if extra:
+                raise ValueError("未知 typography 字段：%s" % "、".join(sorted(extra)))
+    return heading, body
+
+
+def _ensure_child(parent, tag, first=False):
+    child = parent.find(W + tag)
+    if child is None:
+        child = ET.Element(W + tag)
+        if first:
+            parent.insert(0, child)
+        else:
+            parent.append(child)
+    return child
+
+
+def _apply_typography(paragraph, spec):
+    """Apply optional font/size/spacing overrides to one generated paragraph."""
+    if not spec:
+        return
+    p_pr = _ensure_child(paragraph, "pPr", first=True)
+    if spec.get("alignment") is not None:
+        mapping = {"left": "left", "center": "center", "right": "right",
+                   "both": "both", "justify": "both", "justified": "both"}
+        value = str(spec["alignment"]).strip().lower()
+        if value not in mapping:
+            raise ValueError("未知 alignment：%r（left/center/right/both）" % spec["alignment"])
+        _ensure_child(p_pr, "jc").set(W + "val", mapping[value])
+    if spec.get("first_line_chars") is not None:
+        ind = _ensure_child(p_pr, "ind")
+        ind.set(W + "firstLineChars", str(int(round(float(spec["first_line_chars"]) * 100))))
+        ind.attrib.pop(W + "firstLine", None)
+    uses_spacing = any(spec.get(k) is not None for k in
+                       ("line_spacing_pt", "space_before_pt", "space_after_pt"))
+    if uses_spacing:
+        spacing = _ensure_child(p_pr, "spacing")
+        if spec.get("line_spacing_pt") is not None:
+            spacing.set(W + "line", str(int(round(float(spec["line_spacing_pt"]) * 20))))
+            spacing.set(W + "lineRule", str(spec.get("line_rule") or "exact"))
+        if spec.get("space_before_pt") is not None:
+            spacing.set(W + "before", str(int(round(float(spec["space_before_pt"]) * 20))))
+        if spec.get("space_after_pt") is not None:
+            spacing.set(W + "after", str(int(round(float(spec["space_after_pt"]) * 20))))
+    for run in paragraph.findall(W + "r"):
+        has_run_override = any(spec.get(k) is not None for k in
+                               ("east_asia_font", "latin_font", "size_pt", "bold"))
+        if not has_run_override:
+            continue
+        r_pr = run.find(W + "rPr")
+        if r_pr is None:
+            r_pr = ET.Element(W + "rPr")
+            run.insert(0, r_pr)
+        if spec.get("east_asia_font") is not None or spec.get("latin_font") is not None:
+            rf = _ensure_child(r_pr, "rFonts", first=True)
+            if spec.get("east_asia_font") is not None:
+                rf.set(W + "eastAsia", str(spec["east_asia_font"]))
+                rf.attrib.pop(W + "eastAsiaTheme", None)
+            if spec.get("latin_font") is not None:
+                rf.set(W + "ascii", str(spec["latin_font"]))
+                rf.set(W + "hAnsi", str(spec["latin_font"]))
+                rf.attrib.pop(W + "asciiTheme", None)
+                rf.attrib.pop(W + "hAnsiTheme", None)
+        if spec.get("size_pt") is not None:
+            half_points = str(int(round(float(spec["size_pt"]) * 2)))
+            _ensure_child(r_pr, "sz").set(W + "val", half_points)
+            _ensure_child(r_pr, "szCs").set(W + "val", half_points)
+        if spec.get("bold") is not None:
+            for tag in ("b", "bCs"):
+                node = r_pr.find(W + tag)
+                if spec["bold"] and node is None:
+                    ET.SubElement(r_pr, W + tag)
+                elif not spec["bold"] and node is not None:
+                    r_pr.remove(node)
+
+
 def _find_table_cell(root, locator):
     tables = root.find(W + "body").findall(W + "tbl")
     t, r, c = locator["table"], locator["row"], locator["cell"]
@@ -121,7 +223,8 @@ def _find_table_cell(root, locator):
     return cells[c]
 
 
-def _fill_table_cell(cell, lines, mode="replace"):
+def _fill_table_cell(cell, lines, mode="replace", typography=None):
+    heading_spec, body_spec = typography if typography is not None else (None, None)
     if cell.find(W + "tbl") is not None:
         raise ValueError("暂不支持替换含嵌套表格的单元格")
     ps = cell.findall(W + "p")
@@ -133,13 +236,17 @@ def _fill_table_cell(cell, lines, mode="replace"):
     body_ppr, body_rpr = _first_ppr(body), _first_rpr(body)
     if mode == "append":
         for line in lines:
-            cell.append(_new_paragraph(body_ppr, body_rpr, line))
+            p = _new_paragraph(body_ppr, body_rpr, line)
+            _apply_typography(p, body_spec)
+            cell.append(p)
         return
     if mode == "after_first":
         for p in ps[1:]:
             cell.remove(p)
         for line in lines:
-            cell.append(_new_paragraph(body_ppr, body_rpr, line))
+            p = _new_paragraph(body_ppr, body_rpr, line)
+            _apply_typography(p, body_spec)
+            cell.append(p)
         return
     if mode != "replace":
         raise ValueError("未知写入模式：%s" % mode)
@@ -148,10 +255,13 @@ def _fill_table_cell(cell, lines, mode="replace"):
     for i, line in enumerate(lines):
         ppr = head_ppr if i == 0 else body_ppr
         rpr = head_rpr if i == 0 else body_rpr
-        cell.append(_new_paragraph(ppr, rpr, line))
+        p = _new_paragraph(ppr, rpr, line)
+        _apply_typography(p, heading_spec if i == 0 else body_spec)
+        cell.append(p)
 
 
-def _fill_body_paragraph(body, locator, lines, mode="replace"):
+def _fill_body_paragraph(body, locator, lines, mode="replace", typography=None):
+    _heading_spec, body_spec = typography if typography is not None else (None, None)
     paragraphs = body.findall(W + "p")
     idx = locator["paragraph_index"]
     if not (0 <= idx < len(paragraphs)):
@@ -159,6 +269,8 @@ def _fill_body_paragraph(body, locator, lines, mode="replace"):
     original = paragraphs[idx]
     ppr, rpr = _first_ppr(original), _first_rpr(original)
     new = [_new_paragraph(ppr, rpr, line) for line in lines]
+    for p in new:
+        _apply_typography(p, body_spec)
     parent = body
     if mode == "append":
         pos = list(parent).index(original) + 1
@@ -199,7 +311,8 @@ def _write_package(template_path, out_path, document_xml):
             tmp.unlink()
 
 
-def render_document(template_path, out_path, contract, parts, content, selected_ids=None):
+def render_document(template_path, out_path, contract, parts, content, selected_ids=None,
+                    typography=None):
     """Fill selected confirmed parts of a template.
 
     ``parts`` is the user-confirmed list. Each part has id, locator and optional
@@ -218,6 +331,7 @@ def render_document(template_path, out_path, contract, parts, content, selected_
     for pid in selected:
         if pid not in content:
             raise ValueError("选中部分缺少内容：%s" % pid)
+    typography = _normalize_typography(typography)
     root, original_xml = _read_root(template_path)
     body = root.find(W + "body")
     for pid in selected:
@@ -227,9 +341,9 @@ def render_document(template_path, out_path, contract, parts, content, selected_
         mode = part.get("write_mode", "replace")
         if locator.get("kind") == "table_cell":
             cell = _find_table_cell(root, locator)
-            _fill_table_cell(cell, lines, mode)
+            _fill_table_cell(cell, lines, mode, typography=typography)
         elif locator.get("kind") == "body_paragraph":
-            _fill_body_paragraph(body, locator, lines, mode)
+            _fill_body_paragraph(body, locator, lines, mode, typography=typography)
         else:
             raise ValueError("不支持的 locator：%r" % locator)
     xml = _serialize_document(root, original_xml)

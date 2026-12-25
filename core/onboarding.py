@@ -172,6 +172,17 @@ def set_setting(draft, key, value, display=None, note=None):
     elif key in ("screenshot", "flowchart"):
         new_value = _normalize_asset_value(value)
         new_display = display or ("自动生成" if new_value == "auto" else "不生成")
+    elif key == "typography":
+        if isinstance(value, str) and value.strip() in ("inherit_template", "沿用模板", "沿用"):
+            new_value = "inherit_template"
+            new_display = display or "沿用模板字体行距"
+        elif isinstance(value, dict):
+            from .renderer import _normalize_typography
+            _normalize_typography(value)
+            new_value = value
+            new_display = display or "自定义字体行距"
+        else:
+            raise ValueError("typography 需要 inherit_template 或 dict（body/heading 规格）")
     else:
         new_value = value
         new_display = display if display is not None else str(value)
@@ -654,9 +665,13 @@ def finalize_draft(draft, profile_root=None):
             "status": "accepted",
         },
         "typography": {
-            "mode": settings.get("typography", {}).get("value", "inherit_template"),
+            "mode": ("custom" if isinstance(settings.get("typography", {}).get("value"), dict)
+                     else "inherit_template"),
+            "overrides": (settings.get("typography", {}).get("value")
+                          if isinstance(settings.get("typography", {}).get("value"), dict) else None),
             "hints": contract.get("typography_hints", {}),
-            "source": "template",
+            "source": settings.get("typography", {}).get("source", "template"),
+            "status": settings.get("typography", {}).get("status", "default"),
         },
         "assets_options": {
             "screenshot": settings.get("screenshot", {}),

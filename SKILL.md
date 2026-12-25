@@ -1,11 +1,11 @@
 ---
 name: lab-report-skill
-description: 通用实验报告生成 Skill。第一次使用时学习用户上传的 Word 模板、可填部分、字体行距、截图/流程图选项和少量正式表达偏好；保存到本地档案，后续同一模板直接复用。支持任意课程的实验报告或课程设计，不限于数据结构。当用户要求写实验报告、课程设计报告，或上传新的报告模板时使用。这是 v0.10.0 原型：模板解析、默认设置、草稿/确认/设置与部分编辑/样品修订确认/保存档案、后续使用回显与样式变更检测、填充计划、通用 DOCX 填充器、渲染后验证和范围感知 deai 已实现，完整领域适配仍在开发中。
-version: "0.10.0"
+description: 通用实验报告生成 Skill。第一次使用时学习用户上传的 Word 模板、可填部分、字体行距、截图/流程图选项和少量正式表达偏好；保存到本地档案，后续同一模板直接复用。支持任意课程的实验报告或课程设计，不限于数据结构。当用户要求写实验报告、课程设计报告，或上传新的报告模板时使用。这是 v0.11.0 原型：模板解析、默认设置、草稿/确认/设置与部分编辑/样品修订确认/保存档案、后续使用回显与样式变更检测、填充计划、通用 DOCX 填充器与字体行距应用、渲染后验证和范围感知 deai 已实现，完整领域适配仍在开发中。
+version: "0.11.0"
 license: MIT
 ---
 
-# 通用实验报告 Skill（v0.10.0 原型）
+# 通用实验报告 Skill（v0.11.0 原型）
 
 完整设计以 `docs/通用实验报告Skill设计方案.md` 为准。该文件记录首次学习、默认优先、低置信度确认、部分填充、文字换行、代码边框、学术风格、开放章节、去 AI 痕迹和实现路线。
 
@@ -46,9 +46,12 @@ license: MIT
    python core/cli.py settings draft.json
    python core/cli.py set-setting draft.json --index 1 --value "只填第 2 部分"
    python core/cli.py set-setting draft.json --key screenshot --value auto
+   python core/cli.py set-setting draft.json --key typography --value '{"body":{"size_pt":10.5,"line_spacing_pt":20,"first_line_chars":2}}'
    ```
 
    `settings` 返回的 index 是设置序号，与可填部分的 `display_no` 不同；“只填第 2 部分”里的 2 指模板已确认的部分编号。用户说某部分改名、改编号、不填时，用 `part-list` 查看后 `part-set`；需要新增/删除部分用 `part-add` / `part-remove`。
+
+   若用户要改字体行距，用 `typography` 设置（字典会经过校验）：`{"heading": {...}, "body": {...}}`，可用字段 `east_asia_font`、`latin_font`、`size_pt`、`bold`、`line_spacing_pt`、`line_rule`、`first_line_chars`、`alignment`、`space_before_pt`、`space_after_pt`。也可写 `"inherit_template"` 恢复沿用模板。渲染时传 `--typography <profile>/typography.json`。
 
    ```bash
    python core/cli.py part-list draft.json
@@ -114,6 +117,7 @@ python core/cli.py defaults contract.json --out defaults.json
 python core/cli.py parts contract.json --out contract_with_parts.json
 python core/cli.py plan contract.json --request "只填第 4、6 部分"
 python core/cli.py render <template.docx> contract_with_parts.json content.json --out out.docx
+python core/cli.py render <template.docx> contract_with_parts.json content.json --out out.docx --typography <profile>/typography.json
 python core/cli.py verify <template.docx> out.docx contract_with_parts.json
 python core/cli.py use <模板.docx> --course <课程> --report-type <报告类型> [--only "第 4、6 部分"]
 python core/cli.py set-default <模板.docx> --course <课程> --report-type <报告类型> --request "第 4、6 部分"

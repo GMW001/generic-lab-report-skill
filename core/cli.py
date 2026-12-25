@@ -72,6 +72,7 @@ def main(argv=None):
     p.add_argument("content", help="JSON：{part_id: 文本或行数组}")
     p.add_argument("--out", required=True)
     p.add_argument("--only", help="只写这些 part id，逗号分隔；默认全部 fillable")
+    p.add_argument("--typography", help="可选：字体行距覆盖 JSON（{body:{...}, heading:{...}} 或带 overrides 的档案）")
 
     p = sub.add_parser("lookup", help="按模板结构指纹查已有档案")
     p.add_argument("template")
@@ -208,8 +209,10 @@ def main(argv=None):
         contract = _read_json(args.contract)
         content = _read_json(args.content)
         selected = [x.strip() for x in args.only.split(",") if x.strip()] if args.only else None
+        typography = _read_json(args.typography) if args.typography else None
         result = render_document(args.template, args.out, contract,
-                                 contract.get("parts", []), content, selected)
+                                 contract.get("parts", []), content, selected,
+                                 typography=typography)
         print(json.dumps(result, ensure_ascii=False, indent=2))
         return 0
     elif args.command == "lookup":
@@ -260,11 +263,17 @@ def main(argv=None):
         if (args.index is None) == (args.key is None):
             ap.error("set-setting 需要 --index 或 --key 二选一")
         draft = load_draft(args.draft)
+        value = args.value
+        if value.lstrip().startswith(("{", "[")):
+            try:
+                value = json.loads(value)
+            except json.JSONDecodeError:
+                pass
         if args.index is not None:
-            setting = set_setting_by_index(draft, args.index, args.value,
+            setting = set_setting_by_index(draft, args.index, value,
                                            display=args.display, note=args.note)
         else:
-            setting = set_setting(draft, args.key, args.value,
+            setting = set_setting(draft, args.key, value,
                                   display=args.display, note=args.note)
         save_draft(draft, args.draft)
         print(json.dumps({"draft": args.draft, "setting": setting,
