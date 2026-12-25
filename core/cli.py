@@ -17,6 +17,7 @@ from core.contract_tools import make_parts  # noqa: E402
 from core.renderer import render_document  # noqa: E402
 from core.validators import verify_render  # noqa: E402
 from core.usage import resolve_usage, set_default_scope  # noqa: E402
+from core.deai import clean_content  # noqa: E402
 from core.onboarding import (  # noqa: E402
     accept_draft,
     add_confirmation,
@@ -136,6 +137,12 @@ def main(argv=None):
     p.add_argument("--report-type")
     p.add_argument("--out")
 
+    p = sub.add_parser("deai-content", help="范围感知地清理生成内容中的 AI 格式痕迹（跳过代码部分）")
+    p.add_argument("content", help="{part_id: 文本或行数组}")
+    p.add_argument("contract", help="含 parts 的 contract JSON")
+    p.add_argument("--out", required=True)
+    p.add_argument("--code-ids", nargs="*", help="额外指定哪些 part 是代码，绝不能清理")
+
     args = ap.parse_args(argv)
     if args.command == "inspect":
         result = inspect_template(args.template)
@@ -235,6 +242,17 @@ def main(argv=None):
     elif args.command == "set-default":
         result = set_default_scope(args.template, args.request, args.profiles_root,
                                    args.course, args.report_type)
+    elif args.command == "deai-content":
+        content = _read_json(args.content)
+        contract = _read_json(args.contract)
+        report = clean_content(content, contract.get("parts", []),
+                               code_part_ids=args.code_ids or None)
+        Path(args.out).write_text(json.dumps(report["content"], ensure_ascii=False, indent=2) + "\n",
+                                  encoding="utf-8")
+        summary = dict(report)
+        summary.pop("content")
+        print(json.dumps(summary, ensure_ascii=False, indent=2))
+        return 0
     text = json.dumps(result, ensure_ascii=False, indent=2) + "\n"
     if args.out:
         Path(args.out).write_text(text, encoding="utf-8")

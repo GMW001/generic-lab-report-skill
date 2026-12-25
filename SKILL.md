@@ -1,11 +1,11 @@
 ---
 name: lab-report-skill
-description: 通用实验报告生成 Skill。第一次使用时学习用户上传的 Word 模板、可填部分、字体行距、截图/流程图选项和少量正式表达偏好；保存到本地档案，后续同一模板直接复用。支持任意课程的实验报告或课程设计，不限于数据结构。当用户要求写实验报告、课程设计报告，或上传新的报告模板时使用。这是 v0.7.0 原型：模板解析、默认设置、草稿/确认/设置修改/接受/保存档案、后续使用回显与范围解析、填充计划、通用 DOCX 填充器和渲染后验证已实现，完整领域适配仍在开发中。
-version: "0.7.0"
+description: 通用实验报告生成 Skill。第一次使用时学习用户上传的 Word 模板、可填部分、字体行距、截图/流程图选项和少量正式表达偏好；保存到本地档案，后续同一模板直接复用。支持任意课程的实验报告或课程设计，不限于数据结构。当用户要求写实验报告、课程设计报告，或上传新的报告模板时使用。这是 v0.8.0 原型：模板解析、默认设置、草稿/确认/设置修改/接受/保存档案、后续使用回显与范围解析、填充计划、通用 DOCX 填充器、渲染后验证和范围感知 deai 已实现，完整领域适配仍在开发中。
+version: "0.8.0"
 license: MIT
 ---
 
-# 通用实验报告 Skill（v0.7.0 原型）
+# 通用实验报告 Skill（v0.8.0 原型）
 
 完整设计以 `docs/通用实验报告Skill设计方案.md` 为准。该文件记录首次学习、默认优先、低置信度确认、部分填充、文字换行、代码边框、学术风格、开放章节、去 AI 痕迹和实现路线。
 
@@ -76,7 +76,13 @@ license: MIT
 - 代码区域默认不加额外边框/底纹；模板原有边框保留。
 - 学术风格固定：客观、简洁、术语一致；个人偏好只保留弱化的正式表达习惯，不学口语、情绪、口头禅。
 - 开放章节（如“六、实验小结（包括……等）”）不默认加固定小标题；按语义覆盖检查，不强制子串。
-- 去 AI 痕迹按范围检查：清理 emoji、Markdown 残留、零宽字符等；不要误改代码、人名/化学式中的 `·`、模板固定文字、开发流程的 `→`。
+- 生成内容在 render 前运行：
+
+  ```bash
+  python core/cli.py deai-content content.json contract_with_parts.json --out content_clean.json
+  ```
+
+  它会清理 emoji、Markdown 残留、零宽字符等；`·` 按上下文判断（人名/化学式保护）；“综上所述”等套话只给 warnings 不删除；默认跳过标签含附录/源码/代码的 part，可用 `--code-ids` 显式指定。不要误改代码、模板固定文字和开发流程的 `→`。这是格式残留检查，不承诺规避 AIGC 检测。
 
 ## 领域能力
 
@@ -100,6 +106,7 @@ python core/cli.py ask draft.json --question "<问题>" --recommendation "<推�
 python core/cli.py answer draft.json --id q1 --value "<用户回答>"
 python core/cli.py settings draft.json
 python core/cli.py set-setting draft.json --index 1 --value "只填第 2 部分"
+python core/cli.py deai-content content.json contract_with_parts.json --out content_clean.json
 python core/cli.py accept draft.json
 python core/cli.py accept draft.json --use-recommendations
 python core/cli.py finalize draft.json

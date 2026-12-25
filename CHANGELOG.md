@@ -1,5 +1,15 @@
 # 更新记录
 
+## 0.8.0（2026-12-25）
+
+- 新增 `core/deai.py`：
+  - `clean_text`：清理 emoji、装饰符号、零宽字符、NBSP/全角空格、Markdown 粗体/标题/列表/代码围栏/反引号；`·` 按上下文处理（多处分隔改为顿号，人名/化学式保留并警告单个歧义点）；“综上所述”等 AI 套话只输出 warnings，不自动删除；
+  - `clean_content`：按 part 清理，自动跳过 `is_code`、代码类 role 或标签含源码/源代码/源程序/程序清单/代码/附录的 part，支持 `code_part_ids` 显式指定；报告 `skipped_code_part_ids`、`changed_part_ids`、聚合 hits 和 warnings；不修改输入。
+- CLI 新增 `deai-content`，输出清理后的 content JSON 和报告。
+- 新增 5 项 deai 测试（纯文本清理、上下文点号、代码跳过、套话警告、CLI 端到端）。
+- 修复 `deai-content` CLI 分支漏 return 导致的 `UnboundLocalError`。
+- 单元测试共 34 项通过。
+
 ## 0.7.0（2026-12-25）
 
 - `core/onboarding.py` 新增设置修改：
