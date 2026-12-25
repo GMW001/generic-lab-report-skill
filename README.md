@@ -1,0 +1,56 @@
+# lab-report-skill
+
+通用实验报告生成 Skill 的新仓库（v0.1.0 原型）。
+
+目标：不再绑定数据结构课程。AI 从用户上传的模板学习版式、可填部分、字体行距、截图/流程图选项和少量正式表达偏好，保存到用户本地档案；后续同一模板直接复用。学术风格固定，个人文风弱化；只在与其他人的报告比较时做防雷同检查。
+
+完整设计见 [docs/通用实验报告Skill设计方案.md](docs/通用实验报告Skill设计方案.md)。
+
+## 当前状态
+
+这是**原型起点**，不是已经完成的通用报告生成器。
+
+已实现：
+
+- `core/template_parser.py`：读取 `.docx` 顶层表格、段落、候选区域、结构指纹、字体/字号/行距线索；
+- `core/settings_resolver.py`：按模板生成默认设置和汇总说明文字（全部填充、沿用模板字体行距、识别到截图/流程图要求则默认开启）；
+- `core/fill_planner.py`：按用户确认的部分编号/标题解析“只填第 4、6 部分”；
+- `core/profile_store.py`：用户档案与 `index.json` 的本地读写；
+- `domains/pdsu-data-structures/`：保留的 v1.3.41 数据结构专用版领域包（原始自动填充、流程图、截图、防雷同能力完整保留）。
+
+尚未实现（见设计文档第 14 节）：
+
+- 基于任意模板的通用 Word 渲染器；
+- 首次学习向导的完整状态机与样品生成；
+- 通用领域包的代码执行/截图/流程图适配；
+- 去 AI 痕迹检查的范围感知改造。
+
+在通用实现完成前，不要把它描述成已经可以生成任意课程报告。
+
+## 快速试运行
+
+以下命令在仓库根目录执行，使用标准库即可：
+
+```bash
+python core/cli.py inspect domains/pdsu-data-structures/assets/report_base.docx --out contract.json
+python core/cli.py defaults contract.json --out defaults.json
+python -m unittest discover -s tests -v
+```
+
+`inspect` 输出候选区域、结构指纹和样式线索；`defaults` 生成默认设置和汇总文字。候选区域未经用户确认时，不得直接当作正式的 `parts` 编号表。
+
+## 目录
+
+```text
+SKILL.md                 Skill 入口
+AGENTS.md                开发/维护约定
+core/                     通用核心原型（模板解析、默认设置、填充计划、档案）
+domains/
+  pdsu-data-structures/   原 v1.3.41 数据结构领域包（完整保留）
+docs/                     设计文档
+tests/                    通用核心单元测试
+```
+
+## 许可
+
+MIT，见 [LICENSE](LICENSE)。`domains/pdsu-data-structures` 来自 `GMW001/pdsu-lab-report` v1.3.41（MIT）；其中 `skills/word-flowchart` 为第三方 MIT 组件，原始许可与来源文件随领域包保留。详见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。

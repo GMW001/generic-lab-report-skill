@@ -1,0 +1,53 @@
+# -*- coding: utf-8 -*-
+"""Local, versioned user/template profiles. Never writes into the skill directory."""
+import json
+import os
+from pathlib import Path
+import tempfile
+
+
+class ProfileStore:
+    def __init__(self, root):
+        self.root = Path(root)
+        self.index_path = self.root / "index.json"
+
+    def _read_json(self, path):
+        return json.loads(Path(path).read_text(encoding="utf-8"))
+
+    def _write_json(self, path, data):
+        path = Path(path)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        fd, tmp = tempfile.mkstemp(prefix=path.name + ".", dir=str(path.parent))
+        os.close(fd)
+        try:
+            Path(tmp).write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n",
+                                 encoding="utf-8")
+            os.replace(tmp, path)
+        finally:
+            if os.path.exists(tmp):
+                os.unlink(tmp)
+
+    def load_index(self):
+        if not self.index_path.exists():
+            return []
+        return self._read_json(self.index_path)
+
+    def find(self, fingerprint=None, course=None, report_type=None):
+        rows = self.load_index()
+        return [r for r in rows
+                if (fingerprint is None or r.get("structure_fingerprint") == fingerprint)
+                and (course is None or r.get("course") == course)
+                and (report_type is None or r.get("report_type") == report_type)]
+
+    def save_profile(self, profile_id, manifest, artifacts):
+        """Write JSON artifacts + manifest atomically enough for local use."""
+        folder = self.root / profile_id
+        for name, payload in artifacts.items():
+            self._write_json(folder / (name + ".json"), payload)
+        entry = dict(manifest)
+        entry["id"] = profile_id
+        self._write_json(folder / "manifest.json", entry)
+        rows = [r for r in self.load_index() if r.get("id") != profile_id]
+        rows.append(entry)
+        self._write_json(self.index_path, rows)
+        return folder

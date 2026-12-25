@@ -1,0 +1,8 @@
+__pycache__/
+*.pyc
+*.pyo
+.pytest_cache/
+tests/_profile_tmp/
+profiles/
+contract.json
+defaults.json
