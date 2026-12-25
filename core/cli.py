@@ -25,6 +25,13 @@ from core.assets import (  # noqa: E402
     render_flowchart,
     validate_flowchart_spec,
 )
+from core.screenshots import (  # noqa: E402
+    capture_rect,
+    capture_screen,
+    capture_window,
+    capture_window_by_title,
+    list_windows,
+)
 from core.profile_store import ProfileStore, default_profiles_root  # noqa: E402
 from core.onboarding import (  # noqa: E402
     accept_draft,
@@ -248,6 +255,24 @@ def main(argv=None):
     p.add_argument("--flowchart-spec")
     p.add_argument("--screenshots", help="可选 JSON：{part_id: png_path 或 [png_path...]}")
     p.add_argument("--out", help="可选：报告 JSON 文件")
+
+    p = sub.add_parser("screenshot-list", help="列出可见窗口（不截图）")
+    p.add_argument("--title-contains")
+
+    p = sub.add_parser("screenshot-window", help="按 hwnd 或唯一标题截取窗口 PNG")
+    p.add_argument("--hwnd", type=int)
+    p.add_argument("--title-contains")
+    p.add_argument("--out", required=True)
+
+    p = sub.add_parser("screenshot-screen", help="截取主屏幕 PNG（仅在用户明确要求时用）")
+    p.add_argument("--out", required=True)
+
+    p = sub.add_parser("screenshot-rect", help="截取屏幕矩形 PNG")
+    p.add_argument("--x", type=int, required=True)
+    p.add_argument("--y", type=int, required=True)
+    p.add_argument("--width", type=int, required=True)
+    p.add_argument("--height", type=int, required=True)
+    p.add_argument("--out", required=True)
 
     args = ap.parse_args(argv)
     if args.command == "inspect":
@@ -499,6 +524,25 @@ def main(argv=None):
         if args.out:
             Path(args.out).write_text(text, encoding="utf-8")
         print(text, end="")
+        return 0
+    elif args.command == "screenshot-list":
+        result = list_windows(args.title_contains)
+    elif args.command == "screenshot-window":
+        if (args.hwnd is None) == (args.title_contains is None):
+            ap.error("screenshot-window 需要 --hwnd 或 --title-contains 二选一")
+        if args.hwnd is not None:
+            result = capture_window(args.hwnd, args.out)
+        else:
+            result = capture_window_by_title(args.title_contains, args.out)
+        print(json.dumps(result, ensure_ascii=False, indent=2))
+        return 0
+    elif args.command == "screenshot-screen":
+        result = capture_screen(args.out)
+        print(json.dumps(result, ensure_ascii=False, indent=2))
+        return 0
+    elif args.command == "screenshot-rect":
+        result = capture_rect(args.x, args.y, args.width, args.height, args.out)
+        print(json.dumps(result, ensure_ascii=False, indent=2))
         return 0
     text = json.dumps(result, ensure_ascii=False, indent=2) + "\n"
     if args.out:

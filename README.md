@@ -1,6 +1,6 @@
 # lab-report-skill
 
-通用实验报告生成 Skill 的新仓库（v0.18.0 原型）。
+通用实验报告生成 Skill 的新仓库（v0.19.0 原型）。
 
 目标：不再绑定数据结构课程。AI 从用户上传的模板学习版式、可填部分、字体行距、截图/流程图选项和少量正式表达偏好，保存到用户本地档案；后续同一模板直接复用。学术风格固定，个人文风弱化；只在与其他人的报告比较时做防雷同检查。
 
@@ -26,6 +26,7 @@
 - 通用性回归：`tests/fixtures/generic_chemistry_template.docx` 是一份非数据结构的化学实验报告模板；端到端测试覆盖首次学习 → 绑定设置的确认 → 自定义 typography → 样品预览 → finalize → `use` → 只填第 3、4 部分 → `verify`，证明核心不依赖数据结构字段。
 - 流程图资产：迁入通用的 `flowchart.py` / `export_figures.py` / `model_diagram` 引擎（MIT，来自原领域包）；`core/assets.py` 提供 `render_flowchart`（spec → SVG/PNG）和 `embed_flowchart`（把可编辑 VML 流程图嵌入指定 table_cell part，table/row/tc 自动从 0 基 locator 转 1 基）；CLI `flowchart-render`、`flowchart-embed`；
 - 资产计划与校验：`validate_flowchart_spec` 静态检查节点/边/形状/可达性；`find_asset_targets` 按 part 标签关键词建议位置；`plan_assets` 根据 settings 返回 `disabled / needs_target / needs_spec / missing_spec_file / invalid_spec / ready / needs_provider / ready_external` 等状态，不假装已生成截图；
+- 截图基础 provider：迁入 `core/win_capture.py`，`core/screenshots.py` 支持 `list_windows`、`find_windows`、`capture_window(hwnd)`、`capture_window_by_title(unique title)`、`capture_screen`、`capture_rect`；`plan_assets` 在 Windows 且截图开启时返回 `needs_capture` + provider 提示；不自动启动程序、不伪造截图；
 - 部分编辑：`get_part_items`、`set_part`、`add_part`、`remove_part`；可改 label、display_no、aliases、fillable、role、write_mode；display_no 冲突会拒绝；删除/改为不可填的部分会自动从已选填充范围移除（无剩余时回退为全部可填）；
 - 一致性门禁：修改设置、部分、或确认项导致设置变化时，已批准/待确认的样品变为 `stale`；必须重新 `sample → approve-sample` 才能 accept；
 - 样式指纹：`inspect_template` 额外输出 `style_fingerprint`（字体/字号/行距、页面设置、styles/theme/fontTable 定义）；后续 `use` 遇到同结构但样式变化的模板会返回 `status=style_changed`，不复用旧档案；
@@ -42,7 +43,7 @@
 尚未实现（见设计文档第 14 节）：
 
 - 完整首次学习对话的自动编排与样品内容自动生成（核心提供状态与命令，样品正文仍需由 Agent 生成后提交）；
-- 截图适配（Code::Blocks/窗口截图仍只在原 pdsu 领域包里）；流程图目前需要 Agent 先给出 spec，尚未做“从代码/算法自动生成流程图 spec”的领域编排；
+- Code::Blocks 自动编译+成对截图仍只在 pdsu 领域包里；通用多窗口截图只提供按 hwnd/唯一标题抓取；流程图 spec 仍由 Agent 生成；流程图暂时只能嵌入 table_cell；
 - 编号体系的自动重排/编号样式应用（当前编号由生成文本自身控制）。
 
 在通用实现完成前，不要把它描述成已经可以生成任意课程报告。
@@ -101,6 +102,9 @@ python core/cli.py flowchart-embed flowchart_spec.json --docx report.docx \
   --contract contract_with_parts.json --part part_003 --out report_with_chart.docx
 python core/cli.py flowchart-check flowchart_spec.json
 python core/cli.py asset-plan contract_with_parts.json settings.json --flowchart-spec flowchart_spec.json
+python core/cli.py screenshot-list --title-contains "Code::Blocks"
+python core/cli.py screenshot-window --title-contains "运行结果" --out run.png
+python core/cli.py screenshot-window --hwnd 123456 --out run.png
 python -m unittest discover -s tests -v
 ```
 
@@ -121,6 +125,8 @@ python -m unittest discover -s tests -v
 `flowchart-render` 从流程图 spec 输出 SVG/PNG；`flowchart-embed` 把 spec 以可编辑 VML 嵌入一个 `table_cell` part（部分 locator 需在 contract.parts 中）。当前仅支持 table_cell 定位，spec 仍由 Agent 生成；截图仍待领域适配。
 
 `flowchart-check` 在嵌入前校验 spec；`asset-plan` 根据 settings 的 screenshot/flowchart 值、模板 part 标签和目标给出处理计划：ready 才可继续，needs_provider/needs_target/needs_spec 等状态必须如实告知用户，不可当作已生成。
+
+截图命令只是**低层窗口抓取**：先用 `screenshot-list` 确认窗口，再 `screenshot-window` 写 PNG；它不会自动启动程序或伪造结果。`screenshot-screen` / `screenshot-rect` 只用于用户明确要求截屏时。`plan_assets` 的 screenshot 状态在 Windows 为 `needs_capture`，表示需要用户打开目标窗口后调用截图命令；没有 provider 时则如实给出提示。
 
 ## 目录
 

@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
 """Flowchart asset helpers built on the migrated standard flowchart engine."""
 import json
+import os
 import shutil
 from pathlib import Path
 import subprocess
@@ -231,7 +232,12 @@ def plan_assets(contract, settings, flowchart_spec=None, screenshots=None, targe
                 item["provider"] = "provided screenshots" if paths else None
                 item["screenshot_files"] = paths
             else:
-                item["status"] = "needs_provider"
-                item["message"] = "通用核心尚无截图自动获取 provider；需领域包或用户提供图片"
+                if os.name == "nt":
+                    item["status"] = "needs_capture"
+                    item["provider"] = "core.screenshots.capture_window"
+                    item["message"] = "先打开目标窗口，用 screenshot-window 截图后提供图片路径；核心不会伪造截图"
+                else:
+                    item["status"] = "needs_provider"
+                    item["message"] = "当前平台没有窗口截图 provider；需领域包或用户提供图片"
         plan[kind] = item
     return plan

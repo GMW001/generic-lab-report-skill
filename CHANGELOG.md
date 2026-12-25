@@ -1,5 +1,15 @@
 # 更新记录
 
+## 0.19.0（2026-12-25）
+
+- 新增 Windows 通用窗口截图基础 provider（从原领域包迁入 `core/win_capture.py`）：
+  - `core/screenshots.py`：`list_windows`、`find_windows`、`capture_window(hwnd)`、`capture_window_by_title`（多窗口时要求改用 hwnd）、`capture_screen`、`capture_rect`；
+  - CLI 新增 `screenshot-list`、`screenshot-window`、`screenshot-screen`、`screenshot-rect`；
+  - `plan_assets` 的截图状态在 Windows 改为 `needs_capture`（provider 提示），不会谎称自动生成；
+  - 只用自建临时 tkinter 窗口验证截取，不截取用户窗口；非 Windows 自动跳过测试。
+- 新增 3 项截图测试；单元测试共 70 项通过。
+- 仍未实现：Code::Blocks 自动编译+截图集成到通用核心、截图 PNG 自动嵌入表格、从代码/算法生成流程图 spec。
+
 ## 0.18.0（2026-12-25）
 
 - 新增流程图 spec 静态校验 `validate_flowchart_spec`：节点 id/重复/形状/text、边端点、decision 分支、terminal 起止、孤立节点、入口不可达等；CLI `flowchart-check`（errors → 退出码 1）。

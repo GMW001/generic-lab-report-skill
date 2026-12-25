@@ -110,7 +110,7 @@ class AssetTests(unittest.TestCase):
         candidate_ids = [x["part_id"] for x in find_asset_targets(contract, "screenshot")]
         self.assertIn(parts[2]["id"], candidate_ids)
         plan2 = plan_assets(contract, {"screenshot": {"value": "auto"}})
-        self.assertEqual(plan2["screenshot"]["status"], "needs_provider")
+        self.assertEqual(plan2["screenshot"]["status"], "needs_capture")
         plan3 = plan_assets(contract, settings,
                             flowchart_spec=self.spec,
                             targets={"flowchart": ["part_missing"]})
