@@ -1,5 +1,18 @@
 # 更新记录
 
+## 0.7.0（2026-12-25）
+
+- `core/onboarding.py` 新增设置修改：
+  - `get_setting_items`：按 `settings` 顺序列出 index / key / label / value / display；
+  - `set_setting` / `set_setting_by_index`：按设置编号或 key 修改；
+  - `fill_scope` 支持“只填第 2 部分”等 `fill_planner` 语法并生成 display；支持通过 part id 列表；
+  - `screenshot` / `flowchart` 支持 auto/off 及中文同义词；
+  - 修改写入 `setting_changes`，设置 `source=user`、`status=user_confirmed`，并重算汇总卡；
+  - 修复：有待确认项时汇总末尾不再错误显示“无需确认”。
+- `finalize_draft` 现在把修改后的 `fill_scope` 写入档案（all 或 selected part_ids），并保存 `change_log.json`。
+- CLI 新增 `settings`、`set-setting`。
+- 新增 5 项设置修改测试；单元测试共 29 项通过。
+
 ## 0.6.0（2026-12-25）
 
 - 新增 `core/usage.py`：

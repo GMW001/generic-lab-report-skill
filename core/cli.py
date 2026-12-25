@@ -23,9 +23,12 @@ from core.onboarding import (  # noqa: E402
     answer_confirmation,
     create_draft,
     finalize_draft,
+    get_setting_items,
     load_draft,
     lookup_profiles,
     save_draft,
+    set_setting,
+    set_setting_by_index,
 )
 
 
@@ -98,6 +101,17 @@ def main(argv=None):
     p.add_argument("draft")
     p.add_argument("--id", required=True)
     p.add_argument("--value")
+
+    p = sub.add_parser("settings", help="列出草稿中按顺序编号的设置")
+    p.add_argument("draft")
+
+    p = sub.add_parser("set-setting", help="按设置编号或 key 修改草稿设置并重建汇总卡")
+    p.add_argument("draft")
+    p.add_argument("--index", type=int)
+    p.add_argument("--key")
+    p.add_argument("--value", required=True)
+    p.add_argument("--display", help="可选：设置汇总里显示的文字")
+    p.add_argument("--note", help="可选：记录修改原因")
 
     p = sub.add_parser("verify", help="验证渲染结果只改选中区域、换行合规、无占位符")
     p.add_argument("template")
@@ -180,6 +194,25 @@ def main(argv=None):
         q = answer_confirmation(draft, args.id, args.value)
         save_draft(draft, args.draft)
         print(json.dumps({"draft": args.draft, "question": q,
+                          "summary_lines": draft["summary_lines"]},
+                         ensure_ascii=False, indent=2))
+        return 0
+    elif args.command == "settings":
+        draft = load_draft(args.draft)
+        print(json.dumps(get_setting_items(draft), ensure_ascii=False, indent=2))
+        return 0
+    elif args.command == "set-setting":
+        if (args.index is None) == (args.key is None):
+            ap.error("set-setting 需要 --index 或 --key 二选一")
+        draft = load_draft(args.draft)
+        if args.index is not None:
+            setting = set_setting_by_index(draft, args.index, args.value,
+                                           display=args.display, note=args.note)
+        else:
+            setting = set_setting(draft, args.key, args.value,
+                                  display=args.display, note=args.note)
+        save_draft(draft, args.draft)
+        print(json.dumps({"draft": args.draft, "setting": setting,
                           "summary_lines": draft["summary_lines"]},
                          ensure_ascii=False, indent=2))
         return 0

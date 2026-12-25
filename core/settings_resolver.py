@@ -26,19 +26,19 @@ def resolve_defaults(contract):
          "行距：%s" % _top_item(leading) if leading else "行距：未读取到"]
     )
     settings = {
-        "fill_scope": {"value": "all", "source": "default", "confidence": "high",
+        "fill_scope": {"label": "填充范围", "value": "all", "source": "default", "confidence": "high",
                        "status": "default", "display": "全部可填区域（个人信息格默认留空）"},
-        "numbering": {"value": "template_order", "source": "template", "confidence": "high",
+        "numbering": {"label": "编号", "value": "template_order", "source": "template", "confidence": "high",
                       "status": "default", "display": "按模板当前顺序；模板有编号则沿用"},
-        "typography": {"value": "inherit_template", "source": "template", "confidence": "high",
+        "typography": {"label": "字体行距", "value": "inherit_template", "source": "template", "confidence": "high",
                        "status": "default", "display": "沿用模板：" + typography_summary},
-        "writing_style": {"value": "academic", "source": "default", "confidence": "high",
+        "writing_style": {"label": "写作风格", "value": "academic", "source": "default", "confidence": "high",
                           "status": "default", "display": "固定学术实验报告体"},
-        "screenshot": {"value": "auto" if has_screenshot else "off",
+        "screenshot": {"label": "运行截图", "value": "auto" if has_screenshot else "off",
                        "source": "text_hint", "confidence": "medium", "status": "default",
                        "display": ("模板存在截图相关要求，默认自动生成" if has_screenshot
                                    else "未检测到截图要求，默认关闭")},
-        "flowchart": {"value": "auto" if has_flowchart else "off",
+        "flowchart": {"label": "流程图", "value": "auto" if has_flowchart else "off",
                       "source": "text_hint", "confidence": "medium", "status": "default",
                       "display": ("模板存在流程图相关要求，默认自动生成" if has_flowchart
                                   else "未检测到流程图要求，默认关闭")},

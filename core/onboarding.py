@@ -15,6 +15,7 @@ import tempfile
 
 from . import __version__
 from .contract_tools import make_parts
+from .fill_planner import resolve_fill_request
 from .profile_store import ProfileStore, default_profiles_root
 from .settings_resolver import resolve_defaults
 from .template_parser import inspect_template
@@ -45,37 +46,149 @@ def _safe_user(user):
     return value or "default"
 
 
-def _summary_with_parts(default_summary, parts, confirmations=None):
-    lines = list(default_summary)
-    part_lines = ["候选可填部分（编号待确认）："]
-    if parts:
-        part_lines.extend("%s.%s" % (p.get("display_no"), p.get("label")) for p in parts)
-    else:
-        part_lines.append("（尚未选择候选区域）")
-    summary = [lines[0]] + part_lines + [""]
-    pending = [q for q in (confirmations or []) if q.get("status", "pending") == "pending"]
-    if pending:
-        summary.append("需你确认 %d 项：" % len(pending))
-        for q in pending:
-            summary.append("%s：%s" % (q.get("id", "?").upper(), q.get("question", "")))
-            summary.append("推荐：%s" % q.get("recommendation", ""))
-        summary.append("")
-    summary.extend(lines[1:])
-    return summary
-
-
 def pending_confirmations(draft):
     return [q for q in draft.get("needs_confirmation", [])
             if q.get("status", "pending") == "pending"]
 
 
 def build_summary_lines(draft):
-    """Rebuild summary from base summary + current parts + confirmation state."""
+    """Rebuild summary from current parts, settings and confirmation state."""
     base = draft.get("base_summary_lines") or []
-    if not base:
-        return list(draft.get("summary_lines", []))
-    return _summary_with_parts(base, draft.get("contract", {}).get("parts", []),
-                               draft.get("needs_confirmation", []))
+    template = draft.get("template", {})
+    if base:
+        header, footer = base[0], base[-1]
+    else:
+        header = "模板：%s（结构指纹 %s）" % (
+            template.get("template_name", "未命名模板"),
+            template.get("structure_fingerprint", "?"),
+        )
+        footer = "无需确认，将按以上设置生成样品。如需调整，请直接回复编号。"
+    lines = [header, "候选可填部分（编号待确认）："]
+    parts = draft.get("contract", {}).get("parts", [])
+    if parts:
+        lines.extend("%s.%s" % (p.get("display_no"), p.get("label")) for p in parts)
+    else:
+        lines.append("（尚未选择候选区域）")
+    lines.extend(["", "将按以下设置处理："])
+    for i, (key, setting) in enumerate(draft.get("settings", {}).items(), 1):
+        lines.append("%d. %s：%s" % (
+            i, setting.get("label", key),
+            setting.get("display", setting.get("value", "")),
+        ))
+    pending = pending_confirmations(draft)
+    if pending:
+        lines.extend(["", "需你确认 %d 项：" % len(pending)])
+        for q in pending:
+            lines.append("%s：%s" % (q.get("id", "?").upper(), q.get("question", "")))
+            lines.append("推荐：%s" % q.get("recommendation", ""))
+        lines.extend(["", "请先回复以上待确认项；如需调整其他设置，可回复编号。"])
+    else:
+        lines.extend(["", footer])
+    return lines
+
+
+def get_setting_items(draft):
+    """Return numbered settings for “按编号修改” responses."""
+    return [
+        {
+            "index": i,
+            "key": key,
+            "label": setting.get("label", key),
+            "value": copy.deepcopy(setting.get("value")),
+            "display": setting.get("display", setting.get("value", "")),
+            "confidence": setting.get("confidence"),
+            "status": setting.get("status"),
+        }
+        for i, (key, setting) in enumerate(draft.get("settings", {}).items(), 1)
+    ]
+
+
+def _fill_scope_display(draft, ids):
+    parts = draft.get("contract", {}).get("parts", [])
+    fillable = [p for p in parts if p.get("fillable", True)]
+    if set(ids) == {p["id"] for p in fillable}:
+        return "全部可填区域（个人信息格默认留空）"
+    by_id = {p["id"]: p for p in parts}
+    nums = [by_id[pid].get("display_no") for pid in ids if pid in by_id]
+    if nums and len(nums) == len(ids):
+        return "只填第 " + "、".join(str(x) for x in nums) + " 部分"
+    return "只填 " + "、".join(by_id[pid].get("label", pid) for pid in ids if pid in by_id)
+
+
+def _normalize_asset_value(value):
+    if isinstance(value, bool):
+        return "auto" if value else "off"
+    text = str(value).strip().lower()
+    if text in ("auto", "on", "true", "yes", "1", "自动", "自动生成", "开启", "需要", "生成"):
+        return "auto"
+    if text in ("off", "none", "false", "no", "0", "不生成", "关闭", "不需要", "无"):
+        return "off"
+    raise ValueError("无法识别的选项：%r（请用 auto/off 或 自动生成/不生成）" % value)
+
+
+def set_setting(draft, key, value, display=None, note=None):
+    """Apply a user-requested change and rebuild the summary.
+
+    fill_scope accepts "all"/"全部" or any request understood by fill_planner
+    ("只填第 4、6 部分" etc.) or a list of part ids. screenshot/flowchart accept
+    auto|off with common synonyms. Other keys record the supplied value.
+    """
+    settings = draft.setdefault("settings", {})
+    if key not in settings:
+        raise KeyError("未知设置：%s（可用的有：%s）" % (key, "、".join(settings)))
+    old = settings[key]
+    old_value = copy.deepcopy(old.get("value"))
+    old_display = old.get("display")
+    if key == "fill_scope":
+        parts = draft.get("contract", {}).get("parts", [])
+        fillable = [p["id"] for p in parts if p.get("fillable", True)]
+        if isinstance(value, str) and value.strip().lower() in (
+                "all", "全部", "全部填充", "全填", "默认"):
+            ids = fillable
+        elif isinstance(value, (list, tuple)):
+            ids = list(value)
+            missing = [pid for pid in ids if pid not in {p["id"] for p in parts}]
+            if missing or not ids:
+                raise ValueError("fill_scope 的 part id 无效或为空：%r" % list(ids))
+            if any(not p.get("fillable", True) and p["id"] in ids for p in parts):
+                raise ValueError("fill_scope 不能包含不可填部分")
+        else:
+            ids = resolve_fill_request(str(value), parts)
+        new_value = "all" if set(ids) == set(fillable) else ids
+        new_display = display or _fill_scope_display(draft, fillable if new_value == "all" else ids)
+    elif key in ("screenshot", "flowchart"):
+        new_value = _normalize_asset_value(value)
+        new_display = display or ("自动生成" if new_value == "auto" else "不生成")
+    else:
+        new_value = value
+        new_display = display if display is not None else str(value)
+    new_entry = dict(old)
+    new_entry.update({
+        "value": new_value,
+        "display": new_display,
+        "source": "user",
+        "confidence": "high",
+        "status": "user_confirmed",
+        "updated_at": _now(),
+    })
+    settings[key] = new_entry
+    draft.setdefault("setting_changes", []).append({
+        "at": _now(), "key": key,
+        "old_value": old_value, "new_value": new_value,
+        "old_display": old_display, "new_display": new_display,
+        "note": note,
+    })
+    draft["summary_lines"] = build_summary_lines(draft)
+    return new_entry
+
+
+def set_setting_by_index(draft, index, value, display=None, note=None):
+    items = get_setting_items(draft)
+    try:
+        item = next(x for x in items if x["index"] == int(index))
+    except (ValueError, StopIteration):
+        raise ValueError("设置编号不存在：%r（1～%d）" % (index, len(items)))
+    return set_setting(draft, item["key"], value, display=display, note=note)
 
 
 def add_confirmation(draft, question, recommendation, target=None, impact=None,
@@ -242,12 +355,22 @@ def finalize_draft(draft, profile_root=None):
     profile_id = "%s/%s" % (_safe_user(draft.get("user")), fingerprint)
 
     fillable = [p["id"] for p in parts if p.get("fillable", True)]
+    scope_value = settings.get("fill_scope", {}).get("value", "all")
+    if scope_value == "all":
+        scope_mode, scope_ids = "all", fillable
+    elif isinstance(scope_value, list):
+        valid_ids = {p["id"] for p in parts}
+        if not scope_value or any(pid not in valid_ids for pid in scope_value):
+            raise ValueError("fill_scope 的 part id 无效或为空：%r" % scope_value)
+        scope_mode, scope_ids = "selected", list(scope_value)
+    else:
+        raise ValueError("fill_scope 设置值无效：%r" % scope_value)
     artifacts = {
         "template_contract": contract,
         "fill_scope": {
-            "mode": "all",
-            "part_ids": fillable,
-            "source": "default",
+            "mode": scope_mode,
+            "part_ids": scope_ids,
+            "source": settings.get("fill_scope", {}).get("source", "default"),
             "status": "accepted",
         },
         "typography": {
@@ -264,6 +387,7 @@ def finalize_draft(draft, profile_root=None):
             "weak_preferences": {},
         },
         "settings": settings,
+        "change_log": draft.get("setting_changes", []),
     }
     manifest = {
         "schema_version": DRAFT_SCHEMA_VERSION,

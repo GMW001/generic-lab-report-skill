@@ -1,11 +1,11 @@
 ---
 name: lab-report-skill
-description: 通用实验报告生成 Skill。第一次使用时学习用户上传的 Word 模板、可填部分、字体行距、截图/流程图选项和少量正式表达偏好；保存到本地档案，后续同一模板直接复用。支持任意课程的实验报告或课程设计，不限于数据结构。当用户要求写实验报告、课程设计报告，或上传新的报告模板时使用。这是 v0.6.0 原型：模板解析、默认设置、草稿/确认/接受/保存档案、后续使用回显与范围解析、填充计划、通用 DOCX 填充器和渲染后验证已实现，完整领域适配仍在开发中。
-version: "0.6.0"
+description: 通用实验报告生成 Skill。第一次使用时学习用户上传的 Word 模板、可填部分、字体行距、截图/流程图选项和少量正式表达偏好；保存到本地档案，后续同一模板直接复用。支持任意课程的实验报告或课程设计，不限于数据结构。当用户要求写实验报告、课程设计报告，或上传新的报告模板时使用。这是 v0.7.0 原型：模板解析、默认设置、草稿/确认/设置修改/接受/保存档案、后续使用回显与范围解析、填充计划、通用 DOCX 填充器和渲染后验证已实现，完整领域适配仍在开发中。
+version: "0.7.0"
 license: MIT
 ---
 
-# 通用实验报告 Skill（v0.6.0 原型）
+# 通用实验报告 Skill（v0.7.0 原型）
 
 完整设计以 `docs/通用实验报告Skill设计方案.md` 为准。该文件记录首次学习、默认优先、低置信度确认、部分填充、文字换行、代码边框、学术风格、开放章节、去 AI 痕迹和实现路线。
 
@@ -40,7 +40,15 @@ license: MIT
    - 默认填充范围、字体行距、截图/流程图默认、固定学术风格；
    - 低置信度且会影响结果的项目，集中列入“需确认清单”，附推荐答案，最多 3～5 项。
 4. 低置信度且会影响结果的事项用 `ask` 加入“需确认清单”（`create_draft` 未传 `--ids` 时会自动加入“自动选择候选部分”的 q1）；每项带推荐答案，最多保留 3～5 项。
-5. 用户不调整就按默认生成样品；用户可按汇总卡编号修改草稿中的 parts/settings。对每个问题用 `answer` 记录决定；**只有用户明确说“全部按推荐”才可用 `accept --use-recommendations`**。`answer` 仅记录答案；若答案与当前设置不同，必须同步修改草稿设置再 accept。未确认的草稿不能 `accept`。
+5. 用户不调整就按默认生成样品；用户可按汇总卡设置编号修改草稿：
+
+   ```bash
+   python core/cli.py settings draft.json
+   python core/cli.py set-setting draft.json --index 1 --value "只填第 2 部分"
+   python core/cli.py set-setting draft.json --key screenshot --value auto
+   ```
+
+   `settings` 返回的 index 是设置序号，与可填部分的 `display_no` 不同；“只填第 2 部分”里的 2 指模板已确认的部分编号。对每个问题用 `answer` 记录决定；**只有用户明确说“全部按推荐”才可用 `accept --use-recommendations`**。`answer` 仅记录答案；若答案与当前设置不同，必须同步修改草稿设置再 accept。未确认的草稿不能 `accept`。
 6. 展示样品并请用户确认；用户明确接受后，才运行 `accept draft.json` 和 `finalize draft.json`（可加 `--profiles-root`）；之后同一模板不再重复询问。没有 `accepted` 或有待确认事项的草稿会被 `finalize` 拒绝。
 
 ## 后续生成
@@ -90,6 +98,8 @@ python core/cli.py lookup <template.docx> --course <课程> --report-type <报�
 python core/cli.py draft <template.docx> --course <课程> --report-type <报告类型> --ids <region...> --out draft.json
 python core/cli.py ask draft.json --question "<问题>" --recommendation "<推荐>" --target screenshot
 python core/cli.py answer draft.json --id q1 --value "<用户回答>"
+python core/cli.py settings draft.json
+python core/cli.py set-setting draft.json --index 1 --value "只填第 2 部分"
 python core/cli.py accept draft.json
 python core/cli.py accept draft.json --use-recommendations
 python core/cli.py finalize draft.json
