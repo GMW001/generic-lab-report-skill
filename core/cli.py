@@ -34,6 +34,7 @@ from core.screenshots import (  # noqa: E402
 )
 from core.image_embed import embed_pngs  # noqa: E402
 from core.codeblocks import check_environment, compile_and_capture  # noqa: E402
+from core.pipeline import generate_report  # noqa: E402
 from core.profile_store import ProfileStore, default_profiles_root  # noqa: E402
 from core.onboarding import (  # noqa: E402
     accept_draft,
@@ -95,6 +96,18 @@ def main(argv=None):
     p.add_argument("--deai", action="store_true",
                    help="渲染前自动运行范围感知 deai 清理（跳过代码/附录部分）")
     p.add_argument("--deai-report", help="可选：--deai 的清理报告 JSON 写到此路径")
+
+    p = sub.add_parser("generate", help="一键流水线：可选 audit/deai → render → verify → manifest")
+    p.add_argument("template")
+    p.add_argument("contract")
+    p.add_argument("content")
+    p.add_argument("--out", required=True)
+    p.add_argument("--only", help="只写这些 part id，逗号分隔；默认全部 fillable")
+    p.add_argument("--typography", help="可选：字体行距覆盖 JSON")
+    p.add_argument("--deai", action="store_true")
+    p.add_argument("--audit", action="store_true")
+    p.add_argument("--allow-audit-errors", action="store_true")
+    p.add_argument("--manifest", help="可选：manifest 路径（默认 <输出名>.manifest.json）")
 
     p = sub.add_parser("lookup", help="按模板结构指纹查已有档案")
     p.add_argument("template")
@@ -336,6 +349,18 @@ def main(argv=None):
             result["deai"] = deai_summary
         print(json.dumps(result, ensure_ascii=False, indent=2))
         return 0
+    elif args.command == "generate":
+        contract = _read_json(args.contract)
+        content = _read_json(args.content)
+        selected = [x.strip() for x in args.only.split(",") if x.strip()] if args.only else None
+        typography = _read_json(args.typography) if args.typography else None
+        result = generate_report(args.template, contract, content, args.out,
+                                 selected_ids=selected, typography=typography,
+                                 deai=args.deai, audit=args.audit,
+                                 allow_audit_errors=args.allow_audit_errors,
+                                 manifest_path=args.manifest)
+        print(json.dumps(result, ensure_ascii=False, indent=2))
+        return 0 if result["ok"] else 1
     elif args.command == "lookup":
         result = lookup_profiles(args.template, args.profiles_root,
                                  args.course, args.report_type)

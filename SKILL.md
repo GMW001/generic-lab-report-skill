@@ -1,11 +1,11 @@
 ---
 name: lab-report-skill
-description: 通用实验报告生成 Skill。第一次使用时学习用户上传的 Word 模板、可填部分、字体行距、截图/流程图选项和少量正式表达偏好；保存到本地档案，后续同一模板直接复用。支持任意课程的实验报告或课程设计，不限于数据结构。当用户要求写实验报告、课程设计报告，或上传新的报告模板时使用。这是 v0.21.0 原型：模板解析、默认设置、草稿/确认/设置与部分编辑/样品预览与修订确认/保存档案、档案修改与生命周期、后续使用回显与样式变更检测、填充计划、通用 DOCX 填充器与字体行距应用、内容级审计、渲染后验证、接入渲染的范围感知 deai、流程图渲染/嵌入与资产计划、Windows 截屏基础 provider、PNG 嵌入和 Code::Blocks 自动截图适配已实现，并用化学实验报告模板做了非数据结构端到端验证；完整领域适配仍在开发中。
-version: "0.21.0"
+description: 通用实验报告生成 Skill。第一次使用时学习用户上传的 Word 模板、可填部分、字体行距、截图/流程图选项和少量正式表达偏好；保存到本地档案，后续同一模板直接复用。支持任意课程的实验报告或课程设计，不限于数据结构。当用户要求写实验报告、课程设计报告，或上传新的报告模板时使用。这是 v0.22.0 原型：模板解析、默认设置、草稿/确认/设置与部分编辑/样品预览与修订确认/保存档案、档案修改与生命周期、后续使用回显与样式变更检测、填充计划、通用 DOCX 填充器与字体行距应用、内容级审计、渲染后验证、接入渲染的范围感知 deai、流程图渲染/嵌入与资产计划、Windows 截屏基础 provider、PNG 嵌入、Code::Blocks 自动截图适配和一键 generate 管线已实现，并用化学实验报告模板做了非数据结构端到端验证；完整领域适配仍在开发中。
+version: "0.22.0"
 license: MIT
 ---
 
-# 通用实验报告 Skill（v0.21.0 原型）
+# 通用实验报告 Skill（v0.22.0 原型）
 
 完整设计以 `docs/通用实验报告Skill设计方案.md` 为准。该文件记录首次学习、默认优先、低置信度确认、部分填充、文字换行、代码边框、学术风格、开放章节、去 AI 痕迹和实现路线。
 
@@ -119,6 +119,15 @@ license: MIT
 
   `ok=false` 表示有空内容/占位符等必须先修的问题；warnings 可能是口语、重复句、开放章节维度未覆盖或 deai 提醒，要逐条语义复核。`prompt_aspects` 是模板括号提示的要求维度（例如实验小结的收获/心得体会/注意事项/存在问题及解决办法/建议），不强制加小标题。检查返回码：errors 为 1，否则 0。
 
+  推荐直接使用一键管线（等价于 audit → deai → render → verify → manifest）：
+
+  ```bash
+  python core/cli.py generate template.docx contract_with_parts.json content.json \
+    --out report.docx --audit --deai --typography <profile>/typography.json
+  ```
+
+  查看返回的 `status`：`passed` 才通过；`blocked_audit` 表示未写 docx；`verify_failed` 表示文件已写但校验未通过。默认生成 `<输出名>.manifest.json`，可用 `--manifest` 指定路径。
+
 - 流程图（若用户启用/模板要求）：先根据代码或算法生成 `flowchart_spec.json`（节点/连线的标准 spec），再：
 
   ```bash
@@ -170,6 +179,7 @@ python core/cli.py defaults contract.json --out defaults.json
 python core/cli.py parts contract.json --out contract_with_parts.json
 python core/cli.py plan contract.json --request "只填第 4、6 部分"
 python core/cli.py render <template.docx> contract_with_parts.json content.json --out out.docx
+python core/cli.py generate <template.docx> contract_with_parts.json content.json --out report.docx --audit --deai
 python core/cli.py render <template.docx> contract_with_parts.json content.json --out out.docx --typography <profile>/typography.json
 python core/cli.py render <template.docx> contract_with_parts.json content.json --out out.docx --deai --deai-report deai-report.json
 python core/cli.py verify <template.docx> out.docx contract_with_parts.json

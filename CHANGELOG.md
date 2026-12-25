@@ -1,5 +1,14 @@
 # 更新记录
 
+## 0.22.0（2026-12-25）
+
+- 新增 `core/pipeline.py` 的一键管线 `generate_report(template, contract, content, out_path, selected_ids=None, typography=None, deai=False, audit=False, allow_audit_errors=False, manifest_path=None)`：
+  - audit（可选）有 errors 时默认阻断不生成 docx，`status=blocked_audit`；`allow_audit_errors=True` 可继续；
+  - deai（可选）→ render → verify → 自动写 JSON manifest（默认 `<输出名>.manifest.json`）；`passed / blocked_audit / verify_failed` 状态；
+  - verify 失败不抛异常而是返回报告；manifest 记录 selected parts、audit、deai、verify 结果；
+  - CLI 新增 `generate`。
+- 新增 3 项管线测试；单元测试共 80 项通过。
+
 ## 0.21.0（2026-12-25）
 
 - 新增 Code::Blocks 自动编译+成对截图适配（`core/codeblocks.py`），迁入 `core/compile_codeblocks.py` 与 `core/capture_results.py`：
