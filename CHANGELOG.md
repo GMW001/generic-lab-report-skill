@@ -1,5 +1,11 @@
 # 更新记录
 
+## 0.16.0（2026-12-25）
+
+- 新增非数据结构通用模板 fixture：`tests/fixtures/generic_chemistry_template.docx`（4 个单列表格部分 + 1 个标题段；最后一节为带 5 维提示的开放实验小结）；附生成脚本 `tests/fixtures/build_generic_template.py`。
+- 新增 `tests/test_generic_e2e.py` 端到端测试：no_profile → create_draft（4 parts、after_first）→ settings/typography → 绑定设置确认 → sample → sample-preview → verify → approve/accept/finalize → use 回显 → 只填第 3、4 部分（其余区域不变）→ verify 通过。
+- 验证通用核心无需数据结构字段即可运行；单元测试共 62 项通过。
+
 ## 0.15.0（2026-12-25）
 
 - 档案生命周期与歧义选择：

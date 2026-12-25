@@ -1,6 +1,6 @@
 # lab-report-skill
 
-通用实验报告生成 Skill 的新仓库（v0.15.0 原型）。
+通用实验报告生成 Skill 的新仓库（v0.16.0 原型）。
 
 目标：不再绑定数据结构课程。AI 从用户上传的模板学习版式、可填部分、字体行距、截图/流程图选项和少量正式表达偏好，保存到用户本地档案；后续同一模板直接复用。学术风格固定，个人文风弱化；只在与其他人的报告比较时做防雷同检查。
 
@@ -23,6 +23,7 @@
 - 开放章节维度：`make_parts` / `add_part` 会从模板括号提示（如“包括收获、心得体会、注意事项、存在问题及解决办法、建议等”）提取 `prompt_aspects`，不把这些词强制变成小标题；
 - 内容级检查：`core/content_audit.py` 的 `audit_content` / CLI `audit-content` 会启发式检查选中内容——空内容/占位符为 error；口语词、重复句、deai 套话/点号警告、`prompt_aspects` 可能未覆盖为 warning；只提示，不代替语义判断；
 - 档案生命周期：`ProfileStore.get_entry` / `delete_profile`；`reopen_profile(profile_id)` 把已学档案载入草稿，修改设置/部分后可再次 sample → accept → finalize（同 id 覆写、`profile_version` 递增）；`use --profile-id` 可在多档案歧义时明确选择；
+- 通用性回归：`tests/fixtures/generic_chemistry_template.docx` 是一份非数据结构的化学实验报告模板；端到端测试覆盖首次学习 → 绑定设置的确认 → 自定义 typography → 样品预览 → finalize → `use` → 只填第 3、4 部分 → `verify`，证明核心不依赖数据结构字段。
 - 部分编辑：`get_part_items`、`set_part`、`add_part`、`remove_part`；可改 label、display_no、aliases、fillable、role、write_mode；display_no 冲突会拒绝；删除/改为不可填的部分会自动从已选填充范围移除（无剩余时回退为全部可填）；
 - 一致性门禁：修改设置、部分、或确认项导致设置变化时，已批准/待确认的样品变为 `stale`；必须重新 `sample → approve-sample` 才能 accept；
 - 样式指纹：`inspect_template` 额外输出 `style_fingerprint`（字体/字号/行距、页面设置、styles/theme/fontTable 定义）；后续 `use` 遇到同结构但样式变化的模板会返回 `status=style_changed`，不复用旧档案；
