@@ -13,6 +13,12 @@ if str(ROOT) not in sys.path:
 from core.template_parser import inspect_template  # noqa: E402
 from core.settings_resolver import resolve_defaults  # noqa: E402
 from core.fill_planner import resolve_fill_request  # noqa: E402
+from core.contract_tools import make_parts  # noqa: E402
+from core.renderer import render_document  # noqa: E402
+
+
+def _read_json(path):
+    return json.loads(Path(path).read_text(encoding="utf-8-sig"))
 
 
 def main(argv=None):
@@ -32,16 +38,40 @@ def main(argv=None):
     p.add_argument("--request", default="全部")
     p.add_argument("--out")
 
+    p = sub.add_parser("parts", help="从候选区域生成待用户确认的 parts 草稿")
+    p.add_argument("contract")
+    p.add_argument("--ids", nargs="*", help="选中的 region id；省略则取所有非空区域")
+    p.add_argument("--out")
+
+    p = sub.add_parser("render", help="把 JSON 内容写入选中的模板区域")
+    p.add_argument("template")
+    p.add_argument("contract", help="包含已确认 parts 的 contract JSON")
+    p.add_argument("content", help="JSON：{part_id: 文本或行数组}")
+    p.add_argument("--out", required=True)
+    p.add_argument("--only", help="只写这些 part id，逗号分隔；默认全部 fillable")
+
     args = ap.parse_args(argv)
     if args.command == "inspect":
         result = inspect_template(args.template)
     elif args.command == "defaults":
-        contract = json.loads(Path(args.contract).read_text(encoding="utf-8"))
+        contract = _read_json(args.contract)
         result = resolve_defaults(contract)
-    else:
-        contract = json.loads(Path(args.contract).read_text(encoding="utf-8"))
+    elif args.command == "plan":
+        contract = _read_json(args.contract)
         parts = contract.get("parts", [])
         result = {"part_ids": resolve_fill_request(args.request, parts)}
+    elif args.command == "parts":
+        contract = _read_json(args.contract)
+        result = dict(contract)
+        result["parts"] = make_parts(contract, args.ids or None)
+    else:
+        contract = _read_json(args.contract)
+        content = _read_json(args.content)
+        selected = [x.strip() for x in args.only.split(",") if x.strip()] if args.only else None
+        result = render_document(args.template, args.out, contract,
+                                 contract.get("parts", []), content, selected)
+        print(json.dumps(result, ensure_ascii=False, indent=2))
+        return 0
     text = json.dumps(result, ensure_ascii=False, indent=2) + "\n"
     if args.out:
         Path(args.out).write_text(text, encoding="utf-8")

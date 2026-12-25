@@ -1,5 +1,14 @@
 # 更新记录
 
+## 0.2.0（2026-12-25）
+
+- 新增 `core/renderer.py`：通用 DOCX 填充器原型。支持 `replace`、`after_first`（保留表格单元首段标题）、`append` 三种写入方式；只改选中区域，其他 OOXML 部件逐字节保留。
+- 新增 `core/contract_tools.py`：从 inspect 候选区域生成待用户确认的 `parts` 草稿（内部 id、显示编号、locator）。
+- `core/cli.py` 新增 `parts` 和 `render` 子命令。
+- 增加渲染器测试：选中表格单元格被替换、未选区域不变、除 `word/document.xml` 的其他 zip 部件字节一致、`after_first` 保留标题段。
+- CLI 读取带 BOM 的 JSON 使用 `utf-8-sig`；`render --out` 明确输出 docx，不会被统计信息覆盖。
+- 单元测试增至 8 项。
+
 ## 0.1.0（2026-12-25）
 
 - 新建通用实验报告 Skill 仓库骨架；迁入[设计共识](docs/通用实验报告Skill设计方案.md)。

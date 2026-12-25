@@ -1,6 +1,6 @@
 # lab-report-skill
 
-通用实验报告生成 Skill 的新仓库（v0.1.0 原型）。
+通用实验报告生成 Skill 的新仓库（v0.2.0 原型）。
 
 目标：不再绑定数据结构课程。AI 从用户上传的模板学习版式、可填部分、字体行距、截图/流程图选项和少量正式表达偏好，保存到用户本地档案；后续同一模板直接复用。学术风格固定，个人文风弱化；只在与其他人的报告比较时做防雷同检查。
 
@@ -16,11 +16,12 @@
 - `core/settings_resolver.py`：按模板生成默认设置和汇总说明文字（全部填充、沿用模板字体行距、识别到截图/流程图要求则默认开启）；
 - `core/fill_planner.py`：按用户确认的部分编号/标题解析“只填第 4、6 部分”；
 - `core/profile_store.py`：用户档案与 `index.json` 的本地读写；
+- `core/contract_tools.py`：把候选区域生成待用户确认的 `parts` 草稿；
+- `core/renderer.py`：按已确认的 `parts` 和 locator 写入选中的表格单元格/顶层段落，保留未选区域；只改 `word/document.xml`，其他 OOXML 部件逐字节不变；
 - `domains/pdsu-data-structures/`：保留的 v1.3.41 数据结构专用版领域包（原始自动填充、流程图、截图、防雷同能力完整保留）。
 
 尚未实现（见设计文档第 14 节）：
 
-- 基于任意模板的通用 Word 渲染器；
 - 首次学习向导的完整状态机与样品生成；
 - 通用领域包的代码执行/截图/流程图适配；
 - 去 AI 痕迹检查的范围感知改造。
@@ -34,10 +35,13 @@
 ```bash
 python core/cli.py inspect domains/pdsu-data-structures/assets/report_base.docx --out contract.json
 python core/cli.py defaults contract.json --out defaults.json
+python core/cli.py parts contract.json --out contract_with_parts.json
+# content.json 示例：{"part_001": ["第一段", "第二段"]}
+python core/cli.py render <模板.docx> contract_with_parts.json content.json --out report.docx
 python -m unittest discover -s tests -v
 ```
 
-`inspect` 输出候选区域、结构指纹和样式线索；`defaults` 生成默认设置和汇总文字。候选区域未经用户确认时，不得直接当作正式的 `parts` 编号表。
+`inspect` 输出候选区域、结构指纹和样式线索；`parts` 只生成草稿，未经用户确认不得当作正式编号表。`defaults` 生成默认设置和汇总文字；`render` 只填 JSON 中指定且有内容的部分。
 
 ## 目录
 
