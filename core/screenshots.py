@@ -39,9 +39,12 @@ def list_windows(title_contains=None, visible_only=True):
             return True
         rect = wintypes.RECT()
         user32.GetWindowRect(hwnd, ctypes.byref(rect))
+        pid = wintypes.DWORD()
+        user32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
         result.append({
             "hwnd": int(hwnd),
             "title": title,
+            "pid": int(pid.value),
             "rect": [int(rect.left), int(rect.top), int(rect.right), int(rect.bottom)],
             "width": int(rect.right - rect.left),
             "height": int(rect.bottom - rect.top),
@@ -104,3 +107,122 @@ def capture_rect(x, y, width, height, out_path):
     size = win_capture.capture_rect(int(x), int(y), int(width), int(height), str(out_path))
     return {"path": str(out_path), "x": int(x), "y": int(y),
             "width": int(width), "height": int(height), "bytes": size}
+
+
+def _crop_bgra(data, width, height, crop):
+    """Crop top-down BGRA bytes with a window-relative [x, y, w, h] box."""
+    if isinstance(crop, dict):
+        x, y = int(crop.get("x", 0)), int(crop.get("y", 0))
+        w, h = int(crop.get("w", width - x)), int(crop.get("h", height - y))
+    else:
+        x, y, w, h = [int(v) for v in crop]
+    if x < 0 or y < 0 or w <= 0 or h <= 0 or x + w > width or y + h > height:
+        raise ValueError("crop 越界：%r（窗口 %dx%d）" % (crop, width, height))
+    stride = width * 4
+    rows = [data[(y + i) * stride + x * 4:(y + i) * stride + (x + w) * 4]
+            for i in range(h)]
+    return b"".join(rows), w, h
+
+
+def _window_rect(hwnd):
+    user32 = ctypes.windll.user32
+    rect = wintypes.RECT()
+    if not user32.GetWindowRect(wintypes.HWND(int(hwnd)), ctypes.byref(rect)):
+        raise OSError("GetWindowRect 失败：hwnd=%r" % hwnd)
+    return [int(rect.left), int(rect.top), int(rect.right), int(rect.bottom)]
+
+
+def _resolve_recipe_window(spec):
+    if spec.get("hwnd") is not None:
+        return int(spec["hwnd"])
+    title = spec.get("title_contains")
+    if not title:
+        raise ValueError("窗口项需要 hwnd 或 title_contains：%r" % spec)
+    matches = find_windows(title)
+    if not matches:
+        raise LookupError("没有标题包含 %r 的可见窗口" % title)
+    if len(matches) > 1 and spec.get("require_unique", True):
+        raise ValueError("标题包含 %r 的窗口有多个，请改用 hwnd：%s" % (
+            title, "；".join("%s=%s" % (m["hwnd"], m["title"]) for m in matches)))
+    return matches[0]["hwnd"]
+
+
+def capture_recipe(recipe, out_path=None):
+    """Capture one or more windows and compose them into one PNG.
+
+    recipe JSON shape::
+        {"windows": [
+            {"name": "editor", "title_contains": "main.cpp - Visual Studio Code"},
+            {"name": "output", "hwnd": 12345, "method": "screen",
+             "crop": [0, 0, 900, 500]}
+         ],
+         "layout": "horizontal", "gap_px": 12,
+         "background": [255, 255, 255], "gap_color": [200, 200, 200]}
+
+    Window method: "print" (PrintWindow, default) or "screen" (screen rectangle;
+    windows must not overlap if visible correctness matters). ``crop`` is
+    window-relative [x,y,w,h].
+    """
+    _require_windows()
+    from . import win_capture
+    windows = recipe.get("windows") or []
+    if not windows:
+        raise ValueError("recipe.windows 不能为空")
+    raw_out = out_path or recipe.get("out")
+    if not raw_out:
+        raise ValueError("缺少输出路径")
+    out = Path(raw_out)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    shots = []
+    for i, spec in enumerate(windows):
+        hwnd = _resolve_recipe_window(spec)
+        rect = _window_rect(hwnd)
+        width, height = rect[2] - rect[0], rect[3] - rect[1]
+        if width <= 0 or height <= 0:
+            raise ValueError("窗口尺寸无效：%dx%d (hwnd=%s)" % (width, height, hwnd))
+        method = str(spec.get("method", "print")).lower()
+        if method == "print":
+            data = win_capture.grab_window(hwnd, width, height)
+        elif method == "screen":
+            data, _grab_w, _grab_h = win_capture.grab(rect[0], rect[1], width, height)
+        else:
+            raise ValueError("窗口 method 只能是 print 或 screen：%r" % method)
+        if spec.get("crop") is not None:
+            data, width, height = _crop_bgra(data, width, height, spec["crop"])
+        shots.append({"name": spec.get("name") or "window%d" % i,
+                      "hwnd": hwnd, "width": width, "height": height,
+                      "data": data})
+    bg = bytes(int(v) for v in recipe.get("background", [255, 255, 255]))
+    gap_color = bytes(int(v) for v in recipe.get("gap_color", [200, 200, 200]))
+    gap = int(recipe.get("gap_px", 12))
+    layout = str(recipe.get("layout", "horizontal")).lower()
+    rgb = [win_capture.bgra_to_rgb_rows(s["data"], s["width"], s["height"]) for s in shots]
+    if len(shots) == 1:
+        rows = rgb[0]
+        out_w, out_h = shots[0]["width"], shots[0]["height"]
+    elif layout == "horizontal":
+        out_h = max(s["height"] for s in shots)
+        out_w = sum(s["width"] for s in shots) + gap * (len(shots) - 1)
+        rows = []
+        for y in range(out_h):
+            parts = []
+            for s, im in zip(shots, rgb):
+                row = im[y] if y < s["height"] else bytes(bg) * s["width"]
+                parts.append(row)
+            rows.append((gap_color * gap).join(parts) if gap else b"".join(parts))
+    elif layout == "vertical":
+        out_w = max(s["width"] for s in shots)
+        out_h = sum(s["height"] for s in shots) + gap * (len(shots) - 1)
+        rows = []
+        for s, im in zip(shots, rgb):
+            for row in im:
+                rows.append(row + bytes(bg) * (out_w - s["width"]))
+            if gap and s is not shots[-1]:
+                for _ in range(gap):
+                    rows.append(gap_color * out_w)
+    else:
+        raise ValueError("layout 只能是 horizontal 或 vertical：%r" % layout)
+    size = win_capture.save_rgb_png(rows, out_w, out_h, str(out))
+    return {"path": str(out), "width": out_w, "height": out_h, "bytes": size,
+            "layout": layout if len(shots) > 1 else "single",
+            "windows": [{k: v for k, v in s.items() if k != "data"} for s in shots]}

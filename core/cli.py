@@ -26,6 +26,7 @@ from core.assets import (  # noqa: E402
     validate_flowchart_spec,
 )
 from core.screenshots import (  # noqa: E402
+    capture_recipe,
     capture_rect,
     capture_screen,
     capture_window,
@@ -288,6 +289,10 @@ def main(argv=None):
     p.add_argument("--width", type=int, required=True)
     p.add_argument("--height", type=int, required=True)
     p.add_argument("--out", required=True)
+
+    p = sub.add_parser("screenshot-recipe", help="按配方抓取多个窗口、裁剪并拼成一张 PNG（任意软件）")
+    p.add_argument("recipe", help="JSON：windows/title_contains/hwnd/crop/layout")
+    p.add_argument("--out", help="输出路径；也可写在 recipe.out")
 
     p = sub.add_parser("embed-png", help="把一张或多张 PNG 以嵌入型图片追加到 table_cell part")
     p.add_argument("--docx", required=True)
@@ -592,6 +597,11 @@ def main(argv=None):
         return 0
     elif args.command == "screenshot-rect":
         result = capture_rect(args.x, args.y, args.width, args.height, args.out)
+        print(json.dumps(result, ensure_ascii=False, indent=2))
+        return 0
+    elif args.command == "screenshot-recipe":
+        recipe = _read_json(args.recipe)
+        result = capture_recipe(recipe, args.out)
         print(json.dumps(result, ensure_ascii=False, indent=2))
         return 0
     elif args.command == "embed-png":

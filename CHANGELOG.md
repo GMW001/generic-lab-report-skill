@@ -1,5 +1,14 @@
 # 更新记录
 
+## 0.23.0（2026-12-25）
+
+- 通用截图配方（`core/screenshots.py`）：
+  - `capture_recipe(recipe, out_path)`：任意可见窗口按 `title_contains`（唯一）或 `hwnd` 解析，支持每窗 `crop: [x,y,w,h]` 或 `{x,y,w,h}`、`method=print|screen`；
+  - 多个窗口支持 `horizontal` / `vertical` 拼接、`gap_px`、`background` / `gap_color`；输出单一 PNG 并返回各窗尺寸；
+  - `list_windows` 新增 `pid`；CLI 新增 `screenshot-recipe recipe.json --out run.png`；
+- 新增 2 项真实 Tk 双窗口测试（并排拼接、裁剪+竖直布局）；单元测试共 82 项通过。
+- 仍未实现：其他 IDE 的自动操作（启动/运行/按键），当前是用户打开窗口后的通用截图。
+
 ## 0.22.0（2026-12-25）
 
 - 新增 `core/pipeline.py` 的一键管线 `generate_report(template, contract, content, out_path, selected_ids=None, typography=None, deai=False, audit=False, allow_audit_errors=False, manifest_path=None)`：
