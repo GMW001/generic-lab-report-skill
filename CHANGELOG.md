@@ -1,5 +1,15 @@
 # 更新记录
 
+## 0.17.0（2026-12-25）
+
+- 流程图资产能力从原领域包迁入新核心（MIT）：
+  - `core/flowchart.py`、`core/export_figures.py`、`core/model_diagram/`；
+  - `core/assets.py` 新增 `render_flowchart(spec, svg_path, png_path, scale)`：spec → SVG/PNG；
+  - `core/assets.py` 新增 `embed_flowchart(docx, contract, part_id, spec, out_path)`：向 table_cell part 嵌入可编辑 VML 流程图，自动把 0 基 locator 转成引擎的 1 基 table/row/tc；支持另存输出，不改源文件；body_paragraph 目标明确拒绝；
+  - CLI 新增 `flowchart-render`、`flowchart-embed`；
+- 新增 3 项资产测试（SVG/PNG、表格嵌入、body target 拒绝）；单元测试共 65 项通过。
+- 仍未实现：截图自动获取、从代码/算法生成 flowchart spec 的领域编排、段落目标的图像嵌入。
+
 ## 0.16.0（2026-12-25）
 
 - 新增非数据结构通用模板 fixture：`tests/fixtures/generic_chemistry_template.docx`（4 个单列表格部分 + 1 个标题段；最后一节为带 5 维提示的开放实验小结）；附生成脚本 `tests/fixtures/build_generic_template.py`。

@@ -19,6 +19,7 @@ from core.validators import verify_render  # noqa: E402
 from core.usage import resolve_usage, set_default_scope  # noqa: E402
 from core.deai import clean_content  # noqa: E402
 from core.content_audit import audit_content  # noqa: E402
+from core.assets import embed_flowchart, render_flowchart  # noqa: E402
 from core.profile_store import ProfileStore, default_profiles_root  # noqa: E402
 from core.onboarding import (  # noqa: E402
     accept_draft,
@@ -219,6 +220,19 @@ def main(argv=None):
     p.add_argument("id")
     p.add_argument("--profiles-root")
     p.add_argument("--out", required=True)
+
+    p = sub.add_parser("flowchart-render", help="把流程图 spec 渲染成 SVG/PNG")
+    p.add_argument("spec")
+    p.add_argument("--svg")
+    p.add_argument("--png")
+    p.add_argument("--scale", type=float, default=2.0)
+
+    p = sub.add_parser("flowchart-embed", help="把流程图嵌入指定 table_cell 部分（VML 可编辑）")
+    p.add_argument("spec")
+    p.add_argument("--docx", required=True)
+    p.add_argument("--contract", required=True)
+    p.add_argument("--part", required=True)
+    p.add_argument("--out")
 
     args = ap.parse_args(argv)
     if args.command == "inspect":
@@ -448,6 +462,12 @@ def main(argv=None):
         result = {"draft": args.out, "profile_id": args.id,
                   "profile_version": draft["profile_version"],
                   "summary_lines": draft["summary_lines"]}
+    elif args.command == "flowchart-render":
+        result = render_flowchart(args.spec, svg_path=args.svg, png_path=args.png,
+                                  scale=args.scale)
+    elif args.command == "flowchart-embed":
+        contract = _read_json(args.contract)
+        result = embed_flowchart(args.docx, contract, args.part, args.spec, args.out)
     text = json.dumps(result, ensure_ascii=False, indent=2) + "\n"
     if args.out:
         Path(args.out).write_text(text, encoding="utf-8")

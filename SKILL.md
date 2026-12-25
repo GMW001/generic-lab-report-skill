@@ -1,11 +1,11 @@
 ---
 name: lab-report-skill
-description: 通用实验报告生成 Skill。第一次使用时学习用户上传的 Word 模板、可填部分、字体行距、截图/流程图选项和少量正式表达偏好；保存到本地档案，后续同一模板直接复用。支持任意课程的实验报告或课程设计，不限于数据结构。当用户要求写实验报告、课程设计报告，或上传新的报告模板时使用。这是 v0.16.0 原型：模板解析、默认设置、草稿/确认/设置与部分编辑/样品预览与修订确认/保存档案、档案修改与生命周期、后续使用回显与样式变更检测、填充计划、通用 DOCX 填充器与字体行距应用、内容级审计、渲染后验证和接入渲染的范围感知 deai 已实现，并用化学实验报告模板做了非数据结构端到端验证；完整领域适配仍在开发中。
-version: "0.16.0"
+description: 通用实验报告生成 Skill。第一次使用时学习用户上传的 Word 模板、可填部分、字体行距、截图/流程图选项和少量正式表达偏好；保存到本地档案，后续同一模板直接复用。支持任意课程的实验报告或课程设计，不限于数据结构。当用户要求写实验报告、课程设计报告，或上传新的报告模板时使用。这是 v0.17.0 原型：模板解析、默认设置、草稿/确认/设置与部分编辑/样品预览与修订确认/保存档案、档案修改与生命周期、后续使用回显与样式变更检测、填充计划、通用 DOCX 填充器与字体行距应用、内容级审计、渲染后验证、接入渲染的范围感知 deai 和流程图渲染/嵌入已实现，并用化学实验报告模板做了非数据结构端到端验证；完整领域适配仍在开发中。
+version: "0.17.0"
 license: MIT
 ---
 
-# 通用实验报告 Skill（v0.16.0 原型）
+# 通用实验报告 Skill（v0.17.0 原型）
 
 完整设计以 `docs/通用实验报告Skill设计方案.md` 为准。该文件记录首次学习、默认优先、低置信度确认、部分填充、文字换行、代码边框、学术风格、开放章节、去 AI 痕迹和实现路线。
 
@@ -119,6 +119,16 @@ license: MIT
 
   `ok=false` 表示有空内容/占位符等必须先修的问题；warnings 可能是口语、重复句、开放章节维度未覆盖或 deai 提醒，要逐条语义复核。`prompt_aspects` 是模板括号提示的要求维度（例如实验小结的收获/心得体会/注意事项/存在问题及解决办法/建议），不强制加小标题。检查返回码：errors 为 1，否则 0。
 
+- 流程图（若用户启用/模板要求）：先根据代码或算法生成 `flowchart_spec.json`（节点/连线的标准 spec），再：
+
+  ```bash
+  python core/cli.py flowchart-render flowchart_spec.json --svg chart.svg --png chart.png
+  python core/cli.py flowchart-embed flowchart_spec.json --docx report.docx \
+    --contract contract_with_parts.json --part part_003 --out report_with_chart.docx
+  ```
+
+  当前嵌入只支持 `table_cell` 定位的 part；如果目标是段落，需要先让用户确认放到哪个表格部分或暂不外嵌。`screenshot` 设置目前仍只是偏好/记录，不能声称已经自动截图。
+
 ## 领域能力
 
 - 数据结构课程：如用户任务是平顶山学院数据结构实验 1–4，可沿用 `domains/pdsu-data-structures/SKILL.md` 的完整专用流程（自动填充、流程图、运行截图）。
@@ -152,6 +162,8 @@ python core/cli.py part-set draft.json --id part_001 --label "实验方案"
 python core/cli.py part-add draft.json --region-id <region_id>
 python core/cli.py deai-content content.json contract_with_parts.json --out content_clean.json
 python core/cli.py audit-content content_clean.json contract_with_parts.json --out content_audit.json
+python core/cli.py flowchart-render flowchart_spec.json --svg chart.svg --png chart.png
+python core/cli.py flowchart-embed flowchart_spec.json --docx report.docx --contract contract_with_parts.json --part part_003 --out report_with_chart.docx
 python core/cli.py sample draft.json sample_content.json --note "首版样品"
 python core/cli.py sample-preview draft.json --out sample_preview.docx
 python core/cli.py revise-sample draft.json --feedback "句子再短一些"

@@ -1,6 +1,6 @@
 # lab-report-skill
 
-通用实验报告生成 Skill 的新仓库（v0.16.0 原型）。
+通用实验报告生成 Skill 的新仓库（v0.17.0 原型）。
 
 目标：不再绑定数据结构课程。AI 从用户上传的模板学习版式、可填部分、字体行距、截图/流程图选项和少量正式表达偏好，保存到用户本地档案；后续同一模板直接复用。学术风格固定，个人文风弱化；只在与其他人的报告比较时做防雷同检查。
 
@@ -24,6 +24,7 @@
 - 内容级检查：`core/content_audit.py` 的 `audit_content` / CLI `audit-content` 会启发式检查选中内容——空内容/占位符为 error；口语词、重复句、deai 套话/点号警告、`prompt_aspects` 可能未覆盖为 warning；只提示，不代替语义判断；
 - 档案生命周期：`ProfileStore.get_entry` / `delete_profile`；`reopen_profile(profile_id)` 把已学档案载入草稿，修改设置/部分后可再次 sample → accept → finalize（同 id 覆写、`profile_version` 递增）；`use --profile-id` 可在多档案歧义时明确选择；
 - 通用性回归：`tests/fixtures/generic_chemistry_template.docx` 是一份非数据结构的化学实验报告模板；端到端测试覆盖首次学习 → 绑定设置的确认 → 自定义 typography → 样品预览 → finalize → `use` → 只填第 3、4 部分 → `verify`，证明核心不依赖数据结构字段。
+- 流程图资产：迁入通用的 `flowchart.py` / `export_figures.py` / `model_diagram` 引擎（MIT，来自原领域包）；`core/assets.py` 提供 `render_flowchart`（spec → SVG/PNG）和 `embed_flowchart`（把可编辑 VML 流程图嵌入指定 table_cell part，table/row/tc 自动从 0 基 locator 转 1 基）；CLI `flowchart-render`、`flowchart-embed`；
 - 部分编辑：`get_part_items`、`set_part`、`add_part`、`remove_part`；可改 label、display_no、aliases、fillable、role、write_mode；display_no 冲突会拒绝；删除/改为不可填的部分会自动从已选填充范围移除（无剩余时回退为全部可填）；
 - 一致性门禁：修改设置、部分、或确认项导致设置变化时，已批准/待确认的样品变为 `stale`；必须重新 `sample → approve-sample` 才能 accept；
 - 样式指纹：`inspect_template` 额外输出 `style_fingerprint`（字体/字号/行距、页面设置、styles/theme/fontTable 定义）；后续 `use` 遇到同结构但样式变化的模板会返回 `status=style_changed`，不复用旧档案；
@@ -40,7 +41,7 @@
 尚未实现（见设计文档第 14 节）：
 
 - 完整首次学习对话的自动编排与样品内容自动生成（核心提供状态与命令，样品正文仍需由 Agent 生成后提交）；
-- 通用领域包的代码执行/截图/流程图适配；
+- 截图适配（Code::Blocks/窗口截图仍只在原 pdsu 领域包里）；流程图目前需要 Agent 先给出 spec，尚未做“从代码/算法自动生成流程图 spec”的领域编排；
 - 编号体系的自动重排/编号样式应用（当前编号由生成文本自身控制）。
 
 在通用实现完成前，不要把它描述成已经可以生成任意课程报告。
@@ -94,6 +95,9 @@ python core/cli.py set-default <模板.docx> --course 数据结构 --report-type
   --request "只填第 4、6 部分"
 python core/cli.py deai-content content.json contract_with_parts.json --out content_clean.json
 python core/cli.py audit-content content_clean.json contract_with_parts.json --out content_audit.json
+python core/cli.py flowchart-render flowchart_spec.json --svg chart.svg --png chart.png
+python core/cli.py flowchart-embed flowchart_spec.json --docx report.docx \
+  --contract contract_with_parts.json --part part_003 --out report_with_chart.docx
 python -m unittest discover -s tests -v
 ```
 
@@ -110,6 +114,8 @@ python -m unittest discover -s tests -v
 `deai-content` 可单独在 `render` 之前清理生成正文：默认按 part 标签跳过代码/附录内容，也可用 `--code-ids` 显式指定；输出清理后的内容 JSON 与清理报告。**`render --deai` 已把同一步自动接入渲染流程**，并可用 `--deai-report` 留下报告。它是**格式残留清理 + 提示**，不承诺绕过 AIGC 检测，也不会自动删除“综上所述”等文风问题句子。
 
 `audit-content` 在 render 前做内容级启发式检查：`ok=false` 表示有空内容或占位符等必须修的问题；warnings 只是提示（口语、重复句、开放章节维度可能未覆盖、deai 提醒），需要 Agent 按上下文复核。`prompt_aspects` 是要求内容覆盖的维度，不要求做小标题或出现原词。
+
+`flowchart-render` 从流程图 spec 输出 SVG/PNG；`flowchart-embed` 把 spec 以可编辑 VML 嵌入一个 `table_cell` part（部分 locator 需在 contract.parts 中）。当前仅支持 table_cell 定位，spec 仍由 Agent 生成；截图仍待领域适配。
 
 ## 目录
 
