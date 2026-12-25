@@ -16,6 +16,7 @@ from core.fill_planner import resolve_fill_request  # noqa: E402
 from core.contract_tools import make_parts  # noqa: E402
 from core.renderer import render_document  # noqa: E402
 from core.validators import verify_render  # noqa: E402
+from core.usage import resolve_usage, set_default_scope  # noqa: E402
 from core.onboarding import (  # noqa: E402
     accept_draft,
     add_confirmation,
@@ -105,6 +106,22 @@ def main(argv=None):
     p.add_argument("--only", help="本次选中的 part id，逗号分隔；默认全部 fillable")
     p.add_argument("--report", help="把验证报告写成 JSON 文件")
 
+    p = sub.add_parser("use", help="下次使用：按模板查档案、显示模板回显并生成本次填充计划")
+    p.add_argument("template")
+    p.add_argument("--profiles-root")
+    p.add_argument("--course")
+    p.add_argument("--report-type")
+    p.add_argument("--only", help="仅本次临时填充范围，例如 '第 4、6 部分'；不改默认")
+    p.add_argument("--out")
+
+    p = sub.add_parser("set-default", help="用户说“以后默认”时更新档案的默认填充范围")
+    p.add_argument("template")
+    p.add_argument("--request", required=True, help="例如 '第 4、6 部分' 或 '全部'")
+    p.add_argument("--profiles-root")
+    p.add_argument("--course")
+    p.add_argument("--report-type")
+    p.add_argument("--out")
+
     args = ap.parse_args(argv)
     if args.command == "inspect":
         result = inspect_template(args.template)
@@ -179,6 +196,12 @@ def main(argv=None):
             Path(args.report).write_text(text, encoding="utf-8")
         print(text, end="")
         return 0 if result["ok"] else 2
+    elif args.command == "use":
+        result = resolve_usage(args.template, args.profiles_root, args.course,
+                               args.report_type, args.only)
+    elif args.command == "set-default":
+        result = set_default_scope(args.template, args.request, args.profiles_root,
+                                   args.course, args.report_type)
     text = json.dumps(result, ensure_ascii=False, indent=2) + "\n"
     if args.out:
         Path(args.out).write_text(text, encoding="utf-8")

@@ -72,3 +72,11 @@ class ProfileStore:
         for path in sorted(folder.glob("*.json")):
             out[path.stem] = self._read_json(path)
         return out
+
+    def update_artifact(self, profile_id, name, payload):
+        folder = self.root / profile_id
+        if not folder.is_dir():
+            raise FileNotFoundError("档案不存在：%s" % profile_id)
+        path = folder / (name + ".json")
+        self._write_json(path, payload)
+        return path

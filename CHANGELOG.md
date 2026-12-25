@@ -1,5 +1,16 @@
 # 更新记录
 
+## 0.6.0（2026-12-25）
+
+- 新增 `core/usage.py`：
+  - `resolve_usage`：按模板指纹/课程/报告类型匹配唯一档案；生成 `usage_line`（本次使用《模板》…，默认填充、本次填充、截图/流程图）；按 `--only` 解析本次临时范围；
+  - `set_default_scope`：只有用户说“以后默认”才更新档案 `fill_scope.json`；支持“全部”与“只填第 X 部分/名称”；
+  - `no_profile` / `ambiguous` / `matched` 三种返回状态。
+- `ProfileStore` 新增 `update_artifact()`。
+- CLI 新增 `use`、`set-default`。
+- 新增 5 项后续使用测试：回显匹配、本次临时范围不改默认、默认范围持久化、无档案/课程不匹配、CLI 端到端。
+- 单元测试共 24 项通过。
+
 ## 0.5.0（2026-12-25）
 
 - 新增低置信度待确认事项状态：

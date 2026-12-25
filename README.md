@@ -1,6 +1,6 @@
 # lab-report-skill
 
-通用实验报告生成 Skill 的新仓库（v0.5.0 原型）。
+通用实验报告生成 Skill 的新仓库（v0.6.0 原型）。
 
 目标：不再绑定数据结构课程。AI 从用户上传的模板学习版式、可填部分、字体行距、截图/流程图选项和少量正式表达偏好，保存到用户本地档案；后续同一模板直接复用。学术风格固定，个人文风弱化；只在与其他人的报告比较时做防雷同检查。
 
@@ -20,6 +20,7 @@
 - `core/contract_tools.py`：把候选区域生成待用户确认的 `parts` 草稿；
 - `core/renderer.py`：按已确认的 `parts` 和 locator 写入选中的表格单元格/顶层段落，保留未选区域；只改 `word/document.xml`，其他 OOXML 部件逐字节不变；
 - `core/validators.py`：渲染后验证——非 `document.xml` 的 zip 部件逐字节不变、未选区域文字不变、选中区域无占位符、同一段不能挤入两个编号条目（`1. ... 2. ...`）；
+- `core/usage.py`：后续使用——按模板查档案、生成“本次使用《…》…”回显、解析本次临时填充范围、更新“以后默认”填充范围并写回 `fill_scope.json`；
 - `domains/pdsu-data-structures/`：保留的 v1.3.41 数据结构专用版领域包（原始自动填充、流程图、截图、防雷同能力完整保留）。
 
 尚未实现（见设计文档第 14 节）：
@@ -52,10 +53,17 @@ python core/cli.py accept draft.json        # 仅在用户确认汇总/样品之
 python core/cli.py accept draft.json --use-recommendations  # 用户明确说“全部按推荐”
 python core/cli.py finalize draft.json --profiles-root profiles
 python core/cli.py verify <原模板.docx> report.docx contract_with_parts.json
+# 后续使用
+python core/cli.py use <模板.docx> --course 数据结构 --report-type 实验报告 \
+  --only "只填第 4、6 部分"
+python core/cli.py set-default <模板.docx> --course 数据结构 --report-type 实验报告 \
+  --request "只填第 4、6 部分"
 python -m unittest discover -s tests -v
 ```
 
 `inspect` 输出候选区域、结构指纹和样式线索；`parts` 和 `draft` 只生成草稿，未经用户确认不得当作正式编号表。`draft` 若不传 `--ids` 会自动把非空区域列为候选并生成一条待确认问题；低置信度项可用 `ask` 添加。`answer` 只记录答案；如果答案改变了设置，Skill 还需同步修改草稿对应设置。`defaults` 生成默认设置和汇总文字；`render` 只填 JSON 中指定且有内容的部分。`verify` 成功退出码 0，有问题退出码 2；它还能检出“1. ... 2. ...”被合成一段的换行问题。`finalize` 会拒绝未 `accepted` 或有待确认事项的草稿；用户档案默认写到 `LAB_REPORT_PROFILES_ROOT`，否则写到 `%LOCALAPPDATA%\lab-report-skill\profiles`（或在 Linux 的 XDG 数据目录）。
+
+`use` 返回 `status=matched / no_profile / ambiguous`；`--only` 只影响本次，不改档案默认；`set-default` 才会写回 `fill_scope.json`。回显行会在每次生成时以“本次使用《模板》……”开头。
 
 ## 目录
 
