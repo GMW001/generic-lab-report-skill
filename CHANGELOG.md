@@ -1,5 +1,20 @@
 # 更新记录
 
+## 0.27.0（2026-12-26）
+
+- Word 自动编号（`core/numbering.py`）：
+  - `numbering` 设置支持 `template_order`（默认）与 `word_auto`；`set_setting` 支持“自动编号/沿用模板”等别名；
+  - `render_document(..., numbering="word_auto")` 把选中内容段首 `1.` / `1、` / `一、` / `（二）` 等显式号码剥离，写入 `w:numPr`，自动创建/追加 `word/numbering.xml`（阿拉伯/中文两套 abstractNum，按 part+样式起新 numId）、关系与 Content_Types；
+  - `render` / `generate` 新增 `--numbering word_auto` 或 `--numbering <settings.json|draft.json>`；`sample-preview` 自动采用草稿的 numbering 设置；
+- 模板结构扩展：
+  - `inspect_template` 支持嵌套表格内层单元格（`table_cell` + `nested` locator）、文本框（`textbox`）、块级与内联内容控件（`content_control` / `inline_content_control`）、页眉页脚段落（`header_footer_paragraph`）；
+  - `renderer` 可写入上述区域，能写回 header/footer 部件；`make_parts` 可直接把它们作为可填部分；
+  - `validators` 允许选中页眉页脚、自动编号和嵌图造成的合法部件变化；未选区域文字不变仍严格检查；
+- PNG 嵌入扩展（`core/image_embed.py`）：
+  - 支持 `body_paragraph`（作为内嵌图追加到目标段、同段换行题注，保持后续段落 locator 稳定）、`textbox`、`content_control` 和嵌套表格内层单元格；
+  - 新增 `caption` / `caption_number`（CLI `--caption` / `--caption-number`）：`图 N  文字` 居中题注，省略起始号时取已有“图 N”最大号+1；
+- 新增 11 项测试；单元测试共 106 项通过。仍未在真实 Word/WPS 打开验收；Word 自动编号只处理显式段首号码，不改变模板已有编号样式。
+
 ## 0.26.0（2026-12-26）
 
 - 新增统一截图流程 `core/screenshot_apply.py`（`apply_screenshot` / CLI `screenshot-apply`）：

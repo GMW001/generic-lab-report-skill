@@ -12,6 +12,7 @@ sys.path.insert(0, str(ROOT))
 from core.contract_tools import make_parts  # noqa: E402
 from core.image_embed import embed_pngs, png_size  # noqa: E402
 from core.template_parser import inspect_template  # noqa: E402
+from core.validators import verify_render  # noqa: E402
 
 GENERIC = ROOT / "tests" / "fixtures" / "generic_chemistry_template.docx"
 ONE_PX_PNG = base64.b64decode(
@@ -69,13 +70,28 @@ class ImageEmbedTests(unittest.TestCase):
             self.assertIn("word/media/image2.png", zf.namelist())
             self.assertGreaterEqual(zf.read("word/document.xml").count(b"<w:drawing>"), 2)
 
-    def test_body_paragraph_target_rejected(self):
+    def test_body_paragraph_gets_inline_image_and_caption(self):
         body = next(r for r in self.contract["regions"] if r["type"] == "body_paragraph")
         parts = make_parts(self.contract, [body["id"]])
         contract = dict(self.contract, parts=parts)
-        with self.assertRaises(ValueError):
-            embed_pngs(GENERIC, contract, parts[0]["id"], [self.image],
-                       out_path=self.tmp / "no.docx")
+        out = self.tmp / "body_image.docx"
+        result = embed_pngs(GENERIC, contract, parts[0]["id"], [self.image],
+                            out_path=out, caption="反应装置", caption_number=3)
+        self.assertTrue(out.is_file())
+        self.assertEqual(result["captions"], ["图 3  反应装置"])
+        with ZipFile(out) as zf:
+            doc = zf.read("word/document.xml").decode("utf-8")
+            self.assertIn("<w:drawing>", doc)
+            self.assertIn("图 3", doc)
+        after = inspect_template(out)
+        target = next(r for r in after["regions"] if r["locator"] == body["locator"])
+        self.assertIn("图 3", target["text"])
+        before_count = sum(1 for r in self.contract["regions"]
+                           if r["type"] == "body_paragraph")
+        after_count = sum(1 for r in after["regions"] if r["type"] == "body_paragraph")
+        self.assertEqual(before_count, after_count)
+        report = verify_render(GENERIC, out, contract, selected_ids=[parts[0]["id"]])
+        self.assertTrue(report["ok"], report["errors"])
 
     def test_invalid_png_rejected(self):
         bad = self.tmp / "bad.png"

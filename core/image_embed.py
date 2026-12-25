@@ -7,8 +7,8 @@ import tempfile
 import zipfile
 import xml.etree.ElementTree as ET
 
-from .ooxml import W
-from .renderer import _read_root, _serialize_document
+from .ooxml import W, block_content_controls, iter_textboxes
+from .renderer import _read_root, _serialize_document, _find_table_cell
 
 NS_WP = "http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing"
 NS_A = "http://schemas.openxmlformats.org/drawingml/2006/main"
@@ -68,17 +68,54 @@ def make_image_paragraph(rid, docpr_id, cnvpr_id, name, width_pt, px_w, px_h):
 
 
 def _cell_from_locator(root, locator):
-    tables = root.find(W + "body").findall(W + "tbl")
-    t, r, c = locator["table"], locator["row"], locator["cell"]
-    if not (0 <= t < len(tables)):
-        raise ValueError("表格定位越界：%r" % locator)
-    rows = tables[t].findall(W + "tr")
-    if not (0 <= r < len(rows)):
-        raise ValueError("表格行定位越界：%r" % locator)
-    cells = rows[r].findall(W + "tc")
-    if not (0 <= c < len(cells)):
-        raise ValueError("表格单元格定位越界：%r" % locator)
-    return cells[c]
+    return _find_table_cell(root, locator)
+
+
+_CAPTION_RE = re.compile(r"图\s*(\d+)")
+
+
+def _caption_paragraph(text):
+    p = ET.Element(W + "p")
+    ppr = ET.SubElement(p, W + "pPr")
+    ET.SubElement(ppr, W + "jc").set(W + "val", "center")
+    p.append(_text_run(text))
+    return p
+
+
+def _text_run(text):
+    r = ET.Element(W + "r")
+    t = ET.SubElement(r, W + "t")
+    t.set("{http://www.w3.org/XML/1998/namespace}space", "preserve")
+    t.text = text
+    return r
+
+
+def _break_run():
+    r = ET.Element(W + "r")
+    ET.SubElement(r, W + "br")
+    return r
+
+
+def _normalize_captions(caption, count):
+    if caption is None:
+        return [None] * count
+    if isinstance(caption, str):
+        items = [caption] * count
+    elif isinstance(caption, (list, tuple)):
+        items = [str(x) for x in caption]
+        if len(items) == 1:
+            items = items * count
+    else:
+        raise ValueError("caption 必须是字符串或字符串列表")
+    if len(items) != count:
+        raise ValueError("caption 数量必须为 1 或等于图片数 %d" % count)
+    return [x.strip() or None for x in items]
+
+
+def _next_figure_number(root):
+    text = "".join(t.text or "" for t in root.iter(W + "t"))
+    numbers = [int(m.group(1)) for m in _CAPTION_RE.finditer(text)]
+    return max(numbers, default=0) + 1
 
 
 def _write_entries(path, entries):
@@ -101,24 +138,29 @@ def _write_entries(path, entries):
             tmp.unlink()
 
 
-def embed_pngs(docx_path, contract, part_id, images, out_path=None, width_pt=280.0):
-    """Append inline PNG images to a table-cell part and save a docx.
+def embed_pngs(docx_path, contract, part_id, images, out_path=None, width_pt=280.0,
+               caption=None, caption_number=None):
+    """Append inline PNG images to a table cell / paragraph / textbox / content control.
 
     images: list of PNG paths. width_pt: default width for all.
-    Only table_cell locators are supported. The input docx is not changed unless
-    out_path is omitted (then it is atomically replaced in place).
+    caption: optional text(s) without a figure number; a centered "图 N  文字"
+    caption paragraph is appended after each image. caption_number defaults to
+    one plus the highest existing leading "图 N" caption in the document.
+    The input docx is not changed unless out_path is omitted (atomic in-place).
     """
     parts = {p["id"]: p for p in contract.get("parts", [])}
     if part_id not in parts:
         raise KeyError("part id 不存在：%s" % part_id)
     locator = parts[part_id].get("locator", {})
-    if locator.get("kind") != "table_cell":
-        raise ValueError("PNG 嵌入目前只支持 table_cell 定位")
+    kind = locator.get("kind")
+    if kind not in ("table_cell", "body_paragraph", "textbox", "content_control"):
+        raise ValueError("PNG 嵌入不支持这种 locator：%r" % locator)
     images = [Path(p) for p in images]
     if not images:
         raise ValueError("没有图片")
     for p in images:
         png_size(p)
+    captions = _normalize_captions(caption, len(images))
 
     source = Path(docx_path)
     target = Path(out_path) if out_path else source
@@ -131,7 +173,33 @@ def embed_pngs(docx_path, contract, part_id, images, out_path=None, width_pt=280
     if "[Content_Types].xml" not in part_map:
         raise ValueError("docx 缺少 [Content_Types].xml")
     root, original_doc = _read_root(source)
-    cell = _cell_from_locator(root, locator)
+    body_paragraph = None
+    if kind == "table_cell":
+        container = _cell_from_locator(root, locator)
+        insert_at = len(container)
+    elif kind == "body_paragraph":
+        body = root.find(W + "body")
+        paragraphs = body.findall(W + "p")
+        i = int(locator["paragraph_index"])
+        if not (0 <= i < len(paragraphs)):
+            raise ValueError("段落定位越界：%r" % locator)
+        body_paragraph = paragraphs[i]
+        container = None
+        insert_at = None
+    elif kind == "textbox":
+        boxes = iter_textboxes(root)
+        i = int(locator["textbox"])
+        if not (0 <= i < len(boxes)):
+            raise ValueError("文本框定位越界：%r" % locator)
+        container = boxes[i]
+        insert_at = len(container)
+    else:
+        sdts = block_content_controls(root)
+        i = int(locator["sdt"])
+        if not (0 <= i < len(sdts)):
+            raise ValueError("内容控件定位越界：%r" % locator)
+        container = sdts[i].find(W + "sdtContent")
+        insert_at = len(container)
 
     media_nums = []
     for name in part_map:
@@ -161,6 +229,8 @@ def embed_pngs(docx_path, contract, part_id, images, out_path=None, width_pt=280
                       {"Extension": "png", "ContentType": "image/png"})
 
     media_names = []
+    captions_used = []
+    next_caption = int(caption_number) if caption_number is not None else _next_figure_number(root)
     for idx, png in enumerate(images):
         width = png_size(png)
         rid = "rId%d" % next_rid
@@ -173,7 +243,26 @@ def embed_pngs(docx_path, contract, part_id, images, out_path=None, width_pt=280
         part_map["word/media/" + media_name] = png.read_bytes()
         para = make_image_paragraph(rid, next_docpr, next_cnvpr,
                                     "image_" + png.stem[:30], width_pt, width[0], width[1])
-        cell.append(para)
+        if kind == "body_paragraph":
+            body_paragraph.append(_break_run())
+            for child in list(para):
+                if child.tag == W + "r":
+                    body_paragraph.append(child)
+        else:
+            container.insert(insert_at, para)
+            insert_at += 1
+        if captions[idx]:
+            cap_text = captions[idx]
+            if not re.match(r"^图\s*\d+", cap_text):
+                cap_text = "图 %d  %s" % (next_caption, cap_text)
+                next_caption += 1
+            if kind == "body_paragraph":
+                body_paragraph.append(_break_run())
+                body_paragraph.append(_text_run(cap_text))
+            else:
+                container.insert(insert_at, _caption_paragraph(cap_text))
+                insert_at += 1
+            captions_used.append(cap_text)
         media_names.append(media_name)
         next_media += 1
         next_rid += 1
@@ -197,4 +286,5 @@ def embed_pngs(docx_path, contract, part_id, images, out_path=None, width_pt=280
             entries.append((info, data))
     _write_entries(target, entries)
     return {"docx": str(target), "part_id": part_id,
-            "media": media_names, "count": len(images)}
+            "media": media_names, "count": len(images),
+            "captions": captions_used}

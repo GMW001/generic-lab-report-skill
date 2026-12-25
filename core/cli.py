@@ -68,6 +68,27 @@ def _read_json(path):
     return json.loads(Path(path).read_text(encoding="utf-8-sig"))
 
 
+def _numbering_arg(value):
+    """Accept template_order/word_auto or a profile settings.json / draft.json path."""
+    if not value:
+        return None
+    path = Path(value)
+    if not path.is_file():
+        return value
+    obj = _read_json(path)
+    if isinstance(obj, dict):
+        if isinstance(obj.get("settings"), dict):
+            entry = obj["settings"].get("numbering")
+            if isinstance(entry, dict) and entry.get("value") is not None:
+                return entry["value"]
+        entry = obj.get("numbering")
+        if isinstance(entry, dict) and entry.get("value") is not None:
+            return entry["value"]
+        if obj.get("value") is not None:
+            return obj["value"]
+    return value
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description="通用实验报告 Skill 原型核心")
     sub = ap.add_subparsers(dest="command", required=True)
@@ -97,6 +118,7 @@ def main(argv=None):
     p.add_argument("--out", required=True)
     p.add_argument("--only", help="只写这些 part id，逗号分隔；默认全部 fillable")
     p.add_argument("--typography", help="可选：字体行距覆盖 JSON（{body:{...}, heading:{...}} 或带 overrides 的档案）")
+    p.add_argument("--numbering", help="template_order（默认）/word_auto，或 settings.json/draft.json 路径")
     p.add_argument("--deai", action="store_true",
                    help="渲染前自动运行范围感知 deai 清理（跳过代码/附录部分）")
     p.add_argument("--deai-report", help="可选：--deai 的清理报告 JSON 写到此路径")
@@ -108,6 +130,7 @@ def main(argv=None):
     p.add_argument("--out", required=True)
     p.add_argument("--only", help="只写这些 part id，逗号分隔；默认全部 fillable")
     p.add_argument("--typography", help="可选：字体行距覆盖 JSON")
+    p.add_argument("--numbering", help="template_order（默认）/word_auto，或 settings.json/draft.json 路径")
     p.add_argument("--deai", action="store_true")
     p.add_argument("--audit", action="store_true")
     p.add_argument("--allow-audit-errors", action="store_true")
@@ -323,12 +346,14 @@ def main(argv=None):
     p.add_argument("--out", help="可选：输出 docx（省略则原地替换）")
     p.add_argument("--width", type=float, default=280.0)
 
-    p = sub.add_parser("embed-png", help="把一张或多张 PNG 以嵌入型图片追加到 table_cell part")
+    p = sub.add_parser("embed-png", help="把一张或多张 PNG 追加到表格单元格/正文段落/文本框/内容控件")
     p.add_argument("--docx", required=True)
     p.add_argument("--contract", required=True)
     p.add_argument("--part", required=True)
     p.add_argument("--image", action="append", required=True)
     p.add_argument("--width", type=float, default=280.0)
+    p.add_argument("--caption", action="append", help="图题文字（不含图号，可重复对应每张图）")
+    p.add_argument("--caption-number", type=int, help="起始图号；省略则自动取已有最大图号+1")
     p.add_argument("--out", help="可选；省略则原地替换（原子写）")
 
     p = sub.add_parser("codeblocks-env", help="检查 Code::Blocks 17 + MinGW 自动截图环境")
@@ -378,7 +403,8 @@ def main(argv=None):
                     encoding="utf-8")
         result = render_document(args.template, args.out, contract,
                                  contract.get("parts", []), content, selected,
-                                 typography=typography)
+                                 typography=typography,
+                                 numbering=_numbering_arg(args.numbering))
         if deai_summary is not None:
             result["deai"] = deai_summary
         print(json.dumps(result, ensure_ascii=False, indent=2))
@@ -390,6 +416,7 @@ def main(argv=None):
         typography = _read_json(args.typography) if args.typography else None
         result = generate_report(args.template, contract, content, args.out,
                                  selected_ids=selected, typography=typography,
+                                 numbering=_numbering_arg(args.numbering),
                                  deai=args.deai, audit=args.audit,
                                  allow_audit_errors=args.allow_audit_errors,
                                  manifest_path=args.manifest)
@@ -667,7 +694,8 @@ def main(argv=None):
     elif args.command == "embed-png":
         contract = _read_json(args.contract)
         result = embed_pngs(args.docx, contract, args.part, args.image,
-                            out_path=args.out, width_pt=args.width)
+                            out_path=args.out, width_pt=args.width,
+                            caption=args.caption, caption_number=args.caption_number)
         print(json.dumps(result, ensure_ascii=False, indent=2))
         return 0
     elif args.command == "codeblocks-env":

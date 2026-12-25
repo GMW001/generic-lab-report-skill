@@ -5,6 +5,7 @@ from pathlib import Path
 import re
 from zipfile import ZipFile
 
+from .ooxml import W, read_document
 from .template_parser import inspect_template
 
 # A numbered item marker at the start of a line or after sentence punctuation.
@@ -24,13 +25,22 @@ def _region_by_locator(contract):
     return {_locator_key(r["locator"]): r for r in contract.get("regions", [])}
 
 
-def _zip_difference(template_path, out_path):
+def _zip_difference(template_path, out_path, allowed_changed=None,
+                    allow_numbering=False, allow_media=False):
+    allowed = set(allowed_changed or [])
+    if allow_numbering:
+        allowed.update({"word/numbering.xml", "word/_rels/document.xml.rels",
+                        "[Content_Types].xml"})
+    if allow_media:
+        allowed.update({"word/_rels/document.xml.rels", "[Content_Types].xml"})
     with ZipFile(template_path) as za, ZipFile(out_path) as zb:
         names_a, names_b = set(za.namelist()), set(zb.namelist())
         problems = ["zip 部件缺失：%s" % x for x in sorted(names_a - names_b)]
-        problems.extend("zip 部件新增：%s" % x for x in sorted(names_b - names_a))
+        problems.extend("zip 部件新增：%s" % x for x in sorted(names_b - names_a)
+                        if x not in allowed
+                        and not (allow_media and x.startswith("word/media/")))
         for name in sorted(names_a & names_b):
-            if name == "word/document.xml":
+            if name == "word/document.xml" or name in allowed:
                 continue
             if za.read(name) != zb.read(name):
                 problems.append("非 document.xml 部件被改动：%s" % name)
@@ -73,7 +83,18 @@ def verify_render(template_path, out_path, contract, selected_ids=None, parts=No
     selected_locators = {_locator_key(by_id[pid].get("locator", {})) for pid in selected}
 
     # 1. All direct OOXML parts other than document.xml stay byte-identical.
-    zip_problems = _zip_difference(template_path, out_path)
+    allowed_changed = set()
+    for pid in selected:
+        loc = by_id[pid].get("locator", {})
+        if loc.get("kind") == "header_footer_paragraph" and loc.get("part"):
+            allowed_changed.add(loc["part"])
+    output_root = read_document(out_path)
+    allow_numbering = any(True for _ in output_root.iter(W + "numPr"))
+    allow_media = any(True for _ in output_root.iter(W + "drawing"))
+    zip_problems = _zip_difference(template_path, out_path,
+                                   allowed_changed=allowed_changed,
+                                   allow_numbering=allow_numbering,
+                                   allow_media=allow_media)
     errors.extend(zip_problems)
 
     # 2. Every region that is not the selected region keeps its original text.

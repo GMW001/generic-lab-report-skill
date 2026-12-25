@@ -16,7 +16,7 @@ def _now():
 
 def generate_report(template_path, contract, content, out_path, selected_ids=None,
                     typography=None, deai=False, audit=False,
-                    allow_audit_errors=False, manifest_path=None):
+                    allow_audit_errors=False, manifest_path=None, numbering=None):
     """Run the report-writing pipeline and always write a JSON manifest on return.
 
     If audit=True and the audit has errors, the DOCX is not written unless
@@ -63,7 +63,8 @@ def generate_report(template_path, contract, content, out_path, selected_ids=Non
         report["deai"] = {k: v for k, v in cleaned.items() if k != "content"}
 
     render_result = render_document(template_path, out_path, contract, parts, content,
-                                    selected_ids=selected, typography=typography)
+                                    selected_ids=selected, typography=typography,
+                                    numbering=numbering)
     report["render"] = render_result
     verification = verify_render(template_path, out_path, contract, selected_ids=selected)
     report["verify"] = verification

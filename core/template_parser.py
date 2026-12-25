@@ -9,9 +9,13 @@ import hashlib
 import json
 from pathlib import Path
 import re
+import xml.etree.ElementTree as ET
 from zipfile import ZipFile
 
-from .ooxml import W, cell_paragraphs, paragraph_text, read_document
+from .ooxml import (W, block_content_controls, inline_content_controls,
+                    iter_textboxes, paragraph_text, paragraph_text_without_objects,
+                    paragraph_text_without_sdt, paragraph_text_without_textboxes,
+                    read_document, text_with_breaks)
 
 
 def _norm(text):
@@ -79,6 +83,14 @@ def _fingerprint(body, regions):
     paragraphs = [_norm(paragraph_text(p)) for p in body.findall(W + "p")
                   if paragraph_text(p)]
     skeleton = {"tables": tables, "paragraphs": paragraphs}
+    extra = []
+    for region in regions:
+        if region.get("type") in ("textbox", "content_control",
+                                  "inline_content_control", "header_footer_paragraph"):
+            extra.append([region["type"], region.get("locator", {}).get("part", ""),
+                          _norm(region.get("text", ""))])
+    if extra:
+        skeleton["extra_regions"] = extra
     blob = json.dumps(skeleton, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
     return hashlib.sha256(blob.encode("utf-8")).hexdigest()[:16]
 
@@ -122,6 +134,46 @@ def _style_fingerprint(root, hints, style_definitions_digest=""):
     return hashlib.sha256(blob.encode("utf-8")).hexdigest()[:16]
 
 
+def _nested_regions(tc, base_id, base_locator):
+    """Collect regions inside tables nested directly in a table cell."""
+    found = []
+    for table_no, table in enumerate(tc.findall(W + "tbl")):
+        for row_no, tr in enumerate(table.findall(W + "tr")):
+            for cell_no, cell in enumerate(tr.findall(W + "tc")):
+                path = [{"table": table_no, "row": row_no, "cell": cell_no}]
+                locator = dict(base_locator)
+                locator["nested"] = path
+                rid = base_id + "".join(
+                    "_nt%d_r%d_c%d" % (x["table"], x["row"], x["cell"]) for x in path)
+                paragraphs = [paragraph_text_without_sdt(p)
+                              for p in cell.findall(W + "p")]
+                text = "\n".join(x for x in paragraphs if x)
+                grid_span, vmerge = _cell_span(cell)
+                found.append({
+                    "id": rid,
+                    "type": "nested_table_cell",
+                    "locator": locator,
+                    "text": text,
+                    "char_count": len(text),
+                    "paragraph_count": len(paragraphs),
+                    "table": base_locator["table"],
+                    "nested_table": table_no,
+                    "nested_row": row_no,
+                    "nested_cell": cell_no,
+                    "grid_span": grid_span,
+                    "vmerge": vmerge,
+                    "depth": 1,
+                })
+                for child in _nested_regions(cell, rid, locator):
+                    child = dict(child)
+                    child["locator"] = dict(child["locator"])
+                    child["locator"]["nested"] = path + list(child["locator"]["nested"])
+                    child["id"] = rid + child["id"][len(rid):]
+                    child["depth"] = int(child.get("depth", 1)) + 1
+                    found.append(child)
+    return found
+
+
 def inspect_template(path):
     """Return a JSON-serializable TemplateContract candidate (no user decisions)."""
     path = Path(path).resolve()
@@ -139,7 +191,7 @@ def inspect_template(path):
         if child.tag == W + "p":
             current_para = paragraph_cursor
             paragraph_cursor += 1
-            text = paragraph_text(child)
+            text = paragraph_text_without_objects(child)
             if not text:
                 continue
             regions.append({
@@ -158,7 +210,8 @@ def inspect_template(path):
                 cells = tr.findall(W + "tc")
                 shapes.append(len(cells))
                 for cell_no, tc in enumerate(cells):
-                    paragraphs = cell_paragraphs(tc)
+                    paragraphs = [paragraph_text_without_sdt(p)
+                                  for p in tc.findall(W + "p")]
                     text = "\n".join(x for x in paragraphs if x)
                     grid_span, vmerge = _cell_span(tc)
                     regions.append({
@@ -175,8 +228,83 @@ def inspect_template(path):
                         "grid_span": grid_span,
                         "vmerge": vmerge,
                     })
+                    regions.extend(_nested_regions(tc, "t%d_r%d_c%d" % (
+                        table_no, row_no, cell_no),
+                        {"kind": "table_cell", "table": table_no,
+                         "row": row_no, "cell": cell_no}))
             table_shapes.append({"rows": len(rows), "cells_per_row": shapes})
             table_no += 1
+
+    for box_no, box in enumerate(iter_textboxes(root)):
+        paragraphs = [paragraph_text(p) for p in box.findall(W + "p")]
+        text = "\n".join(x for x in paragraphs if x)
+        if not text:
+            continue
+        regions.append({
+            "id": "txbx%d" % box_no,
+            "type": "textbox",
+            "locator": {"kind": "textbox", "textbox": box_no},
+            "text": text,
+            "char_count": len(text),
+            "paragraph_count": len(paragraphs),
+            "table": None,
+        })
+
+    for sdt_no, sdt in enumerate(block_content_controls(root)):
+        content = sdt.find(W + "sdtContent")
+        paragraphs = [paragraph_text(p) for p in content.findall(W + "p")]
+        text = "\n".join(x for x in paragraphs if x)
+        if not text:
+            continue
+        regions.append({
+            "id": "sdt%d" % sdt_no,
+            "type": "content_control",
+            "locator": {"kind": "content_control", "sdt": sdt_no},
+            "text": text,
+            "char_count": len(text),
+            "paragraph_count": len(paragraphs),
+            "table": None,
+        })
+
+    for isdt_no, sdt in enumerate(inline_content_controls(root)):
+        content = sdt.find(W + "sdtContent")
+        text = text_with_breaks(content)
+        if not text:
+            continue
+        regions.append({
+            "id": "isdt%d" % isdt_no,
+            "type": "inline_content_control",
+            "locator": {"kind": "inline_content_control", "sdt": isdt_no},
+            "text": text,
+            "char_count": len(text),
+            "paragraph_count": 1,
+            "table": None,
+        })
+
+    with ZipFile(path) as zf:
+        hf_names = sorted(n for n in zf.namelist()
+                          if re.fullmatch(r"word/(?:header|footer)\d*\.xml", n))
+        for hf_name in hf_names:
+            try:
+                part_root = ET.fromstring(zf.read(hf_name))
+            except ET.ParseError:
+                continue
+            part_kind = "header" if "header" in Path(hf_name).name else "footer"
+            for para_no, para in enumerate(part_root.findall(W + "p")):
+                text = paragraph_text_without_textboxes(para)
+                if not text:
+                    continue
+                regions.append({
+                    "id": "%s_p%d" % (Path(hf_name).stem, para_no),
+                    "type": "header_footer_paragraph",
+                    "locator": {"kind": "header_footer_paragraph", "part": hf_name,
+                                "paragraph_index": para_no},
+                    "text": text,
+                    "char_count": len(text),
+                    "paragraph_count": 1,
+                    "table": None,
+                    "part_kind": part_kind,
+                })
 
     hints = _typography_hints(root)
     return {
@@ -190,6 +318,13 @@ def inspect_template(path):
             "regions": len(regions),
             "nonempty_regions": sum(1 for r in regions if r["text"].strip()),
             "top_level_paragraphs": sum(1 for r in regions if r["type"] == "body_paragraph"),
+            "nested_table_cells": sum(1 for r in regions if r["type"] == "nested_table_cell"),
+            "textboxes": sum(1 for r in regions if r["type"] == "textbox"),
+            "content_controls": sum(1 for r in regions if r["type"] == "content_control"),
+            "inline_content_controls": sum(1 for r in regions
+                                           if r["type"] == "inline_content_control"),
+            "header_footer_paragraphs": sum(1 for r in regions
+                                            if r["type"] == "header_footer_paragraph"),
         },
         "typography_hints": hints,
         "regions": regions,
@@ -197,5 +332,6 @@ def inspect_template(path):
             "候选区域未经用户确认；填充部分和编号需要在首次学习时确认。",
             "模板指纹只由文字/表格结构生成，不使用文件哈希。",
             "样式指纹由字体/字号/行距线索、页面设置和样式/主题定义生成；样式变化时需确认是否更新档案。",
+            "支持顶层/嵌套表格单元格、正文段落、文本框、块级内容控件和页眉页脚段落；嵌套表格外层单元格仍不能整体替换（其内层单元格可单独填）。",
         ],
     }

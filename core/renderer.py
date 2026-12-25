@@ -11,9 +11,11 @@ from pathlib import Path
 import re
 import tempfile
 import xml.etree.ElementTree as ET
-from zipfile import ZipFile, ZIP_DEFLATED
+from zipfile import ZipFile, ZIP_DEFLATED, ZipInfo
 
-from .ooxml import W, paragraph_text
+from .ooxml import (W, block_content_controls, inline_content_controls,
+                    iter_textboxes, paragraph_text)
+from .numbering import apply_numpr, normalize_mode as normalize_numbering_mode
 
 XML_SPACE = "{http://www.w3.org/XML/1998/namespace}space"
 
@@ -30,8 +32,12 @@ def _register_namespaces(xml_bytes):
 
 
 def _read_root(docx_path):
+    return _read_xml_part(docx_path, "word/document.xml")
+
+
+def _read_xml_part(docx_path, part_name):
     with ZipFile(docx_path) as zf:
-        xml_bytes = zf.read("word/document.xml")
+        xml_bytes = zf.read(part_name)
     _register_namespaces(xml_bytes)
     return ET.fromstring(xml_bytes), xml_bytes
 
@@ -51,7 +57,9 @@ def _serialize_document(root, original_xml):
                 continue
             patch.append(' xmlns:%s="%s"' % (prefix, declared[prefix]))
         if patch:
-            start = xml.find(b"<w:document ")
+            declaration_end = xml.find(b"?>")
+            search_from = declaration_end + 2 if declaration_end >= 0 else 0
+            start = xml.find(b"<", search_from)
             end = xml.find(b">", start)
             if start >= 0 and end > start:
                 xml = xml[:end] + "".join(patch).encode("utf-8") + xml[end:]
@@ -220,10 +228,24 @@ def _find_table_cell(root, locator):
     cells = rows[r].findall(W + "tc")
     if not (0 <= c < len(cells)):
         raise ValueError("表格单元格定位越界：%r" % locator)
-    return cells[c]
+    cell = cells[c]
+    for depth, step in enumerate(locator.get("nested") or []):
+        nested_tables = cell.findall(W + "tbl")
+        nt, nr, nc = step["table"], step["row"], step["cell"]
+        if not (0 <= nt < len(nested_tables)):
+            raise ValueError("嵌套表格定位越界（第 %d 层）：%r" % (depth + 1, locator))
+        nested_rows = nested_tables[nt].findall(W + "tr")
+        if not (0 <= nr < len(nested_rows)):
+            raise ValueError("嵌套表格行定位越界（第 %d 层）：%r" % (depth + 1, locator))
+        nested_cells = nested_rows[nr].findall(W + "tc")
+        if not (0 <= nc < len(nested_cells)):
+            raise ValueError("嵌套表格单元格定位越界（第 %d 层）：%r" % (depth + 1, locator))
+        cell = nested_cells[nc]
+    return cell
 
 
-def _fill_table_cell(cell, lines, mode="replace", typography=None):
+def _fill_table_cell(cell, lines, mode="replace", typography=None,
+                     line_numbering=None):
     heading_spec, body_spec = typography if typography is not None else (None, None)
     if cell.find(W + "tbl") is not None:
         raise ValueError("暂不支持替换含嵌套表格的单元格")
@@ -235,17 +257,21 @@ def _fill_table_cell(cell, lines, mode="replace", typography=None):
     head_ppr, head_rpr = _first_ppr(head), _first_rpr(head)
     body_ppr, body_rpr = _first_ppr(body), _first_rpr(body)
     if mode == "append":
-        for line in lines:
+        for i, line in enumerate(lines):
             p = _new_paragraph(body_ppr, body_rpr, line)
             _apply_typography(p, body_spec)
+            if line_numbering and line_numbering[i]:
+                apply_numpr(p, line_numbering[i])
             cell.append(p)
         return
     if mode == "after_first":
         for p in ps[1:]:
             cell.remove(p)
-        for line in lines:
+        for i, line in enumerate(lines):
             p = _new_paragraph(body_ppr, body_rpr, line)
             _apply_typography(p, body_spec)
+            if line_numbering and line_numbering[i]:
+                apply_numpr(p, line_numbering[i])
             cell.append(p)
         return
     if mode != "replace":
@@ -257,10 +283,13 @@ def _fill_table_cell(cell, lines, mode="replace", typography=None):
         rpr = head_rpr if i == 0 else body_rpr
         p = _new_paragraph(ppr, rpr, line)
         _apply_typography(p, heading_spec if i == 0 else body_spec)
+        if line_numbering and line_numbering[i]:
+            apply_numpr(p, line_numbering[i])
         cell.append(p)
 
 
-def _fill_body_paragraph(body, locator, lines, mode="replace", typography=None):
+def _fill_body_paragraph(body, locator, lines, mode="replace", typography=None,
+                         line_numbering=None):
     _heading_spec, body_spec = typography if typography is not None else (None, None)
     paragraphs = body.findall(W + "p")
     idx = locator["paragraph_index"]
@@ -269,8 +298,10 @@ def _fill_body_paragraph(body, locator, lines, mode="replace", typography=None):
     original = paragraphs[idx]
     ppr, rpr = _first_ppr(original), _first_rpr(original)
     new = [_new_paragraph(ppr, rpr, line) for line in lines]
-    for p in new:
+    for i, p in enumerate(new):
         _apply_typography(p, body_spec)
+        if line_numbering and line_numbering[i]:
+            apply_numpr(p, line_numbering[i])
     parent = body
     if mode == "append":
         pos = list(parent).index(original) + 1
@@ -283,13 +314,86 @@ def _fill_body_paragraph(body, locator, lines, mode="replace", typography=None):
             parent.insert(pos + i, p)
 
 
-def _write_package(template_path, out_path, document_xml):
+def _fill_container(container, lines, mode="replace", typography=None,
+                    line_numbering=None):
+    """Replace/append all direct paragraphs of a text box or content control."""
+    heading_spec, body_spec = typography if typography is not None else (None, None)
+    ps = container.findall(W + "p")
+    if not ps:
+        p = ET.SubElement(container, W + "p")
+        ps = [p]
+    head = ps[0]
+    body = ps[1] if len(ps) > 1 else ps[0]
+    head_ppr, head_rpr = _first_ppr(head), _first_rpr(head)
+    body_ppr, body_rpr = _first_ppr(body), _first_rpr(body)
+    if mode in ("replace", "after_first"):
+        first_index = list(container).index(head)
+        for p in ps:
+            container.remove(p)
+        for i, line in enumerate(lines):
+            ppr = head_ppr if i == 0 else body_ppr
+            rpr = head_rpr if i == 0 else body_rpr
+            p = _new_paragraph(ppr, rpr, line)
+            _apply_typography(p, heading_spec if i == 0 else body_spec)
+            if line_numbering and line_numbering[i]:
+                apply_numpr(p, line_numbering[i])
+            container.insert(first_index + i, p)
+        return
+    if mode == "append":
+        for i, line in enumerate(lines):
+            p = _new_paragraph(body_ppr, body_rpr, line)
+            _apply_typography(p, body_spec)
+            if line_numbering and line_numbering[i]:
+                apply_numpr(p, line_numbering[i])
+            container.append(p)
+        return
+    raise ValueError("未知写入模式：%s" % mode)
+
+
+def _fill_inline_control(sdt, lines, mode="replace", typography=None):
+    """Replace/add inline runs inside an inline w:sdt (newlines as w:br)."""
+    content = sdt.find(W + "sdtContent")
+    if content is None:
+        raise ValueError("内联内容控件缺少 w:sdtContent")
+    _heading_spec, body_spec = typography if typography is not None else (None, None)
+    first_rpr = None
+    for run in content.iter(W + "r"):
+        rpr = run.find(W + "rPr")
+        if rpr is not None:
+            first_rpr = copy.deepcopy(rpr)
+            break
+    if mode == "append":
+        has_text = bool("".join(t.text or "" for t in content.iter(W + "t")).strip())
+        if has_text:
+            br = ET.SubElement(content, W + "r")
+            ET.SubElement(br, W + "br")
+    else:
+        for child in list(content):
+            content.remove(child)
+    p = ET.Element(W + "p")
+    for i, line in enumerate(lines):
+        if i > 0:
+            br = ET.SubElement(p, W + "r")
+            ET.SubElement(br, W + "br")
+        run = ET.Element(W + "r")
+        if first_rpr is not None:
+            run.append(copy.deepcopy(first_rpr))
+        run.append(_make_text(line))
+        p.append(run)
+    _apply_typography(p, body_spec)
+    for child in list(p):
+        if child.tag != W + "pPr":
+            content.append(child)
+
+
+def _write_package(template_path, out_path, replacements, new_parts=None):
     template_path, out_path = Path(template_path).resolve(), Path(out_path).resolve()
     if template_path == out_path:
         raise ValueError("输出路径不能覆盖模板本身，请另存为新文件")
     out_path.parent.mkdir(parents=True, exist_ok=True)
     with ZipFile(template_path) as zin:
         entries = [(info, zin.read(info.filename)) for info in zin.infolist()]
+        existing_names = set(zin.namelist())
     fd, tmp_name = tempfile.mkstemp(prefix=".lab-report-", suffix=".docx",
                                     dir=str(out_path.parent))
     os.close(fd)
@@ -297,14 +401,19 @@ def _write_package(template_path, out_path, document_xml):
     try:
         with ZipFile(tmp, "w", ZIP_DEFLATED) as zout:
             for info, data in entries:
-                if info.filename == "word/document.xml":
-                    zout.writestr(info, document_xml)
-                else:
-                    zout.writestr(info, data)
+                zout.writestr(info, replacements.get(info.filename, data))
+            for name, data in (new_parts or {}).items():
+                if name in existing_names:
+                    raise ValueError("新增部件与已有部件重名：%s" % name)
+                info = ZipInfo(name)
+                info.compress_type = ZIP_DEFLATED
+                zout.writestr(info, data)
         with ZipFile(tmp) as check:
             if check.testzip() is not None:
                 raise ValueError("生成的 docx 压缩包完整性检查失败")
-            ET.fromstring(check.read("word/document.xml"))
+            for name in replacements:
+                if name.lower().endswith(".xml") or name.endswith(".rels"):
+                    ET.fromstring(check.read(name))
         os.replace(str(tmp), str(out_path))
     finally:
         if tmp.exists():
@@ -312,12 +421,14 @@ def _write_package(template_path, out_path, document_xml):
 
 
 def render_document(template_path, out_path, contract, parts, content, selected_ids=None,
-                    typography=None):
+                    typography=None, numbering=None):
     """Fill selected confirmed parts of a template.
 
     ``parts`` is the user-confirmed list. Each part has id, locator and optional
     write_mode: replace (default) / after_first (table cell) / append.
     ``content`` maps part id -> string or list of strings (each line = paragraph).
+    ``numbering="word_auto"`` converts explicit leading list markers (1. / 一、)
+    into real Word automatic numbering (numPr + numbering.xml).
     Returns a small manifest dict.
     """
     template_path, out_path = Path(template_path), Path(out_path)
@@ -332,25 +443,101 @@ def render_document(template_path, out_path, contract, parts, content, selected_
         if pid not in content:
             raise ValueError("选中部分缺少内容：%s" % pid)
     typography = _normalize_typography(typography)
+    numbering_mode = normalize_numbering_mode(numbering)
+    plans = {}
+    if numbering_mode == "word_auto":
+        from .numbering import analyze_lines
+        for pid in selected:
+            lines = _split_lines(content[pid])
+            cleaned, styles = analyze_lines(lines)
+            plans[pid] = {"lines": cleaned, "styles": styles}
+    pairs = []
+    if numbering_mode == "word_auto":
+        for pid in selected:
+            for style in plans[pid]["styles"]:
+                if style:
+                    pairs.append((pid, style))
+    num_alloc, num_changes, num_info = {}, {"replacements": {}, "new_parts": {}}, {}
+    if pairs:
+        from .numbering import prepare_numbering
+        num_alloc, num_changes, num_info = prepare_numbering(template_path, pairs)
+
     root, original_xml = _read_root(template_path)
     body = root.find(W + "body")
+    extra_roots = {}
     for pid in selected:
         part = by_id[pid]
         locator = part.get("locator", {})
-        lines = _split_lines(content[pid])
+        plan = plans.get(pid)
+        lines = plan["lines"] if plan else _split_lines(content[pid])
+        line_numbering = None
+        if plan is not None:
+            line_numbering = [num_alloc.get((pid, st)) if st else None
+                              for st in plan["styles"]]
         mode = part.get("write_mode", "replace")
-        if locator.get("kind") == "table_cell":
+        kind = locator.get("kind")
+        if kind == "table_cell":
             cell = _find_table_cell(root, locator)
-            _fill_table_cell(cell, lines, mode, typography=typography)
-        elif locator.get("kind") == "body_paragraph":
-            _fill_body_paragraph(body, locator, lines, mode, typography=typography)
+            _fill_table_cell(cell, lines, mode, typography=typography,
+                             line_numbering=line_numbering)
+        elif kind == "body_paragraph":
+            _fill_body_paragraph(body, locator, lines, mode, typography=typography,
+                                 line_numbering=line_numbering)
+        elif kind == "textbox":
+            textboxes = iter_textboxes(root)
+            i = int(locator["textbox"])
+            if not (0 <= i < len(textboxes)):
+                raise ValueError("文本框定位越界：%r" % locator)
+            _fill_container(textboxes[i], lines, mode, typography=typography,
+                            line_numbering=line_numbering)
+        elif kind == "content_control":
+            sdts = block_content_controls(root)
+            i = int(locator["sdt"])
+            if not (0 <= i < len(sdts)):
+                raise ValueError("内容控件定位越界：%r" % locator)
+            content_el = sdts[i].find(W + "sdtContent")
+            _fill_container(content_el, lines, mode, typography=typography,
+                            line_numbering=line_numbering)
+        elif kind == "inline_content_control":
+            if line_numbering and any(line_numbering):
+                raise ValueError("内联内容控件不支持 Word 自动编号（请用 template_order 或改为块级控件）")
+            sdts = inline_content_controls(root)
+            i = int(locator["sdt"])
+            if not (0 <= i < len(sdts)):
+                raise ValueError("内联内容控件定位越界：%r" % locator)
+            _fill_inline_control(sdts[i], lines, mode, typography=typography)
+        elif kind == "header_footer_paragraph":
+            part_name = locator.get("part", "")
+            if not re.fullmatch(r"word/(?:header|footer)\d*\.xml", part_name):
+                raise ValueError("页眉页脚部件名无效：%r" % part_name)
+            if part_name not in extra_roots:
+                extra_roots[part_name] = _read_xml_part(template_path, part_name)
+            _fill_body_paragraph(extra_roots[part_name][0],
+                                 {"paragraph_index": locator["paragraph_index"]},
+                                 lines, mode, typography=typography,
+                                 line_numbering=line_numbering)
         else:
             raise ValueError("不支持的 locator：%r" % locator)
-    xml = _serialize_document(root, original_xml)
-    _write_package(template_path, out_path, xml)
-    return {
+    replacements = {"word/document.xml": _serialize_document(root, original_xml)}
+    for part_name, (part_root, part_original) in extra_roots.items():
+        replacements[part_name] = _serialize_document(part_root, part_original)
+    new_parts = {}
+    if pairs:
+        replacements.update(num_changes.get("replacements") or {})
+        new_parts.update(num_changes.get("new_parts") or {})
+    _write_package(template_path, out_path, replacements, new_parts)
+    result = {
         "output": str(out_path),
         "written_part_ids": selected,
         "untouched_part_ids": [p["id"] for p in parts if p["id"] not in selected],
         "template": str(template_path),
+        "changed_parts": sorted(replacements) + sorted(new_parts),
     }
+    if numbering_mode == "word_auto":
+        result["numbering"] = {
+            "mode": numbering_mode,
+            "converted_lines": sum(1 for pid in selected for st in plans[pid]["styles"] if st),
+            "nums": num_info.get("nums", 0),
+            "existing_numbering_part": num_info.get("existing_numbering_part"),
+        }
+    return result

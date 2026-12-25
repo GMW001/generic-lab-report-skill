@@ -16,6 +16,8 @@ import tempfile
 from . import __version__
 from .contract_tools import extract_prompt_aspects, make_parts
 from .fill_planner import resolve_fill_request
+from .numbering import (display_for as numbering_display,
+                        normalize_mode as normalize_numbering_mode)
 from .profile_store import ProfileStore, default_profiles_root
 from .settings_resolver import resolve_defaults
 from .template_parser import inspect_template
@@ -204,6 +206,9 @@ def set_setting(draft, key, value, display=None, note=None):
     elif key in ("screenshot", "flowchart"):
         new_value = _normalize_asset_value(value)
         new_display = display or ("自动生成" if new_value == "auto" else "不生成")
+    elif key == "numbering":
+        new_value = normalize_numbering_mode(value)
+        new_display = display or numbering_display(new_value)
     elif key == "screenshot_mode":
         new_value = _normalize_screenshot_mode(value)
         new_display = display or _SCREENSHOT_MODE_DISPLAY[new_value]
@@ -614,9 +619,10 @@ def render_sample_preview(draft, out_path):
         raise FileNotFoundError("模板文件不存在：%s" % template_path)
     from .renderer import render_document
     typography = draft.get("settings", {}).get("typography", {}).get("value")
+    numbering = draft.get("settings", {}).get("numbering", {}).get("value")
     result = render_document(template_path, out_path, draft.get("contract", {}),
                              parts, content, selected_ids=list(content.keys()),
-                             typography=typography)
+                             typography=typography, numbering=numbering)
     sample["preview_path"] = str(Path(out_path).resolve())
     sample["preview_rendered_at"] = _now()
     return result

@@ -1,6 +1,6 @@
 # lab-report-skill
 
-通用实验报告生成 Skill 的新仓库（v0.26.0 原型）。
+通用实验报告生成 Skill 的新仓库（v0.27.0 原型）。
 
 目标：不再绑定数据结构课程。AI 从用户上传的模板学习版式、可填部分、字体行距、截图/流程图选项和少量正式表达偏好，保存到用户本地档案；后续同一模板直接复用。学术风格固定，个人文风弱化；只在与其他人的报告比较时做防雷同检查。
 
@@ -12,7 +12,7 @@
 
 已实现：
 
-- `core/template_parser.py`：读取 `.docx` 顶层表格、段落、候选区域、结构指纹、字体/字号/行距线索；
+- `core/template_parser.py`：读取 `.docx` 的顶层/嵌套表格、正文段落、文本框、块级内容控件、页眉页脚段落、候选区域、结构指纹、字体/字号/行距线索；
 - `core/settings_resolver.py`：按模板生成默认设置和汇总说明文字（全部填充、沿用模板字体行距、识别到截图/流程图要求则默认开启）；
 - `core/fill_planner.py`：按用户确认的部分编号/标题解析“只填第 4、6 部分”；
 - `core/profile_store.py`：用户档案与 `index.json` 的本地读写；
@@ -33,7 +33,9 @@
 - 截图方式选择：新增 `screenshot_mode` 设置（`single_window` 单窗截图 / `side_by_side` 并排截图 / `full_screen` 整屏截图 / `existing_file` 已有截图直接插入）；CLI `screenshot-choices` 输出四种选项；模板含截图要求时 `create_draft` 自动生成选择问题（推荐并排截图）；答案自动写入设置并进入档案 `assets_options.screenshot_mode`；`plan_assets` 在截图开启但方式未选时返回 `needs_mode`，选 `existing_file` 且无文件时返回 `needs_screenshot_file`；
 - 统一截图流程：`core/screenshot_apply.py` 的 `apply_screenshot` / CLI `screenshot-apply` 根据 `screenshot_mode`（或 `--draft` 中的选择）自动完成 capture/已有图校验 → `embed_pngs`；`single_window` 要求 1 窗配方、`side_by_side` 要求 2 窗配方、`full_screen` 直接整屏、`existing_file` 用 `--image`；可用 `--image-out` / `--out` 指定 PNG 与 docx；
 - 截图模式补问：`ensure_screenshot_mode_question(draft)` / CLI `screenshot-mode-question draft.json`：只要 `screenshot=auto` 且 `screenshot_mode=unset`，就幂等添加（或复用）一道截图方式确认题；`create_draft` 自动调用；模板检测还包含“截屏”关键词；
-- 通用 PNG 嵌入：`core/image_embed.py` 的 `embed_pngs` / CLI `embed-png` 按 table_cell part locator 追加一张或多张嵌入型图片（居中、按宽度等比缩放）；自动分配媒体名/image id/关系 id，补 `word/media/*`、document.xml.rels 与 Content_Types；只支持 table_cell；不传 `--out` 时原子写回；
+- 通用 PNG 嵌入：`core/image_embed.py` 的 `embed_pngs` / CLI `embed-png` 支持 `table_cell`（含嵌套表格内层单元格）、`body_paragraph`（作为内嵌图追加到该段并用同段换行加题注，保持段落 locator 稳定）、`textbox`、`content_control`；自动分配媒体名/image id/关系 id，补 `word/media/*`、document.xml.rels 与 Content_Types；`--caption` / `--caption-number` 可生成 `图 N  文字` 居中题注（表格/文本框/控件为独立题注段，正文为同段换行），题注号默认取文档已有最大“图 N”+1；不传 `--out` 时原子写回；
+- Word 自动编号：`numbering` 设置支持 `template_order`（默认，不改变内容）与 `word_auto`；后者把选中内容里段首显式号码（`1.` / `1、` / `一、` / `（二）` 等）剥离并写入真正的 Word 自动编号（`w:numPr` + `numbering.xml`，阿拉伯/中文两套编号定义，按 part+样式重新起号）；自动创建或追加已有 numbering 部件及关系/内容类型；`render` / `generate` 支持 `--numbering word_auto` 或 `--numbering <settings.json|draft.json>` 路径；`sample-preview` 自动采用当前草稿的 numbering 设置；
+- 模板结构扩展：`inspect_template` 还会识别嵌套表格内层单元格、文本框（`w:txbxContent`）、块级与内联内容控件（`w:sdt`）、页眉页脚段落；新增 locator：`table_cell + nested`、`textbox`、`content_control`、`inline_content_control`、`header_footer_paragraph`；`renderer` 可写这些区域并写回对应 header/footer 部件；`validators` 允许所选页眉页脚、自动编号或嵌图导致的合法包内部件变化。外层包含嵌套表格的单元格仍不可整体替换，但其内层单元格可单独填；
 - Code::Blocks 自动编译+成对截图适配（`core/codeblocks.py`，迁入 `core/compile_codeblocks.py` / `core/capture_results.py`）：`check_environment` 检查 Windows + Code::Blocks 17 + MinGW；`compile_and_capture` 真实编译 C++、采集运行输出并生成 compact/overlap 成对 PNG；CLI `codeblocks-env`、`codeblocks-capture`。当前开发机没有 Code::Blocks 17，只完成了检测/命令构造路径的单元测试，**未宣称实际成功截图**；
 - 部分编辑：`get_part_items`、`set_part`、`add_part`、`remove_part`；可改 label、display_no、aliases、fillable、role、write_mode；display_no 冲突会拒绝；删除/改为不可填的部分会自动从已选填充范围移除（无剩余时回退为全部可填）；
 - 一致性门禁：修改设置、部分、或确认项导致设置变化时，已批准/待确认的样品变为 `stale`；必须重新 `sample → approve-sample` 才能 accept；
@@ -41,8 +43,8 @@
 - 确认项自动应用：`add_confirmation` 可带 `setting_value`，`answer_confirmation` 若 `target` 是设置 key 会自动调用 `set_setting`；
 - 字体行距覆盖：`render_document(..., typography=...)` 支持 `heading/body` 两套 spec，将中文字体、西文字体、字号、加粗、行距、首行缩进、对齐、段前段后写入生成的段落（Word 的 rFonts/sz/b/spacing/ind/jc）；`typography="inherit_template"`/None 保持模板克隆样式不变；
 - `core/contract_tools.py`：把候选区域生成待用户确认的 `parts` 草稿；
-- `core/renderer.py`：按已确认的 `parts` 和 locator 写入选中的表格单元格/顶层段落，保留未选区域；只改 `word/document.xml`，其他 OOXML 部件逐字节不变；
-- `core/validators.py`：渲染后验证——非 `document.xml` 的 zip 部件逐字节不变、未选区域文字不变、选中区域无占位符、同一段不能挤入两个编号条目（`1. ... 2. ...`）；
+- `core/renderer.py`：按已确认的 `parts` 和 locator 写入选中的顶层/嵌套表格单元格、正文段落、文本框、块级/内联内容控件、页眉页脚段落，保留未选区域；一般情况下只改 `word/document.xml`，选中页眉页脚时同时写回对应部件，`word_auto` 编号时新增/修改 numbering 部件；`numbering` 通过 `w:numPr` 应用；
+- `core/validators.py`：渲染后验证——未选中区域文字不变、选中区域无占位符、同一段不能挤入两个编号条目（`1. ... 2. ...`）；允许所选页眉页脚、自动编号和嵌图引起的合法部件变化，其余 zip 部件仍要求字节一致；
 - `core/usage.py`：后续使用——按模板查档案、生成“本次使用《…》…”回显、解析本次临时填充范围、更新“以后默认”填充范围并写回 `fill_scope.json`；
 - `core/deai.py`：范围感知的 AI 格式痕迹清理——移除 emoji、Markdown 残留、零宽字符、装饰符号；`·` 做上下文判断（人名/化学式保护）；“综上所述”等套话只警告不删除；**自动跳过标签为附录/源码/代码等的 part**；只清理正文内容，不改模板固定文字与代码；
 - deai 已接入渲染：`render --deai` 在写 Word 前自动清理正文（跳过代码 part），可加 `--deai-report` 保存清理报告；不再需要手动把 `deai-content` 的输出转给 `render`；
@@ -51,8 +53,9 @@
 尚未实现（见设计文档第 14 节）：
 
 - 完整首次学习对话的自动编排与样品内容自动生成（核心提供状态与命令，样品正文仍需由 Agent 生成后提交）；
-- Code::Blocks 自动截图在真实 CB17 环境的端到端运行验证（本机未安装）；其他 IDE 没有内置适配器（需在 recipe.launch 填启动命令或人工打开窗口，不能自动点菜单/快捷键）；流程图 spec 仍由 Agent 生成；PNG/流程图目前只能嵌入 table_cell；
-- 编号体系的自动重排/编号样式应用（当前编号由生成文本自身控制）。
+- Code::Blocks 自动截图在真实 CB17 环境的端到端运行验证（本机未安装）；其他 IDE 没有内置适配器（需在 recipe.launch 填启动命令或人工打开窗口，不能自动点菜单/快捷键）；流程图 spec 仍由 Agent 生成；流程图 VML 目前仍只能嵌入 table_cell；
+- 嵌套表格只能编辑内层单元格，含嵌套表格的外层单元格仍不能整体替换；内联内容控件只支持文本替换，不支持 Word 自动编号或嵌图；页眉页脚内文本框/内容控件不单独解析；正文嵌图使用同段换行题注（不是独立题注段）；
+- Word 自动编号是简化实现：只识别段首显式号码标记，按 part+样式起号，不改变模板已有编号样式，也不支持任意自定义列表层级；全部新 XML 尚未在真实 Word/WPS 中打开验收（本机无 Word/LibreOffice）。
 
 在通用实现完成前，不要把它描述成已经可以生成任意课程报告。
 
@@ -110,6 +113,10 @@ python core/cli.py audit-content content_clean.json contract_with_parts.json --o
 # 推荐的一键管线（audit 有 error 会阻断；可去掉 --audit 只做 deai/render/verify）
 python core/cli.py generate template.docx contract_with_parts.json content.json \
   --out report.docx --audit --deai --manifest report.manifest.json
+python core/cli.py generate template.docx contract_with_parts.json content.json \
+  --out report.docx --numbering word_auto --manifest report.manifest.json
+python core/cli.py render template.docx contract_with_parts.json content.json \
+  --out report.docx --numbering <profile>/settings.json
 python core/cli.py flowchart-render flowchart_spec.json --svg chart.svg --png chart.png
 python core/cli.py flowchart-embed flowchart_spec.json --docx report.docx \
   --contract contract_with_parts.json --part part_003 --out report_with_chart.docx
@@ -124,7 +131,8 @@ python core/cli.py screenshot-mode-question draft.json
 python core/cli.py screenshot-apply --docx report.docx --contract contract_with_parts.json \
   --part part_003 --draft draft.json --recipe shot_recipe.json --out report_with_shot.docx
 python core/cli.py embed-png --docx report.docx --contract contract_with_parts.json \
-  --part part_003 --image run.png --width 280 --out report_with_shot.docx
+  --part part_003 --image run.png --width 280 \
+  --caption "滴定装置" --caption-number 1 --out report_with_shot.docx
 python core/cli.py codeblocks-env
 python core/cli.py codeblocks-capture --src-dir <ASCII源码目录> --bin-dir bin \
   --out-dir shots --name exp1-1-1 --job exp1-1-1
@@ -139,7 +147,7 @@ python -m unittest discover -s tests -v
 
 重新 finalize 同一档案前会自动保存上一版到历史目录；可用 `profile-history` / `profile-rollback` 查看和恢复。回滚不会删除较新的历史备份，`profile-delete` 会同时清掉历史。
 
-`fill_scope`、`assets_options` 和 `typography` 修改会进入档案并生效：`render --typography <profile>/typography.json` 可按档案里的 `heading/body` 覆盖写字体、字号、行距、首行缩进、对齐和段前段后；默认 `inherit_template` 直接保留原模板克隆样式。编号体系和写作风格仍主要记录在设置中，编号内容由生成文本自身控制。
+`fill_scope`、`assets_options`、`typography` 和 `numbering` 修改会进入档案并生效：`render --typography <profile>/typography.json` 可按档案里的 `heading/body` 覆盖写字体、字号、行距、首行缩进、对齐和段前段后；默认 `inherit_template` 直接保留原模板克隆样式。`numbering` 默认 `template_order`，编号由文本自身携带；选 `word_auto` 后会把选中内容段首的 `1.` / `一、` 等显式号码剥离成真正的 Word 自动编号，渲染时用 `--numbering word_auto` 或 `--numbering <profile>/settings.json` 指定，`sample-preview` 也会自动采用草稿中的编号设置。写作风格仍固定为学术体。
 
 `use` 返回 `status=matched / no_profile / ambiguous`；`--only` 只影响本次，不改档案默认；`set-default` 才会写回 `fill_scope.json`。回显行会在每次生成时以“本次使用《模板》……”开头。
 
@@ -159,7 +167,7 @@ python -m unittest discover -s tests -v
 
 截图前先让用户选择 `screenshot_mode`：单窗截图 / 并排截图 / 整屏截图 / 已有截图直接插入；可用 `screenshot-choices` 展示四项，用 `set-setting --key screenshot_mode --value ...` 写入。只要 screenshot 已开启而方式未选（不管是模板检测还是用户后来手动开启），就调用 `screenshot-mode-question draft.json` 补上确认题（幂等）。之后用 `screenshot-apply` 自动按选择完成抓取/取图、PNG 校验与嵌入。
 
-`embed-png` 把截图/PNG 以嵌入型图片（inline，居中）追加到 table_cell part 末尾，可多次 `--image`；只支持 table_cell，body 段落目标会明确拒绝。
+`embed-png` 把 PNG 追加到 `table_cell`（含嵌套表格内层单元格）、`textbox`、`content_control` 或 `body_paragraph`；可多次 `--image`。表格/文本框/内容控件会追加独立图片段，正文段落则以内嵌图追加到该段并用同段换行放题注（这样不会改变后续段落 locator）。`--caption` 可给每张图加 `图 N  文字` 题注，`--caption-number` 可指定起始图号，省略时取文档已有“图 N”最大号+1。正文题注不是独立段落；`embed_flowchart` 仍是 table_cell 专用。
 
 `codeblocks-capture` 需要 Windows + Code::Blocks 17 + 自带 MinGW，且源码目录必须纯 ASCII；先 `codeblocks-env` 检查。不可用时必须如实提示用户，绝不伪造截图。
 

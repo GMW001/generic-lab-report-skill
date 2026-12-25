@@ -1,11 +1,11 @@
 ---
 name: lab-report-skill
-description: 通用实验报告生成 Skill。第一次使用时学习用户上传的 Word 模板、可填部分、字体行距、截图/流程图选项和少量正式表达偏好；保存到本地档案，后续同一模板直接复用。支持任意课程的实验报告或课程设计，不限于数据结构。当用户要求写实验报告、课程设计报告，或上传新的报告模板时使用。这是 v0.26.0 原型：模板解析、默认设置、草稿/确认/设置与部分编辑/样品预览与修订确认/保存档案、档案修改/生命周期/历史回滚、后续使用回显与样式变更检测、填充计划、通用 DOCX 填充器与字体行距应用、内容级审计、渲染后验证、接入渲染的范围感知 deai、流程图渲染/嵌入与资产计划、Windows 截屏与通用截图配方/截图方式选择/统一截图流程、PNG 嵌入、Code::Blocks 自动截图适配和一键 generate 管线已实现，并用化学实验报告模板做了非数据结构端到端验证；完整领域适配仍在开发中。
-version: "0.26.0"
+description: 通用实验报告生成 Skill。第一次使用时学习用户上传的 Word 模板、可填部分、字体行距、截图/流程图选项和少量正式表达偏好；保存到本地档案，后续同一模板直接复用。支持任意课程的实验报告或课程设计，不限于数据结构。当用户要求写实验报告、课程设计报告，或上传新的报告模板时使用。这是 v0.27.0 原型：模板解析（含嵌套表格/文本框/内容控件/页眉页脚）、默认设置、草稿/确认/设置与部分编辑、样品预览与修订确认、保存档案、档案修改/生命周期/历史回滚、后续使用回显与样式变更检测、填充计划、通用 DOCX 填充器与字体行距/Word 自动编号应用、内容级审计、渲染后验证、接入渲染的范围感知 deai、流程图渲染/嵌入与资产计划、Windows 截屏与通用截图配方/截图方式选择/统一截图流程、PNG 嵌入与题注、Code::Blocks 自动截图适配和一键 generate 管线已实现，并用化学实验报告模板做了非数据结构端到端验证；完整领域适配仍在开发中。
+version: "0.27.0"
 license: MIT
 ---
 
-# 通用实验报告 Skill（v0.26.0 原型）
+# 通用实验报告 Skill（v0.27.0 原型）
 
 完整设计以 `docs/通用实验报告Skill设计方案.md` 为准。该文件记录首次学习、默认优先、低置信度确认、部分填充、文字换行、代码边框、学术风格、开放章节、去 AI 痕迹和实现路线。
 
@@ -110,6 +110,8 @@ license: MIT
 - 代码区域默认不加额外边框/底纹；模板原有边框保留。
 - 学术风格固定：客观、简洁、术语一致；个人偏好只保留弱化的正式表达习惯，不学口语、情绪、口头禅。
 - 开放章节（如“六、实验小结（包括……等）”）不默认加固定小标题；按语义覆盖检查，不强制子串。
+- 模板结构支持：顶层表格单元格、嵌套表格内层单元格、顶层正文段落、独立文本框（`w:txbxContent`）、块级与内联内容控件（`w:sdt`）、页眉和页脚段落。外层单元格含嵌套表格时仍不能整体替换，只能填它的内层单元格；内联控件只支持文本替换（不支持自动编号/嵌图）；页眉页脚中的文本框/内容控件不单独解析。locator 由 `inspect` 写入 contract.parts，确认部分编号仍以 `display_no` 为准。
+- 编号设置：默认 `numbering=template_order`，编号文字由内容自身携带。用户明确要 Word 自动编号时改为 `word_auto`；`render` / `generate` 用 `--numbering word_auto` 或 `--numbering <profile>/settings.json`（也接受 draft.json 路径）指定，`sample-preview` 会自动读取草稿的 numbering。该模式只识别段首显式号码（`1.`、`1、`、`一、`、`（二）` 等），剥掉后写入真正的 Word `w:numPr` + `numbering.xml`，按 part 和阿拉伯/中文样式重新起号；不改变模板原有编号样式，也不支持任意层级/章节编号。未选该设置时不要声称已有 Word 自动编号。
 - 生成内容在 render 前运行：
 
   ```bash
@@ -205,10 +207,11 @@ license: MIT
   python core/cli.py screenshot-window --title-contains "<唯一窗口标题片段>" --out run.png
   python core/cli.py screenshot-recipe shot_recipe.json --out run.png
   python core/cli.py embed-png --docx report.docx --contract contract_with_parts.json \
-    --part part_003 --image run.png --width 280 --out report_with_shot.docx
+    --part part_003 --image run.png --width 280 \
+    --caption "滴定装置" --caption-number 1 --out report_with_shot.docx
   ```
 
-  `embed-png` 目前只支持 table_cell part；可多次 `--image`。`screenshot-screen` / `screenshot-rect` 仅在用户明确要求时使用。对 C++/Code::Blocks 课程，若 Windows 装有 Code::Blocks 17 + 自带 MinGW 且源码目录纯 ASCII，也可用：
+  `embed-png` 支持 `table_cell`（含嵌套内层）、`body_paragraph`、`textbox`、`content_control`；可多次 `--image`。`--caption` 可给每张图加 `图 N  文字` 题注（`--caption-number` 指定起始号；省略取文档已有最大“图 N”+1）；表格/文本框/内容控件为题注独立段，正文段落用同段换行题注以保持 locator 稳定。`screenshot-screen` / `screenshot-rect` 仅在用户明确要求时使用。对 C++/Code::Blocks 课程，若 Windows 装有 Code::Blocks 17 + 自带 MinGW 且源码目录纯 ASCII，也可用：
 
   ```bash
   python core/cli.py codeblocks-env
@@ -234,6 +237,8 @@ python core/cli.py render <template.docx> contract_with_parts.json content.json 
 python core/cli.py generate <template.docx> contract_with_parts.json content.json --out report.docx --audit --deai
 python core/cli.py render <template.docx> contract_with_parts.json content.json --out out.docx --typography <profile>/typography.json
 python core/cli.py render <template.docx> contract_with_parts.json content.json --out out.docx --deai --deai-report deai-report.json
+python core/cli.py render <template.docx> contract_with_parts.json content.json --out out.docx --numbering word_auto
+python core/cli.py render <template.docx> contract_with_parts.json content.json --out out.docx --numbering <profile>/settings.json
 python core/cli.py verify <template.docx> out.docx contract_with_parts.json
 python core/cli.py use <模板.docx> --course <课程> --report-type <报告类型> [--only "第 4、6 部分"]
 python core/cli.py set-default <模板.docx> --course <课程> --report-type <报告类型> --request "第 4、6 部分"
@@ -264,7 +269,7 @@ python core/cli.py screenshot-recipe shot_recipe.json --out run.png
 python core/cli.py screenshot-choices
 python core/cli.py screenshot-mode-question draft.json
 python core/cli.py screenshot-apply --docx report.docx --contract contract_with_parts.json --part part_003 --draft draft.json --recipe shot_recipe.json --out report_with_shot.docx
-python core/cli.py embed-png --docx report.docx --contract contract_with_parts.json --part part_003 --image run.png --out report_with_shot.docx
+python core/cli.py embed-png --docx report.docx --contract contract_with_parts.json --part part_003 --image run.png --caption "滴定装置" --caption-number 1 --out report_with_shot.docx
 python core/cli.py codeblocks-env
 python core/cli.py codeblocks-capture --src-dir <ASCII源码目录> --bin-dir bin --out-dir shots --name <name> --job <name>
 python core/cli.py sample draft.json sample_content.json --note "首版样品"
@@ -279,7 +284,7 @@ python -m unittest discover -s tests -v
 
 `plan` 需要 `contract_with_parts.json` 里有用户确认过的 `parts`（`id`、`display_no`、`label`、`aliases`、`fillable`）；`inspect` 输出的是候选区域，不能直接当成已确认的编号表。`render` 的 `content.json` 是 `{part_id: 文本或段落数组}`；它只写选中的 part，未选中的模板内容保持原样。
 
-渲染后运行 `verify`；`ok=true` 才可视为通过本阶段检查。它检查：非 `word/document.xml` 的 zip 部件未变、未选区域文字未变、选中区域没有 `{{...}}` 占位符、选中区域非空、每个编号条目独立成段（段落中不能出现两个 `1. ... 2. ...` 项）；验证失败时退出码为 2。
+渲染后运行 `verify`；`ok=true` 才可视为通过本阶段检查。它检查：未选区域文字未变、选中区域没有 `{{...}}` 占位符、选中区域非空、每个编号条目独立成段（段落中不能出现两个 `1. ... 2. ...` 项）；除 document.xml 外，只有所选页眉页脚、自动编号和嵌图引起的合法包内部件变化被允许，其余 zip 部件仍要求字节一致。验证失败时退出码为 2。
 
 ### 待确认事项规则
 
