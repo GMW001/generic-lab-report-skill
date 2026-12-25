@@ -1,11 +1,11 @@
 ---
 name: lab-report-skill
-description: 通用实验报告生成 Skill。第一次使用时学习用户上传的 Word 模板、可填部分、字体行距、截图/流程图选项和少量正式表达偏好；保存到本地档案，后续同一模板直接复用。支持任意课程的实验报告或课程设计，不限于数据结构。当用户要求写实验报告、课程设计报告，或上传新的报告模板时使用。这是 v0.9.0 原型：模板解析、默认设置、草稿/确认/设置修改/样品修订确认/保存档案、后续使用回显与范围解析、填充计划、通用 DOCX 填充器、渲染后验证和范围感知 deai 已实现，完整领域适配仍在开发中。
-version: "0.9.0"
+description: 通用实验报告生成 Skill。第一次使用时学习用户上传的 Word 模板、可填部分、字体行距、截图/流程图选项和少量正式表达偏好；保存到本地档案，后续同一模板直接复用。支持任意课程的实验报告或课程设计，不限于数据结构。当用户要求写实验报告、课程设计报告，或上传新的报告模板时使用。这是 v0.10.0 原型：模板解析、默认设置、草稿/确认/设置与部分编辑/样品修订确认/保存档案、后续使用回显与样式变更检测、填充计划、通用 DOCX 填充器、渲染后验证和范围感知 deai 已实现，完整领域适配仍在开发中。
+version: "0.10.0"
 license: MIT
 ---
 
-# 通用实验报告 Skill（v0.9.0 原型）
+# 通用实验报告 Skill（v0.10.0 原型）
 
 完整设计以 `docs/通用实验报告Skill设计方案.md` 为准。该文件记录首次学习、默认优先、低置信度确认、部分填充、文字换行、代码边框、学术风格、开放章节、去 AI 痕迹和实现路线。
 
@@ -48,7 +48,17 @@ license: MIT
    python core/cli.py set-setting draft.json --key screenshot --value auto
    ```
 
-   `settings` 返回的 index 是设置序号，与可填部分的 `display_no` 不同；“只填第 2 部分”里的 2 指模板已确认的部分编号。对每个问题用 `answer` 记录决定；**只有用户明确说“全部按推荐”才可用 `accept --use-recommendations`**。`answer` 仅记录答案；若答案与当前设置不同，必须同步修改草稿设置再 accept。未确认的草稿不能 `accept`。
+   `settings` 返回的 index 是设置序号，与可填部分的 `display_no` 不同；“只填第 2 部分”里的 2 指模板已确认的部分编号。用户说某部分改名、改编号、不填时，用 `part-list` 查看后 `part-set`；需要新增/删除部分用 `part-add` / `part-remove`。
+
+   ```bash
+   python core/cli.py part-list draft.json
+   python core/cli.py part-set draft.json --id part_001 --label "实验方案" --display-no 4
+   python core/cli.py part-set draft.json --id part_002 --fillable false
+   python core/cli.py part-add draft.json --region-id t0_r8_c0
+   python core/cli.py part-remove draft.json --id part_003
+   ```
+
+   对每个问题用 `answer` 记录决定；**只有用户明确说“全部按推荐”才可用 `accept --use-recommendations`**。`answer` 如果 `target` 是设置 key（如 screenshot/flowchart/fill_scope）会自动通过 `set_setting` 应用答案；target 不是设置（例如 `parts`）时只记录答案，部分/编号改变需用 part-set/part-add/part-remove。修改设置或部分会让已批准/待确认的样品变成 `stale`，必须重新 `sample` → `approve-sample` 后再 accept。未确认的草稿不能 `accept`。
 6. 生成一小段样品（或用户要求的完整草稿）并提交：
 
    ```bash
@@ -67,7 +77,7 @@ license: MIT
     --only "只填第 4、6 部分"
   ```
 
-  读取返回的 `usage_line` 作为回复首行回显。`status=no_profile` 时进入首次学习；`status=ambiguous` 时列出候选让用户选；只填部分时使用 `fill_plan.part_ids` 作为本次生成范围。`--only` 只对本次生效。
+  读取返回的 `usage_line` 作为回复首行回显。`status=no_profile` 时进入首次学习；`status=ambiguous` 时列出候选让用户选；`status=style_changed` 表示模板的字体/字号/行距/页面设置等样式已变化，不能直接沿用旧档案，要告知用户并重新学习/确认；`status=matched` 才继续。只填部分时使用 `fill_plan.part_ids` 作为本次生成范围。`--only` 只对本次生效。
 - 用户说“以后默认只填第 4、6 部分”时运行：
 
   ```bash
@@ -113,6 +123,9 @@ python core/cli.py ask draft.json --question "<问题>" --recommendation "<推�
 python core/cli.py answer draft.json --id q1 --value "<用户回答>"
 python core/cli.py settings draft.json
 python core/cli.py set-setting draft.json --index 1 --value "只填第 2 部分"
+python core/cli.py part-list draft.json
+python core/cli.py part-set draft.json --id part_001 --label "实验方案"
+python core/cli.py part-add draft.json --region-id <region_id>
 python core/cli.py deai-content content.json contract_with_parts.json --out content_clean.json
 python core/cli.py sample draft.json sample_content.json --note "首版样品"
 python core/cli.py revise-sample draft.json --feedback "句子再短一些"
@@ -129,9 +142,9 @@ python -m unittest discover -s tests -v
 
 ### 待确认事项规则
 
-- `needs_confirmation[]` 每项包含 `id`、`question`、`recommendation`、`target`、`impact`、`status`、`answer`；未确认时 `status="pending"`。
+- `needs_confirmation[]` 每项包含 `id`、`question`、`recommendation`、`target`、`impact`、`setting_value`、`status`、`answer`；未确认时 `status="pending"`。
 - `create_draft` 若未传 `--ids`，会自动选择所有非空区域并生成 q1 待确认；传了 `--ids` 表示用户/你已经确认候选部分。
 - 每个问题带推荐答案，用户可回复“全部按推荐”；此时运行 `accept draft.json --use-recommendations` 将全部待确认项标为已确认。否则逐项 `answer`。
-- `answer` 只记录答案；如果用户答案改变了设置，Skill 必须同时修改草稿的 `settings`（写入 `settings.<key>.value`）再 accept。
+- 如果 `target` 是草稿已有的设置 key（fill_scope、screenshot、flowchart、typography 等），`answer_confirmation` 会通过 `set_setting` 自动应用答案；`ask` 可加 `--setting-value` 提供与自然语言推荐答案对应的确切值。target 不是设置（如 `parts`）时只记录答案，需要再用 part-set/set-setting 应用。若自动应用改变了设置，已批准/待确认的样品会变成 `stale`，要重新 sample → approve-sample。
 - `finalize` 会拒绝任何仍有 pending 事项的草稿，即使被错误标为 accepted。
 - 低置信度但不影响结果的事项只展示为建议，不要加入必须确认的清单，也不写入正式档案。

@@ -21,15 +21,19 @@ from core.deai import clean_content  # noqa: E402
 from core.onboarding import (  # noqa: E402
     accept_draft,
     add_confirmation,
+    add_part,
     answer_confirmation,
     approve_sample,
     create_draft,
     finalize_draft,
+    get_part_items,
     get_setting_items,
     load_draft,
     lookup_profiles,
     request_sample_revision,
+    remove_part,
     save_draft,
+    set_part,
     set_setting,
     set_setting_by_index,
     submit_sample,
@@ -100,6 +104,7 @@ def main(argv=None):
     p.add_argument("--recommendation", required=True)
     p.add_argument("--target")
     p.add_argument("--impact")
+    p.add_argument("--setting-value", help="target 是设置 key 时，确认后写入的确切值")
 
     p = sub.add_parser("answer", help="记录待确认事项的用户回答；省略 --value 表示接受推荐")
     p.add_argument("draft")
@@ -128,6 +133,33 @@ def main(argv=None):
     p = sub.add_parser("revise-sample", help="记录用户对样品不满意的意见，等待提交下一版")
     p.add_argument("draft")
     p.add_argument("--feedback", required=True)
+
+    p = sub.add_parser("part-list", help="列出草稿中的部分（id、display_no、label、aliases、fillable）")
+    p.add_argument("draft")
+
+    p = sub.add_parser("part-set", help="修改某个部分的 label/编号/别名/是否可填等")
+    p.add_argument("draft")
+    p.add_argument("--id", required=True)
+    p.add_argument("--label")
+    p.add_argument("--display-no", type=int)
+    p.add_argument("--aliases", help="逗号分隔")
+    p.add_argument("--fillable", choices=["true", "false"])
+    p.add_argument("--role")
+    p.add_argument("--write-mode", choices=["replace", "after_first", "append"])
+
+    p = sub.add_parser("part-add", help="从候选区域新增一个部分")
+    p.add_argument("draft")
+    p.add_argument("--region-id", required=True)
+    p.add_argument("--label")
+    p.add_argument("--display-no", type=int)
+    p.add_argument("--aliases", help="逗号分隔")
+    p.add_argument("--fillable", choices=["true", "false"], default="true")
+    p.add_argument("--role")
+    p.add_argument("--write-mode", choices=["replace", "after_first", "append"], default="replace")
+
+    p = sub.add_parser("part-remove", help="删除一个部分")
+    p.add_argument("draft")
+    p.add_argument("--id", required=True)
 
     p = sub.add_parser("verify", help="验证渲染结果只改选中区域、换行合规、无占位符")
     p.add_argument("template")
@@ -205,7 +237,8 @@ def main(argv=None):
     elif args.command == "ask":
         draft = load_draft(args.draft)
         qid = add_confirmation(draft, args.question, args.recommendation,
-                               target=args.target, impact=args.impact)
+                               target=args.target, impact=args.impact,
+                               setting_value=args.setting_value)
         save_draft(draft, args.draft)
         print(json.dumps({"draft": args.draft, "question_id": qid,
                           "summary_lines": draft["summary_lines"]},
@@ -262,6 +295,49 @@ def main(argv=None):
         print(json.dumps({"draft": args.draft, "revision": sample["revision"],
                           "status": sample["status"],
                           "feedback": sample["feedback"][-1]},
+                         ensure_ascii=False, indent=2))
+        return 0
+    elif args.command == "part-list":
+        draft = load_draft(args.draft)
+        print(json.dumps(get_part_items(draft), ensure_ascii=False, indent=2))
+        return 0
+    elif args.command == "part-set":
+        draft = load_draft(args.draft)
+        changes = {}
+        for attr in ("label", "aliases", "role"):
+            value = getattr(args, attr)
+            if value is not None:
+                changes[attr] = value
+        if args.display_no is not None:
+            changes["display_no"] = args.display_no
+        if args.fillable is not None:
+            changes["fillable"] = args.fillable == "true"
+        if args.write_mode is not None:
+            changes["write_mode"] = args.write_mode
+        if not changes:
+            ap.error("part-set 至少需要修改一个字段")
+        part = set_part(draft, args.id, **changes)
+        save_draft(draft, args.draft)
+        print(json.dumps({"draft": args.draft, "part": part,
+                          "summary_lines": draft["summary_lines"]},
+                         ensure_ascii=False, indent=2))
+        return 0
+    elif args.command == "part-add":
+        draft = load_draft(args.draft)
+        part = add_part(draft, args.region_id, label=args.label,
+                        display_no=args.display_no, fillable=args.fillable == "true",
+                        role=args.role, aliases=args.aliases, write_mode=args.write_mode)
+        save_draft(draft, args.draft)
+        print(json.dumps({"draft": args.draft, "part": part,
+                          "summary_lines": draft["summary_lines"]},
+                         ensure_ascii=False, indent=2))
+        return 0
+    elif args.command == "part-remove":
+        draft = load_draft(args.draft)
+        part = remove_part(draft, args.id)
+        save_draft(draft, args.draft)
+        print(json.dumps({"draft": args.draft, "removed": part["id"],
+                          "summary_lines": draft["summary_lines"]},
                          ensure_ascii=False, indent=2))
         return 0
     elif args.command == "finalize":

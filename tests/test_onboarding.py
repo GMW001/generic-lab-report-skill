@@ -22,6 +22,7 @@ from core.onboarding import (  # noqa: E402
     pending_confirmations,
     request_sample_revision,
     save_draft,
+    set_setting,
     submit_sample,
 )
 from core.profile_store import ProfileStore  # noqa: E402
@@ -144,7 +145,45 @@ class OnboardingTests(unittest.TestCase):
         self.assertEqual(q["status"], "confirmed")
         self.assertEqual(q["answer"], "生成截图")
         self.assertEqual(q["resolution"], "user_answer")
+        self.assertEqual(draft["settings"]["screenshot"]["value"], "auto")
+        self.assertTrue(q["setting_applied"])
         self.assertNotIn("需你确认", "\n".join(draft["summary_lines"]))
+
+    def test_accept_confirmation_recommendation_applies_setting(self):
+        draft = create_draft(SAMPLE, "数据结构", "实验报告", user="测试",
+                             region_ids=[self.region["id"]])
+        set_setting(draft, "screenshot", "auto")
+        qid = add_confirmation(draft, "截图是否保留？", "不需要截图", target="screenshot")
+        q = answer_confirmation(draft, qid)  # accept recommendation
+        self.assertEqual(q["resolution"], "accepted_recommendation")
+        self.assertEqual(q["answer"], "不需要截图")
+        self.assertEqual(q["applied_value"], "off")
+        self.assertEqual(draft["settings"]["screenshot"]["value"], "off")
+        self.assertIn("5. 运行截图：不生成", "\n".join(draft["summary_lines"]))
+
+    def test_setting_change_invalidates_approved_sample(self):
+        draft = create_draft(SAMPLE, "数据结构", "实验报告", user="测试",
+                             region_ids=[self.region["id"]])
+        submit_sample(draft, {"sample": "按旧设置的样品"})
+        approve_sample(draft)
+        set_setting(draft, "screenshot", "auto")
+        self.assertEqual(draft["sample"]["status"], "stale")
+        with self.assertRaises(ValueError):
+            accept_draft(draft)
+        s = submit_sample(draft, {"sample": "按新设置的样品"})
+        self.assertEqual((s["revision"], s["status"]), (2, "pending"))
+        approve_sample(draft)
+        self.assertEqual(accept_draft(draft)["status"], "accepted")
+
+    def test_recommendation_that_changes_setting_requires_new_sample(self):
+        draft = create_draft(SAMPLE, "数据结构", "实验报告", user="测试",
+                             region_ids=[self.region["id"]])
+        submit_sample(draft, {"sample": "按旧设置的样品"})
+        approve_sample(draft)
+        add_confirmation(draft, "是否需要截图？", "自动生成截图",
+                         target="screenshot", setting_value="auto")
+        with self.assertRaises(ValueError):
+            accept_draft(draft, use_recommendations=True)
 
     def test_pending_confirmation_blocks_finalize(self):
         draft = create_draft(SAMPLE, "数据结构", "实验报告", user="测试",

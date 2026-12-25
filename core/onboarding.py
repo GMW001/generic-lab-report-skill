@@ -115,14 +115,27 @@ def _fill_scope_display(draft, ids):
     return "只填 " + "、".join(by_id[pid].get("label", pid) for pid in ids if pid in by_id)
 
 
+def _invalidate_sample(draft, reason):
+    """Mark a pending/approved sample stale after settings or parts changed."""
+    sample = draft.get("sample")
+    if sample and sample.get("status") in ("pending", "approved"):
+        sample["status"] = "stale"
+        sample["approved_at"] = None
+        sample["stale_at"] = _now()
+        sample["stale_reason"] = reason
+
+
 def _normalize_asset_value(value):
     if isinstance(value, bool):
         return "auto" if value else "off"
     text = str(value).strip().lower()
-    if text in ("auto", "on", "true", "yes", "1", "自动", "自动生成", "开启", "需要", "生成"):
-        return "auto"
-    if text in ("off", "none", "false", "no", "0", "不生成", "关闭", "不需要", "无"):
+    if (text in ("off", "none", "false", "no", "0", "不生成", "关闭", "不需要", "无")
+            or "不生成" in text or "不需要" in text or "不用" in text or "不要" in text
+            or "关闭" in text or "取消" in text):
         return "off"
+    if (text in ("auto", "on", "true", "yes", "1", "自动", "自动生成", "开启", "需要", "生成")
+            or "自动" in text or "需要" in text or "开启" in text or "生成" in text):
+        return "auto"
     raise ValueError("无法识别的选项：%r（请用 auto/off 或 自动生成/不生成）" % value)
 
 
@@ -171,13 +184,16 @@ def set_setting(draft, key, value, display=None, note=None):
         "status": "user_confirmed",
         "updated_at": _now(),
     })
+    changed = (new_value != old_value) or (new_display != old_display)
     settings[key] = new_entry
-    draft.setdefault("setting_changes", []).append({
-        "at": _now(), "key": key,
-        "old_value": old_value, "new_value": new_value,
-        "old_display": old_display, "new_display": new_display,
-        "note": note,
-    })
+    if changed:
+        draft.setdefault("setting_changes", []).append({
+            "at": _now(), "key": key,
+            "old_value": old_value, "new_value": new_value,
+            "old_display": old_display, "new_display": new_display,
+            "note": note,
+        })
+        _invalidate_sample(draft, "setting:%s" % key)
     draft["summary_lines"] = build_summary_lines(draft)
     return new_entry
 
@@ -191,8 +207,190 @@ def set_setting_by_index(draft, index, value, display=None, note=None):
     return set_setting(draft, item["key"], value, display=display, note=note)
 
 
+def get_part_items(draft):
+    """List current confirmed parts (id, display_no, label, aliases, fillable...)."""
+    return [
+        dict(copy.deepcopy(p), index=i)
+        for i, p in enumerate(draft.get("contract", {}).get("parts", []), 1)
+    ]
+
+
+def _coerce_bool(value):
+    if isinstance(value, bool):
+        return value
+    text = str(value).strip().lower()
+    if text in ("true", "1", "yes", "y", "可填", "是"):
+        return True
+    if text in ("false", "0", "no", "n", "不可填", "否"):
+        return False
+    raise ValueError("无法识别的布尔值：%r" % value)
+
+
+def _normalise_aliases(value):
+    if value is None:
+        return []
+    if isinstance(value, str):
+        raw = re.split(r"[,，;；]", value)
+    else:
+        raw = list(value)
+    out = []
+    for item in raw:
+        text = str(item).strip()
+        if text and text not in out:
+            out.append(text)
+    return out
+
+
+def _find_part(draft, part_id):
+    for p in draft.get("contract", {}).get("parts", []):
+        if p.get("id") == part_id:
+            return p
+    raise KeyError("part_id 不存在：%s" % part_id)
+
+
+def _validate_display_no(draft, display_no, exclude_id=None):
+    try:
+        number = int(display_no)
+    except (TypeError, ValueError):
+        raise ValueError("display_no 必须是正整数：%r" % display_no)
+    if number <= 0:
+        raise ValueError("display_no 必须是正整数：%r" % display_no)
+    for p in draft.get("contract", {}).get("parts", []):
+        if p.get("id") == exclude_id:
+            continue
+        try:
+            existing = int(p.get("display_no"))
+        except (TypeError, ValueError):
+            continue
+        if existing == number:
+            raise ValueError("display_no 已被其他部分使用：%s" % number)
+    return number
+
+
+def _reconcile_fill_scope_with_parts(draft):
+    """Drop removed/non-fillable ids from a selected fill scope; fallback all."""
+    setting = draft.get("settings", {}).get("fill_scope")
+    if not setting or not isinstance(setting.get("value"), list):
+        return
+    parts = draft.get("contract", {}).get("parts", [])
+    allowed = {p["id"] for p in parts if p.get("fillable", True)}
+    ids = [pid for pid in setting["value"] if pid in allowed]
+    if not ids:
+        new_value = "all"
+        new_display = _fill_scope_display(draft, sorted(allowed))
+    else:
+        new_value = ids
+        new_display = _fill_scope_display(draft, ids)
+    setting["value"] = new_value
+    setting["display"] = new_display
+    setting["updated_at"] = _now()
+
+
+def set_part(draft, part_id, **changes):
+    """Edit a confirmed part. Accepts label/display_no/aliases/fillable/role/write_mode."""
+    allowed_fields = {"label", "display_no", "aliases", "fillable", "role", "write_mode"}
+    unknown = set(changes) - allowed_fields
+    if unknown:
+        raise ValueError("不能修改的 part 字段：%s" % "、".join(sorted(unknown)))
+    parts = draft.get("contract", {}).get("parts", [])
+    target = _find_part(draft, part_id)
+    old = copy.deepcopy(target)
+    if "label" in changes:
+        if not str(changes["label"]).strip():
+            raise ValueError("label 不能为空")
+        target["label"] = str(changes["label"]).strip()
+    if "display_no" in changes:
+        target["display_no"] = _validate_display_no(draft, changes["display_no"], exclude_id=part_id)
+    if "aliases" in changes:
+        target["aliases"] = _normalise_aliases(changes["aliases"])
+    if "fillable" in changes:
+        target["fillable"] = _coerce_bool(changes["fillable"])
+    if "role" in changes:
+        target["role"] = changes["role"]
+    if "write_mode" in changes:
+        if changes["write_mode"] not in ("replace", "after_first", "append"):
+            raise ValueError("write_mode 只能是 replace / after_first / append")
+        target["write_mode"] = changes["write_mode"]
+    if target == old:
+        return target
+    draft.setdefault("part_changes", []).append({
+        "at": _now(), "part_id": part_id, "old": old, "new": copy.deepcopy(target),
+    })
+    _reconcile_fill_scope_with_parts(draft)
+    _invalidate_sample(draft, "part:%s" % part_id)
+    draft["summary_lines"] = build_summary_lines(draft)
+    return target
+
+
+def add_part(draft, region_id, label=None, display_no=None, fillable=True,
+             role=None, aliases=None, write_mode="replace"):
+    """Add a part from an inspected region that is not already a part."""
+    contract = draft.setdefault("contract", {})
+    regions = {r["id"]: r for r in contract.get("regions", [])}
+    if region_id not in regions:
+        raise KeyError("region_id 不存在：%s" % region_id)
+    region = regions[region_id]
+    parts = contract.setdefault("parts", [])
+    for p in parts:
+        if p.get("locator") == region.get("locator"):
+            raise ValueError("该区域已经是现有 part：%s" % p.get("id"))
+    used_ids = {p.get("id") for p in parts}
+    n = 1
+    while "part_%03d" % n in used_ids:
+        n += 1
+    pid = "part_%03d" % n
+    if display_no is None:
+        numbers = []
+        for p in parts:
+            try:
+                numbers.append(int(p.get("display_no")))
+            except (TypeError, ValueError):
+                pass
+        display_no = max(numbers, default=0) + 1
+    display_no = _validate_display_no(draft, display_no)
+    if label is None or not str(label).strip():
+        first = next((line.strip() for line in region.get("text", "").splitlines()
+                      if line.strip()), "")
+        label = first[:40] if first else "未命名部分 %s" % region_id
+    if write_mode not in ("replace", "after_first", "append"):
+        raise ValueError("write_mode 只能是 replace / after_first / append")
+    part = {
+        "id": pid,
+        "display_no": display_no,
+        "label": str(label).strip(),
+        "aliases": _normalise_aliases(aliases),
+        "role": role,
+        "locator": copy.deepcopy(region["locator"]),
+        "source_region_id": region_id,
+        "fillable": _coerce_bool(fillable),
+        "write_mode": write_mode,
+    }
+    parts.append(part)
+    draft.setdefault("part_changes", []).append({
+        "at": _now(), "part_id": pid, "old": None, "new": copy.deepcopy(part),
+    })
+    _reconcile_fill_scope_with_parts(draft)
+    _invalidate_sample(draft, "part_added:%s" % pid)
+    draft["summary_lines"] = build_summary_lines(draft)
+    return part
+
+
+def remove_part(draft, part_id):
+    """Remove a part. A selected fill scope is adjusted to remaining fillable ids."""
+    parts = draft.get("contract", {}).get("parts", [])
+    target = _find_part(draft, part_id)
+    parts.remove(target)
+    draft.setdefault("part_changes", []).append({
+        "at": _now(), "part_id": part_id, "old": copy.deepcopy(target), "new": None,
+    })
+    _reconcile_fill_scope_with_parts(draft)
+    _invalidate_sample(draft, "part_removed:%s" % part_id)
+    draft["summary_lines"] = build_summary_lines(draft)
+    return target
+
+
 def add_confirmation(draft, question, recommendation, target=None, impact=None,
-                     source="llm_inferred", confidence="low"):
+                     source="llm_inferred", confidence="low", setting_value=None):
     """Add a pending low-confidence item and return its qN id.
 
     This mutates the draft (it is a state helper). The Skill must show the
@@ -212,6 +410,7 @@ def add_confirmation(draft, question, recommendation, target=None, impact=None,
         "question": question,
         "recommendation": recommendation,
         "target": target,
+        "setting_value": setting_value,
         "impact": impact,
         "source": source,
         "confidence": confidence,
@@ -223,6 +422,26 @@ def add_confirmation(draft, question, recommendation, target=None, impact=None,
     })
     draft["summary_lines"] = build_summary_lines(draft)
     return qid
+
+
+def _apply_confirmation_setting(draft, q, answer):
+    target = q.get("target")
+    if target not in draft.get("settings", {}):
+        return False
+    # setting_value lets the recommendation read naturally while storing the
+    # exact value understood by set_setting (e.g. "不需要截图" -> "off").
+    if answer is None:
+        value = q.get("setting_value")
+        if value is None:
+            value = q.get("recommendation")
+    elif q.get("setting_value") is not None and answer == q.get("recommendation"):
+        value = q.get("setting_value")
+    else:
+        value = answer
+    setting = set_setting(draft, target, value, note="confirmation:%s" % q.get("id"))
+    q["setting_applied"] = True
+    q["applied_value"] = copy.deepcopy(setting.get("value"))
+    return True
 
 
 def answer_confirmation(draft, qid, answer=None):
@@ -238,6 +457,7 @@ def answer_confirmation(draft, qid, answer=None):
             q["resolution"] = ("accepted_recommendation" if answer is None
                                else "user_answer")
             q["answered_at"] = _now()
+            _apply_confirmation_setting(draft, q, answer)
             draft["summary_lines"] = build_summary_lines(draft)
             return q
     raise KeyError("确认事项不存在：%s" % qid)
@@ -245,11 +465,8 @@ def answer_confirmation(draft, qid, answer=None):
 
 def accept_all_recommendations(draft):
     """Mark every pending question confirmed with its recommended answer."""
-    for q in pending_confirmations(draft):
-        q["answer"] = q.get("recommendation")
-        q["status"] = "confirmed"
-        q["resolution"] = "accepted_recommendation"
-        q["answered_at"] = _now()
+    for q in list(pending_confirmations(draft)):
+        answer_confirmation(draft, q["id"], None)
     draft["summary_lines"] = build_summary_lines(draft)
     return draft
 
@@ -311,7 +528,11 @@ def lookup_profiles(template_path, profile_root=None, course=None, report_type=N
     store = ProfileStore(profile_root or default_profiles_root())
     matches = store.find(fingerprint=c["structure_fingerprint"],
                          course=course, report_type=report_type)
-    return {"structure_fingerprint": c["structure_fingerprint"], "matches": matches}
+    return {
+        "structure_fingerprint": c["structure_fingerprint"],
+        "style_fingerprint": c.get("style_fingerprint"),
+        "matches": matches,
+    }
 
 
 def create_draft(template_path, course, report_type, user="default",
@@ -333,6 +554,7 @@ def create_draft(template_path, course, report_type, user="default",
             "path": str(template_path),
             "template_name": contract.get("template_name"),
             "structure_fingerprint": contract.get("structure_fingerprint"),
+            "style_fingerprint": contract.get("style_fingerprint"),
             "course": course,
             "report_type": report_type,
         },
@@ -380,6 +602,8 @@ def accept_draft(draft, use_recommendations=False):
     accepted = copy.deepcopy(draft)
     if pending:
         accept_all_recommendations(accepted)
+        if (accepted.get("sample") or {}).get("status") != "approved":
+            raise ValueError("采纳推荐后设置发生变化，原样品已失效；请重新提交并确认新样品后再 accept")
     accepted["status"] = "accepted"
     accepted["accepted_at"] = _now()
     return accepted
@@ -451,6 +675,7 @@ def finalize_draft(draft, profile_root=None):
         "report_type": template_info.get("report_type"),
         "template_name": template_info.get("template_name"),
         "structure_fingerprint": fingerprint,
+        "style_fingerprint": template_info.get("style_fingerprint"),
         "learned_at": draft.get("created_at"),
         "accepted_at": draft.get("accepted_at"),
         "profile_version": 1,

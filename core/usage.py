@@ -73,12 +73,26 @@ def resolve_usage(template_path, profiles_root=None, course=None, report_type=No
     """
     info = lookup_profiles(template_path, profiles_root, course, report_type)
     matches = info["matches"]
-    base = {"structure_fingerprint": info["structure_fingerprint"]}
+    base = {
+        "structure_fingerprint": info["structure_fingerprint"],
+        "style_fingerprint": info.get("style_fingerprint"),
+    }
     if not matches:
         return {**base, "status": "no_profile", "matches": []}
     if len(matches) > 1:
         return {**base, "status": "ambiguous", "matches": matches}
     entry = matches[0]
+    stored_style = entry.get("style_fingerprint")
+    current_style = info.get("style_fingerprint")
+    if stored_style and current_style and stored_style != current_style:
+        return {
+            **base,
+            "status": "style_changed",
+            "matches": matches,
+            "stored_style_fingerprint": stored_style,
+            "current_style_fingerprint": current_style,
+            "message": "模板字体/字号/行距/页面设置等样式有变化；需确认后重新学习或更新档案，不能直接复用旧档案。",
+        }
     root = Path(profiles_root or default_profiles_root())
     store = ProfileStore(root)
     profile = store.load_profile(entry["id"])
@@ -102,6 +116,7 @@ def resolve_usage(template_path, profiles_root=None, course=None, report_type=No
         "template_name": entry.get("template_name"),
         "course": entry.get("course"),
         "report_type": entry.get("report_type"),
+        "style_check": "matched" if stored_style and current_style else "unknown",
         "usage_line": usage_line,
         "default_part_ids": default_ids,
         "selected_part_ids": selected_ids,

@@ -1,5 +1,15 @@
 # 更新记录
 
+## 0.10.0（2026-12-25）
+
+修复四项一致性问题：
+
+- 样品过期：`set_setting` 真正改变设置、`set_part`/`add_part`/`remove_part` 修改部分时，已批准/待确认的样品状态改为 `stale`，必须重新 `submit_sample` 并 `approve_sample`；`accept_draft(use_recommendations=True)` 采纳了会改变设置的推荐后也会要求重新确认样品。
+- 部分编辑：新增 `get_part_items`、`set_part`、`add_part`、`remove_part` 与 CLI `part-list`/`part-set`/`part-add`/`part-remove`。支持 label、display_no、aliases、fillable、role、write_mode；display_no 冲突拒绝；删除或改为不可填后自动从 fill_scope 移除并回退。
+- 样式指纹：`inspect_template` 新增 `style_fingerprint`（字体/字号/行距线索 + 页面设置 + styles/theme/fontTable 定义摘要）；draft/manifest 保存它；`resolve_usage` 检测到同结构但样式变化时返回 `status=style_changed`。
+- 确认自动应用：`add_confirmation` 新增 `setting_value`；`answer_confirmation` / `accept_all_recommendations` 对 target 是设置 key 的项自动调用 `set_setting`，并记录 `setting_applied`/`applied_value`；亦扩展了截图/流程图的自然语言归一（“不生成截图/不需要截图”等）。
+- 更新 README、SKILL 说明。测试新增 10 项，共 46 项全部通过。
+
 ## 0.9.0（2026-12-25）
 
 - 新增样品确认状态机（`core/onboarding.py`）：

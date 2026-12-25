@@ -9,6 +9,7 @@ import hashlib
 import json
 from pathlib import Path
 import re
+from zipfile import ZipFile
 
 from .ooxml import W, cell_paragraphs, paragraph_text, read_document
 
@@ -82,6 +83,45 @@ def _fingerprint(body, regions):
     return hashlib.sha256(blob.encode("utf-8")).hexdigest()[:16]
 
 
+def _style_definitions_digest(path):
+    """Include style/theme/font-table definitions so theme-level font edits are seen."""
+    chunks = []
+    try:
+        with ZipFile(path) as zf:
+            names = set(zf.namelist())
+            for name in ("word/styles.xml", "word/theme/theme1.xml", "word/fontTable.xml"):
+                if name in names:
+                    chunks.append(name.encode("utf-8") + b"\0" + zf.read(name))
+    except Exception:
+        return ""
+    return hashlib.sha256(b"\0".join(chunks)).hexdigest()[:16]
+
+
+def _style_fingerprint(root, hints, style_definitions_digest=""):
+    """Fingerprint visible typography hints and page setup (not the file hash)."""
+    def values(pairs):
+        return sorted(str(value) for value, _count in pairs)
+
+    setup = []
+    for sect in root.iter(W + "sectPr"):
+        item = {}
+        for tag in ("pgSz", "pgMar", "cols"):
+            node = sect.find(W + tag)
+            if node is not None:
+                item[tag] = {k.split("}")[-1]: v for k, v in sorted(node.attrib.items())}
+        if item:
+            setup.append(item)
+    skeleton = {
+        "fonts": values(hints.get("eastAsia_ascii_fonts", [])),
+        "sizes": values(hints.get("sizes", [])),
+        "line_spacing": values(hints.get("line_spacing_raw", [])),
+        "page_setup": setup,
+        "style_definitions": style_definitions_digest,
+    }
+    blob = json.dumps(skeleton, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+    return hashlib.sha256(blob.encode("utf-8")).hexdigest()[:16]
+
+
 def inspect_template(path):
     """Return a JSON-serializable TemplateContract candidate (no user decisions)."""
     path = Path(path).resolve()
@@ -138,10 +178,12 @@ def inspect_template(path):
             table_shapes.append({"rows": len(rows), "cells_per_row": shapes})
             table_no += 1
 
+    hints = _typography_hints(root)
     return {
         "schema_version": 1,
         "template_name": path.stem,
         "structure_fingerprint": _fingerprint(body, regions),
+        "style_fingerprint": _style_fingerprint(root, hints, _style_definitions_digest(path)),
         "summary": {
             "tables": table_no,
             "table_shapes": table_shapes,
@@ -149,10 +191,11 @@ def inspect_template(path):
             "nonempty_regions": sum(1 for r in regions if r["text"].strip()),
             "top_level_paragraphs": sum(1 for r in regions if r["type"] == "body_paragraph"),
         },
-        "typography_hints": _typography_hints(root),
+        "typography_hints": hints,
         "regions": regions,
         "notes": [
             "候选区域未经用户确认；填充部分和编号需要在首次学习时确认。",
             "模板指纹只由文字/表格结构生成，不使用文件哈希。",
+            "样式指纹由字体/字号/行距线索、页面设置和样式/主题定义生成；样式变化时需确认是否更新档案。",
         ],
     }
