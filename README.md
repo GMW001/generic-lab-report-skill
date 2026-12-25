@@ -1,6 +1,6 @@
 # lab-report-skill
 
-通用实验报告生成 Skill 的新仓库（v0.17.0 原型）。
+通用实验报告生成 Skill 的新仓库（v0.18.0 原型）。
 
 目标：不再绑定数据结构课程。AI 从用户上传的模板学习版式、可填部分、字体行距、截图/流程图选项和少量正式表达偏好，保存到用户本地档案；后续同一模板直接复用。学术风格固定，个人文风弱化；只在与其他人的报告比较时做防雷同检查。
 
@@ -25,6 +25,7 @@
 - 档案生命周期：`ProfileStore.get_entry` / `delete_profile`；`reopen_profile(profile_id)` 把已学档案载入草稿，修改设置/部分后可再次 sample → accept → finalize（同 id 覆写、`profile_version` 递增）；`use --profile-id` 可在多档案歧义时明确选择；
 - 通用性回归：`tests/fixtures/generic_chemistry_template.docx` 是一份非数据结构的化学实验报告模板；端到端测试覆盖首次学习 → 绑定设置的确认 → 自定义 typography → 样品预览 → finalize → `use` → 只填第 3、4 部分 → `verify`，证明核心不依赖数据结构字段。
 - 流程图资产：迁入通用的 `flowchart.py` / `export_figures.py` / `model_diagram` 引擎（MIT，来自原领域包）；`core/assets.py` 提供 `render_flowchart`（spec → SVG/PNG）和 `embed_flowchart`（把可编辑 VML 流程图嵌入指定 table_cell part，table/row/tc 自动从 0 基 locator 转 1 基）；CLI `flowchart-render`、`flowchart-embed`；
+- 资产计划与校验：`validate_flowchart_spec` 静态检查节点/边/形状/可达性；`find_asset_targets` 按 part 标签关键词建议位置；`plan_assets` 根据 settings 返回 `disabled / needs_target / needs_spec / missing_spec_file / invalid_spec / ready / needs_provider / ready_external` 等状态，不假装已生成截图；
 - 部分编辑：`get_part_items`、`set_part`、`add_part`、`remove_part`；可改 label、display_no、aliases、fillable、role、write_mode；display_no 冲突会拒绝；删除/改为不可填的部分会自动从已选填充范围移除（无剩余时回退为全部可填）；
 - 一致性门禁：修改设置、部分、或确认项导致设置变化时，已批准/待确认的样品变为 `stale`；必须重新 `sample → approve-sample` 才能 accept；
 - 样式指纹：`inspect_template` 额外输出 `style_fingerprint`（字体/字号/行距、页面设置、styles/theme/fontTable 定义）；后续 `use` 遇到同结构但样式变化的模板会返回 `status=style_changed`，不复用旧档案；
@@ -98,6 +99,8 @@ python core/cli.py audit-content content_clean.json contract_with_parts.json --o
 python core/cli.py flowchart-render flowchart_spec.json --svg chart.svg --png chart.png
 python core/cli.py flowchart-embed flowchart_spec.json --docx report.docx \
   --contract contract_with_parts.json --part part_003 --out report_with_chart.docx
+python core/cli.py flowchart-check flowchart_spec.json
+python core/cli.py asset-plan contract_with_parts.json settings.json --flowchart-spec flowchart_spec.json
 python -m unittest discover -s tests -v
 ```
 
@@ -116,6 +119,8 @@ python -m unittest discover -s tests -v
 `audit-content` 在 render 前做内容级启发式检查：`ok=false` 表示有空内容或占位符等必须修的问题；warnings 只是提示（口语、重复句、开放章节维度可能未覆盖、deai 提醒），需要 Agent 按上下文复核。`prompt_aspects` 是要求内容覆盖的维度，不要求做小标题或出现原词。
 
 `flowchart-render` 从流程图 spec 输出 SVG/PNG；`flowchart-embed` 把 spec 以可编辑 VML 嵌入一个 `table_cell` part（部分 locator 需在 contract.parts 中）。当前仅支持 table_cell 定位，spec 仍由 Agent 生成；截图仍待领域适配。
+
+`flowchart-check` 在嵌入前校验 spec；`asset-plan` 根据 settings 的 screenshot/flowchart 值、模板 part 标签和目标给出处理计划：ready 才可继续，needs_provider/needs_target/needs_spec 等状态必须如实告知用户，不可当作已生成。
 
 ## 目录
 

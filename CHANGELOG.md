@@ -1,5 +1,12 @@
 # 更新记录
 
+## 0.18.0（2026-12-25）
+
+- 新增流程图 spec 静态校验 `validate_flowchart_spec`：节点 id/重复/形状/text、边端点、decision 分支、terminal 起止、孤立节点、入口不可达等；CLI `flowchart-check`（errors → 退出码 1）。
+- 新增资产计划：`find_asset_targets` 按 part 标签/关键词建议截图或流程图位置；`plan_assets` 根据 settings 返回 `disabled / needs_target / needs_spec / missing_spec_file / invalid_spec / ready / needs_provider / ready_external / invalid_target`；CLI `asset-plan`。
+- 不假装截图已经生成：没有 provider 时 `screenshot.status=needs_provider`，并在 SKILL/README 写明需领域包或用户提供图片。
+- 新增 2 项资产校验/计划测试；单元测试共 67 项通过。
+
 ## 0.17.0（2026-12-25）
 
 - 流程图资产能力从原领域包迁入新核心（MIT）：

@@ -19,7 +19,12 @@ from core.validators import verify_render  # noqa: E402
 from core.usage import resolve_usage, set_default_scope  # noqa: E402
 from core.deai import clean_content  # noqa: E402
 from core.content_audit import audit_content  # noqa: E402
-from core.assets import embed_flowchart, render_flowchart  # noqa: E402
+from core.assets import (  # noqa: E402
+    embed_flowchart,
+    plan_assets,
+    render_flowchart,
+    validate_flowchart_spec,
+)
 from core.profile_store import ProfileStore, default_profiles_root  # noqa: E402
 from core.onboarding import (  # noqa: E402
     accept_draft,
@@ -233,6 +238,16 @@ def main(argv=None):
     p.add_argument("--contract", required=True)
     p.add_argument("--part", required=True)
     p.add_argument("--out")
+
+    p = sub.add_parser("flowchart-check", help="静态检查流程图 spec 的节点/边/可达性")
+    p.add_argument("spec")
+
+    p = sub.add_parser("asset-plan", help="根据 settings 给出截图/流程图资产计划（不做实际截图）")
+    p.add_argument("contract")
+    p.add_argument("settings", help="settings JSON（草稿的 settings 对象或档案 settings.json）")
+    p.add_argument("--flowchart-spec")
+    p.add_argument("--screenshots", help="可选 JSON：{part_id: png_path 或 [png_path...]}")
+    p.add_argument("--out", help="可选：报告 JSON 文件")
 
     args = ap.parse_args(argv)
     if args.command == "inspect":
@@ -468,6 +483,23 @@ def main(argv=None):
     elif args.command == "flowchart-embed":
         contract = _read_json(args.contract)
         result = embed_flowchart(args.docx, contract, args.part, args.spec, args.out)
+    elif args.command == "flowchart-check":
+        spec = _read_json(args.spec)
+        result = validate_flowchart_spec(spec)
+        text = json.dumps(result, ensure_ascii=False, indent=2) + "\n"
+        print(text, end="")
+        return 0 if result["ok"] else 1
+    elif args.command == "asset-plan":
+        contract = _read_json(args.contract)
+        settings = _read_json(args.settings)
+        screenshots = _read_json(args.screenshots) if args.screenshots else None
+        result = plan_assets(contract, settings, flowchart_spec=args.flowchart_spec,
+                             screenshots=screenshots)
+        text = json.dumps(result, ensure_ascii=False, indent=2) + "\n"
+        if args.out:
+            Path(args.out).write_text(text, encoding="utf-8")
+        print(text, end="")
+        return 0
     text = json.dumps(result, ensure_ascii=False, indent=2) + "\n"
     if args.out:
         Path(args.out).write_text(text, encoding="utf-8")

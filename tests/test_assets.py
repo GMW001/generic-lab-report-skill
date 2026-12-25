@@ -8,7 +8,13 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from core.assets import embed_flowchart, render_flowchart  # noqa: E402
+from core.assets import (  # noqa: E402
+    embed_flowchart,
+    find_asset_targets,
+    plan_assets,
+    render_flowchart,
+    validate_flowchart_spec,
+)
 from core.contract_tools import make_parts  # noqa: E402
 from core.template_parser import inspect_template  # noqa: E402
 
@@ -74,6 +80,45 @@ class AssetTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             embed_flowchart(GENERIC, contract, parts[0]["id"], self.spec,
                             self.tmp / "out.docx")
+
+    def test_validate_flowchart_spec(self):
+        self.assertTrue(validate_flowchart_spec(SPEC)["ok"])
+        bad = dict(SPEC, edges=[{"from": "start", "to": "missing"}])
+        report = validate_flowchart_spec(bad)
+        self.assertFalse(report["ok"])
+        self.assertTrue(any("不存在的节点" in x for x in report["errors"]))
+        unreachable = validate_flowchart_spec({
+            "nodes": [
+                {"id": "a", "text": "开始", "shape": "terminal"},
+                {"id": "x", "text": "孤立", "shape": "process"},
+            ],
+            "edges": [],
+        })
+        self.assertTrue(any("孤立" in x for x in unreachable["warnings"]))
+
+    def test_plan_assets_states(self):
+        contract = inspect_template(GENERIC)
+        cells = [r for r in contract["regions"] if r["type"] == "table_cell"]
+        parts = make_parts(contract, [r["id"] for r in cells])
+        contract["parts"] = parts
+        settings = {"flowchart": {"value": "auto"}, "screenshot": {"value": "off"}}
+        plan = plan_assets(contract, settings, flowchart_spec=self.spec,
+                           targets={"flowchart": [parts[1]["id"]]})
+        self.assertEqual(plan["flowchart"]["status"], "ready")
+        self.assertEqual(plan["flowchart"]["provider"], "core.assets.embed_flowchart")
+        self.assertEqual(plan["screenshot"]["status"], "disabled")
+        candidate_ids = [x["part_id"] for x in find_asset_targets(contract, "screenshot")]
+        self.assertIn(parts[2]["id"], candidate_ids)
+        plan2 = plan_assets(contract, {"screenshot": {"value": "auto"}})
+        self.assertEqual(plan2["screenshot"]["status"], "needs_provider")
+        plan3 = plan_assets(contract, settings,
+                            flowchart_spec=self.spec,
+                            targets={"flowchart": ["part_missing"]})
+        self.assertEqual(plan3["flowchart"]["status"], "invalid_target")
+        plan4 = plan_assets(contract, settings,
+                            flowchart_spec=str(self.tmp / "missing.json"),
+                            targets={"flowchart": [parts[1]["id"]]})
+        self.assertEqual(plan4["flowchart"]["status"], "missing_spec_file")
 
 
 if __name__ == "__main__":
