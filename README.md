@@ -1,6 +1,6 @@
 # lab-report-skill
 
-通用实验报告生成 Skill 的新仓库（v0.25.0 原型）。
+通用实验报告生成 Skill 的新仓库（v0.26.0 原型）。
 
 目标：不再绑定数据结构课程。AI 从用户上传的模板学习版式、可填部分、字体行距、截图/流程图选项和少量正式表达偏好，保存到用户本地档案；后续同一模板直接复用。学术风格固定，个人文风弱化；只在与其他人的报告比较时做防雷同检查。
 
@@ -28,9 +28,11 @@
 - 通用性回归：`tests/fixtures/generic_chemistry_template.docx` 是一份非数据结构的化学实验报告模板；端到端测试覆盖首次学习 → 绑定设置的确认 → 自定义 typography → 样品预览 → finalize → `use` → 只填第 3、4 部分 → `verify`，证明核心不依赖数据结构字段。
 - 流程图资产：迁入通用的 `flowchart.py` / `export_figures.py` / `model_diagram` 引擎（MIT，来自原领域包）；`core/assets.py` 提供 `render_flowchart`（spec → SVG/PNG）和 `embed_flowchart`（把可编辑 VML 流程图嵌入指定 table_cell part，table/row/tc 自动从 0 基 locator 转 1 基）；CLI `flowchart-render`、`flowchart-embed`；
 - 资产计划与校验：`validate_flowchart_spec` 静态检查节点/边/形状/可达性；`find_asset_targets` 按 part 标签关键词建议位置；`plan_assets` 根据 settings 返回 `disabled / needs_target / needs_spec / missing_spec_file / invalid_spec / ready / needs_provider / ready_external` 等状态，不假装已生成截图；
-- 截图基础 provider：迁入 `core/win_capture.py`，`core/screenshots.py` 支持 `list_windows`、`find_windows`、`capture_window(hwnd)`、`capture_window_by_title(unique title)`、`capture_screen`、`capture_rect`；`plan_assets` 在 Windows 且截图开启时返回 `needs_capture` + provider 提示；不自动启动程序、不伪造截图；
-- 通用截图配方：`capture_recipe` / CLI `screenshot-recipe` 接收 `windows[]`（`title_contains` 或 `hwnd`、可选 `crop`、可选 `method=print|screen`）、`layout=horizontal|vertical`、`gap_px`、背景色；抓取任意软件的 1～N 个窗口并裁剪/拼接成一张 PNG；`screenshot-list` 现在也返回 `pid`；
+- 截图基础 provider：迁入 `core/win_capture.py`，`core/screenshots.py` 支持 `list_windows`、`find_windows`、`capture_window(hwnd)`、`capture_window_by_title(unique title)`、`capture_screen`、`capture_rect`；底层截图不自动启动程序、不伪造截图；
+- 通用截图配方：`capture_recipe` / CLI `screenshot-recipe` 接收 `windows[]`（`title_contains` 或 `hwnd`、可选 `crop`、`method=auto|print|screen`，默认 auto）、`layout=horizontal|vertical`、`gap_px`、背景色；默认 auto 在 PrintWindow 结果疑似黑屏/空白时回退到 screen 抓取（临时前置窗口）；顶层 `launch[]` 可配置 `command` / `cwd` / `wait` / `new_console` / `wait_for` / `wait_timeout_s` / `sleep_s` / `terminate`，用于通用地启动任意 IDE/控制台并等待窗口；`screenshot-list` 也返回 `pid`；
 - 截图方式选择：新增 `screenshot_mode` 设置（`single_window` 单窗截图 / `side_by_side` 并排截图 / `full_screen` 整屏截图 / `existing_file` 已有截图直接插入）；CLI `screenshot-choices` 输出四种选项；模板含截图要求时 `create_draft` 自动生成选择问题（推荐并排截图）；答案自动写入设置并进入档案 `assets_options.screenshot_mode`；`plan_assets` 在截图开启但方式未选时返回 `needs_mode`，选 `existing_file` 且无文件时返回 `needs_screenshot_file`；
+- 统一截图流程：`core/screenshot_apply.py` 的 `apply_screenshot` / CLI `screenshot-apply` 根据 `screenshot_mode`（或 `--draft` 中的选择）自动完成 capture/已有图校验 → `embed_pngs`；`single_window` 要求 1 窗配方、`side_by_side` 要求 2 窗配方、`full_screen` 直接整屏、`existing_file` 用 `--image`；可用 `--image-out` / `--out` 指定 PNG 与 docx；
+- 截图模式补问：`ensure_screenshot_mode_question(draft)` / CLI `screenshot-mode-question draft.json`：只要 `screenshot=auto` 且 `screenshot_mode=unset`，就幂等添加（或复用）一道截图方式确认题；`create_draft` 自动调用；模板检测还包含“截屏”关键词；
 - 通用 PNG 嵌入：`core/image_embed.py` 的 `embed_pngs` / CLI `embed-png` 按 table_cell part locator 追加一张或多张嵌入型图片（居中、按宽度等比缩放）；自动分配媒体名/image id/关系 id，补 `word/media/*`、document.xml.rels 与 Content_Types；只支持 table_cell；不传 `--out` 时原子写回；
 - Code::Blocks 自动编译+成对截图适配（`core/codeblocks.py`，迁入 `core/compile_codeblocks.py` / `core/capture_results.py`）：`check_environment` 检查 Windows + Code::Blocks 17 + MinGW；`compile_and_capture` 真实编译 C++、采集运行输出并生成 compact/overlap 成对 PNG；CLI `codeblocks-env`、`codeblocks-capture`。当前开发机没有 Code::Blocks 17，只完成了检测/命令构造路径的单元测试，**未宣称实际成功截图**；
 - 部分编辑：`get_part_items`、`set_part`、`add_part`、`remove_part`；可改 label、display_no、aliases、fillable、role、write_mode；display_no 冲突会拒绝；删除/改为不可填的部分会自动从已选填充范围移除（无剩余时回退为全部可填）；
@@ -49,7 +51,7 @@
 尚未实现（见设计文档第 14 节）：
 
 - 完整首次学习对话的自动编排与样品内容自动生成（核心提供状态与命令，样品正文仍需由 Agent 生成后提交）；
-- Code::Blocks 自动截图在真实 CB17 环境的端到端运行验证（本机未安装）；流程图 spec 仍由 Agent 生成；PNG/流程图目前只能嵌入 table_cell；
+- Code::Blocks 自动截图在真实 CB17 环境的端到端运行验证（本机未安装）；其他 IDE 没有内置适配器（需在 recipe.launch 填启动命令或人工打开窗口，不能自动点菜单/快捷键）；流程图 spec 仍由 Agent 生成；PNG/流程图目前只能嵌入 table_cell；
 - 编号体系的自动重排/编号样式应用（当前编号由生成文本自身控制）。
 
 在通用实现完成前，不要把它描述成已经可以生成任意课程报告。
@@ -118,6 +120,9 @@ python core/cli.py screenshot-window --title-contains "运行结果" --out run.p
 python core/cli.py screenshot-window --hwnd 123456 --out run.png
 python core/cli.py screenshot-recipe shot_recipe.json --out run.png
 python core/cli.py screenshot-choices
+python core/cli.py screenshot-mode-question draft.json
+python core/cli.py screenshot-apply --docx report.docx --contract contract_with_parts.json \
+  --part part_003 --draft draft.json --recipe shot_recipe.json --out report_with_shot.docx
 python core/cli.py embed-png --docx report.docx --contract contract_with_parts.json \
   --part part_003 --image run.png --width 280 --out report_with_shot.docx
 python core/cli.py codeblocks-env
@@ -144,15 +149,15 @@ python -m unittest discover -s tests -v
 
 `generate` 是命令行级别的推荐组合：`--audit` 可先拦截占位符等 errors，`--deai` 在渲染前清理正文，最后自动 verify 并写出 manifest。`status=passed` 才算通过；`blocked_audit` 表示未生成 docx；`verify_failed` 表示文件已写但结构校验未通过。
 
-`flowchart-render` 从流程图 spec 输出 SVG/PNG；`flowchart-embed` 把 spec 以可编辑 VML 嵌入一个 `table_cell` part（部分 locator 需在 contract.parts 中）。当前仅支持 table_cell 定位，spec 仍由 Agent 生成；截图仍待领域适配。
+`flowchart-render` 从流程图 spec 输出 SVG/PNG；`flowchart-embed` 把 spec 以可编辑 VML 嵌入一个 `table_cell` part（部分 locator 需在 contract.parts 中）。当前仅支持 table_cell 定位，spec 仍由 Agent 生成。
 
 `flowchart-check` 在嵌入前校验 spec；`asset-plan` 根据 settings 的 screenshot/flowchart 值、模板 part 标签和目标给出处理计划：ready 才可继续，needs_provider/needs_target/needs_spec 等状态必须如实告知用户，不可当作已生成。
 
-截图命令只是**低层窗口抓取**：先用 `screenshot-list` 确认窗口，再 `screenshot-window` 写 PNG；它不会自动启动程序或伪造结果。`screenshot-screen` / `screenshot-rect` 只用于用户明确要求截屏时。`plan_assets` 的 screenshot 状态在 Windows 为 `needs_capture`，表示需要用户打开目标窗口后调用截图命令；没有 provider 时则如实给出提示。
+截图底层仍是窗口抓取：先用 `screenshot-list` 确认窗口，再 `screenshot-window` 写 PNG；`screenshot-screen` / `screenshot-rect` 只用于用户明确要求截屏时。`plan_assets` 的 screenshot 状态：未选方式为 `needs_mode`，选 `existing_file` 且无文件为 `needs_screenshot_file`，需要抓取时为 `needs_capture`；没有 provider 时则如实给出提示。要完整走“截图→嵌入”，用 `screenshot-apply`。
 
-`screenshot-recipe` 是通用多窗口方案：在 JSON 里列 1～N 个窗口（按唯一标题片段或 hwnd，可裁剪），指定 horizontal/vertical 拼接即可，适用于 VS Code、Dev-C++、Visual Studio 等任何可见窗口。它不做 IDE 自动操作或伪造内容；示例见 SKILL.md。
+`screenshot-recipe` 是通用多窗口方案：在 JSON 里列 1～N 个窗口（按唯一标题片段或 hwnd，可裁剪），指定 horizontal/vertical 拼接即可，适用于 VS Code、Dev-C++、Visual Studio 等任何可见窗口。它可通过顶层 `launch[]` 启动任意配置好的编辑器/控制台命令并等待窗口（不是内置某个 IDE 的适配器），也可以只抓已经打开的窗口；`method=auto` 在 PrintWindow 疑似黑屏时回退到 screen（会临时把目标窗口带到前台）。示例见 SKILL.md。
 
-截图前先让用户选择 `screenshot_mode`：单窗截图 / 并排截图 / 整屏截图 / 已有截图直接插入；可用 `screenshot-choices` 展示四项，用 `set-setting --key screenshot_mode --value ...` 写入。
+截图前先让用户选择 `screenshot_mode`：单窗截图 / 并排截图 / 整屏截图 / 已有截图直接插入；可用 `screenshot-choices` 展示四项，用 `set-setting --key screenshot_mode --value ...` 写入。只要 screenshot 已开启而方式未选（不管是模板检测还是用户后来手动开启），就调用 `screenshot-mode-question draft.json` 补上确认题（幂等）。之后用 `screenshot-apply` 自动按选择完成抓取/取图、PNG 校验与嵌入。
 
 `embed-png` 把截图/PNG 以嵌入型图片（inline，居中）追加到 table_cell part 末尾，可多次 `--image`；只支持 table_cell，body 段落目标会明确拒绝。
 

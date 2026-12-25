@@ -14,7 +14,7 @@ def _top_item(pairs):
 def resolve_defaults(contract):
     regions = contract.get("regions", [])
     all_text = "\n".join(r.get("text", "") for r in regions)
-    has_screenshot = "截图" in all_text or "运行结果" in all_text
+    has_screenshot = any(k in all_text for k in ("截图", "截屏", "运行结果"))
     has_flowchart = "流程图" in all_text
     hints = contract.get("typography_hints", {})
     fonts = hints.get("eastAsia_ascii_fonts", [])

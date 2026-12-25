@@ -8,6 +8,8 @@ import ctypes
 from ctypes import wintypes
 import os
 from pathlib import Path
+import subprocess
+import time
 
 
 def is_supported():
@@ -147,7 +149,116 @@ def _resolve_recipe_window(spec):
     return matches[0]["hwnd"]
 
 
-def capture_recipe(recipe, out_path=None):
+def _looks_blank_bgra(data, width, height):
+    """Heuristic: PrintWindow often returns all-black for console/DirectX windows."""
+    total = dark = 0
+    lo, hi = 255, 0
+    distinct = set()
+    step = max(1, min(width, height) // 48)
+    for y in range(0, height, step):
+        for x in range(0, width, step):
+            i = (y * width + x) * 4
+            b, g, r = data[i], data[i + 1], data[i + 2]
+            total += 1
+            v = (r, g, b)
+            distinct.add(v)
+            mn, mx = min(v), max(v)
+            lo, hi = min(lo, mn), max(hi, mx)
+            if r < 8 and g < 8 and b < 8:
+                dark += 1
+    if total == 0:
+        return True
+    if len(distinct) <= 2 and hi - lo < 8:
+        return True
+    return dark / total > 0.999
+
+
+def _capture_window_screen(hwnd, rect):
+    """Bring window forward briefly, screen-grab its rect, then restore focus."""
+    from . import win_capture
+    user32 = ctypes.windll.user32
+    previous = user32.GetForegroundWindow()
+    try:
+        user32.ShowWindow(int(hwnd), 9)  # SW_RESTORE
+        user32.SetForegroundWindow(int(hwnd))
+        user32.BringWindowToTop(int(hwnd))
+        time.sleep(0.2)
+        data, _w, _h = win_capture.grab(rect[0], rect[1],
+                                         rect[2] - rect[0], rect[3] - rect[1])
+        return data
+    finally:
+        if previous and int(previous) != int(hwnd):
+            user32.SetForegroundWindow(int(previous))
+
+
+def _stop_launches(launched):
+    for item in launched:
+        proc = item["proc"]
+        if item["spec"].get("terminate") and proc.poll() is None:
+            try:
+                proc.terminate()
+                proc.wait(timeout=3)
+            except OSError:
+                pass
+            except subprocess.TimeoutExpired:
+                proc.kill()
+                proc.wait(timeout=3)
+
+
+def _start_launches(recipe):
+    """Launch recipe.command entries; optional wait_for/wait_timeout_s/sleep_s."""
+    launched = []
+    for i, item in enumerate(recipe.get("launch") or []):
+        if isinstance(item, (list, tuple)):
+            spec = {"command": list(item)}
+        elif isinstance(item, str):
+            spec = {"command": [item]}
+        else:
+            spec = dict(item)
+        command = spec.get("command")
+        if not command:
+            raise ValueError("launch[%d] 缺少 command" % i)
+        flags = subprocess.CREATE_NEW_CONSOLE if (spec.get("new_console") and os.name == "nt") else 0
+        proc = subprocess.Popen(command, cwd=spec.get("cwd"), creationflags=flags)
+        entry = {"proc": proc, "spec": spec, "pid": proc.pid,
+                 "command": command if isinstance(command, str) else list(command)}
+        launched.append(entry)
+        if spec.get("wait"):
+            try:
+                rc = proc.wait(timeout=float(spec.get("wait_timeout_s", 60)))
+            except subprocess.TimeoutExpired:
+                proc.terminate()
+                _stop_launches(launched)
+                raise RuntimeError("launch[%d] 命令执行超时" % i)
+            if rc != 0:
+                _stop_launches(launched)
+                raise RuntimeError("launch[%d] 命令退出码 %d" % (i, rc))
+        wait = spec.get("wait_for")
+        if wait:
+            title = wait if isinstance(wait, str) else (wait or {}).get("title_contains")
+            if title:
+                deadline = time.time() + float(spec.get("wait_timeout_s", 20))
+                matched = False
+                while time.time() < deadline:
+                    if find_windows(title):
+                        matched = True
+                        break
+                    time.sleep(0.2)
+                if not matched:
+                    if proc.poll() is None:
+                        proc.terminate()
+                        try:
+                            proc.wait(timeout=3)
+                        except subprocess.TimeoutExpired:
+                            proc.kill()
+                    _stop_launches(launched)
+                    raise RuntimeError("launch[%d] 等待窗口超时：%r" % (i, title))
+        if spec.get("sleep_s"):
+            time.sleep(float(spec["sleep_s"]))
+    return launched
+
+
+def _capture_recipe_impl(recipe, out_path=None):
     """Capture one or more windows and compose them into one PNG.
 
     recipe JSON shape::
@@ -159,9 +270,11 @@ def capture_recipe(recipe, out_path=None):
          "layout": "horizontal", "gap_px": 12,
          "background": [255, 255, 255], "gap_color": [200, 200, 200]}
 
-    Window method: "print" (PrintWindow, default) or "screen" (screen rectangle;
-    windows must not overlap if visible correctness matters). ``crop`` is
-    window-relative [x,y,w,h].
+    Window method: "auto" (PrintWindow, falling back to screen when the result
+    is blank/black; default), "print", or "screen". ``crop`` is window-relative
+    [x,y,w,h]. Top-level ``launch`` can start IDE/console commands; each may
+    declare ``wait_for`` (unique title fragment), ``wait_timeout_s``,
+    ``sleep_s``, ``new_console`` and ``terminate``.
     """
     _require_windows()
     from . import win_capture
@@ -180,18 +293,22 @@ def capture_recipe(recipe, out_path=None):
         width, height = rect[2] - rect[0], rect[3] - rect[1]
         if width <= 0 or height <= 0:
             raise ValueError("窗口尺寸无效：%dx%d (hwnd=%s)" % (width, height, hwnd))
-        method = str(spec.get("method", "print")).lower()
-        if method == "print":
+        method = str(spec.get("method", "auto")).lower()
+        used_method = method
+        if method in ("print", "auto"):
             data = win_capture.grab_window(hwnd, width, height)
+            if method == "auto" and _looks_blank_bgra(data, width, height):
+                data = _capture_window_screen(hwnd, rect)
+                used_method = "screen(auto)"
         elif method == "screen":
             data, _grab_w, _grab_h = win_capture.grab(rect[0], rect[1], width, height)
         else:
-            raise ValueError("窗口 method 只能是 print 或 screen：%r" % method)
+            raise ValueError("窗口 method 只能是 auto / print / screen：%r" % method)
         if spec.get("crop") is not None:
             data, width, height = _crop_bgra(data, width, height, spec["crop"])
         shots.append({"name": spec.get("name") or "window%d" % i,
                       "hwnd": hwnd, "width": width, "height": height,
-                      "data": data})
+                      "data": data, "method_used": used_method})
     bg = bytes(int(v) for v in recipe.get("background", [255, 255, 255]))
     gap_color = bytes(int(v) for v in recipe.get("gap_color", [200, 200, 200]))
     gap = int(recipe.get("gap_px", 12))
@@ -228,24 +345,37 @@ def capture_recipe(recipe, out_path=None):
             "windows": [{k: v for k, v in s.items() if k != "data"} for s in shots]}
 
 
+def capture_recipe(recipe, out_path=None):
+    """Capture a recipe, optionally launching the specified editor/console commands."""
+    launched = _start_launches(recipe)
+    try:
+        result = _capture_recipe_impl(recipe, out_path)
+        if launched:
+            result["launch"] = [{"pid": x["pid"], "command": x["command"]}
+                                 for x in launched]
+        return result
+    finally:
+        _stop_launches(launched)
+
+
 SCREENSHOT_MODES = [
     {"id": "single_window", "name": "单窗截图",
      "description": "代码和运行结果在同一个窗口内，直接截这个窗口。",
      "use_when": "IDE 在同一个窗口同时显示代码和终端/运行结果时。",
-     "next_steps": ["screenshot-list 找到窗口", "screenshot-window 或 screenshot-recipe（一个窗口）截图"]},
+     "next_steps": ["screenshot-list 找到窗口", "写 1 窗 recipe", "screenshot-apply --mode single_window --recipe ..."]},
     {"id": "side_by_side", "name": "并排截图",
      "description": "编辑器窗口 + 控制台窗口分别截图并左右拼接。",
      "use_when": "代码和运行结果分属两个窗口时（旧版 Code::Blocks、Dev-C++ 等）。",
-     "next_steps": ["打开两个窗口", "screenshot-list 获取 hwnd/标题",
-                    "screenshot-recipe 设置两个 window 与 layout=horizontal"]},
+     "next_steps": ["打开/launch 两个窗口", "screenshot-list 获取 hwnd/标题",
+                    "写 2 窗 recipe", "screenshot-apply --mode side_by_side --recipe ..."]},
     {"id": "full_screen", "name": "整屏截图",
      "description": "截取整个主屏幕。",
      "use_when": "需要保留桌面上下文、或多个窗口布局已摆好时。",
-     "next_steps": ["用户明确同意后使用 screenshot-screen"]},
+     "next_steps": ["用户明确同意后", "screenshot-apply --mode full_screen"]},
     {"id": "existing_file", "name": "已有截图直接插入",
      "description": "使用用户已有的 PNG 截图，不再重新截屏。",
      "use_when": "用户已有符合条件的截图。",
-     "next_steps": ["记录文件路径，验证 PNG", "embed-png 写入报告"]},
+     "next_steps": ["记录文件路径", "screenshot-apply --mode existing_file --image ..."]},
 ]
 
 

@@ -1,11 +1,11 @@
 ---
 name: lab-report-skill
-description: 通用实验报告生成 Skill。第一次使用时学习用户上传的 Word 模板、可填部分、字体行距、截图/流程图选项和少量正式表达偏好；保存到本地档案，后续同一模板直接复用。支持任意课程的实验报告或课程设计，不限于数据结构。当用户要求写实验报告、课程设计报告，或上传新的报告模板时使用。这是 v0.25.0 原型：模板解析、默认设置、草稿/确认/设置与部分编辑/样品预览与修订确认/保存档案、档案修改/生命周期/历史回滚、后续使用回显与样式变更检测、填充计划、通用 DOCX 填充器与字体行距应用、内容级审计、渲染后验证、接入渲染的范围感知 deai、流程图渲染/嵌入与资产计划、Windows 截屏与通用截图配方/截图方式选择、PNG 嵌入、Code::Blocks 自动截图适配和一键 generate 管线已实现，并用化学实验报告模板做了非数据结构端到端验证；完整领域适配仍在开发中。
-version: "0.25.0"
+description: 通用实验报告生成 Skill。第一次使用时学习用户上传的 Word 模板、可填部分、字体行距、截图/流程图选项和少量正式表达偏好；保存到本地档案，后续同一模板直接复用。支持任意课程的实验报告或课程设计，不限于数据结构。当用户要求写实验报告、课程设计报告，或上传新的报告模板时使用。这是 v0.26.0 原型：模板解析、默认设置、草稿/确认/设置与部分编辑/样品预览与修订确认/保存档案、档案修改/生命周期/历史回滚、后续使用回显与样式变更检测、填充计划、通用 DOCX 填充器与字体行距应用、内容级审计、渲染后验证、接入渲染的范围感知 deai、流程图渲染/嵌入与资产计划、Windows 截屏与通用截图配方/截图方式选择/统一截图流程、PNG 嵌入、Code::Blocks 自动截图适配和一键 generate 管线已实现，并用化学实验报告模板做了非数据结构端到端验证；完整领域适配仍在开发中。
+version: "0.26.0"
 license: MIT
 ---
 
-# 通用实验报告 Skill（v0.25.0 原型）
+# 通用实验报告 Skill（v0.26.0 原型）
 
 完整设计以 `docs/通用实验报告Skill设计方案.md` 为准。该文件记录首次学习、默认优先、低置信度确认、部分填充、文字换行、代码边框、学术风格、开放章节、去 AI 痕迹和实现路线。
 
@@ -145,12 +145,13 @@ license: MIT
 
   先运行 `python core/cli.py flowchart-check flowchart_spec.json`，只有 `ok=true` 才嵌入。可先运行 `python core/cli.py asset-plan contract.json settings.json --flowchart-spec flowchart_spec.json` 查看资产计划；`needs_spec`、`needs_target`、`needs_provider` 等状态必须如实告知用户。当前嵌入只支持 `table_cell` 定位的 part；如果目标是段落，需要先让用户确认放到哪个表格部分或暂不外嵌。
 
-- 截图（若用户启用/模板要求）：`asset-plan` 在 Windows 上返回 `needs_capture` 时，先确认用户已打开目标窗口，再：
+- 截图（若用户启用/模板要求）：
 
-  先按截图要求让用户选方式（来自 `screenshot_mode` 设置；模板含截图要求时 `create_draft` 会自动生成这道确认题）：
+  先让用户选截图方式，不能静默假设。模板有“截图/截屏/运行结果”等文字时 `create_draft` 会自动生成确认题；用户后来才 `set-setting ... screenshot auto` 或主动要求截图时，用 `screenshot-mode-question` 补问（幂等，不看模板文字，只看 `screenshot=auto` 且 `screenshot_mode=unset`）：
 
   ```bash
   python core/cli.py screenshot-choices
+  python core/cli.py screenshot-mode-question draft.json
   python core/cli.py set-setting draft.json --key screenshot_mode --value single_window
   ```
 
@@ -158,16 +159,56 @@ license: MIT
   - `side_by_side`：编辑器 + 控制台两窗口拼接；
   - `full_screen`：整屏截图；
   - `existing_file`：用户已有截图直接插入。
-  未选择时 `asset-plan` 返回 `needs_mode`；选择 `existing_file` 但没给文件时返回 `needs_screenshot_file`。
+
+  未选择时 `asset-plan` 返回 `needs_mode`；`existing_file` 但没给文件返回 `needs_screenshot_file`；需要抓取时返回 `needs_capture`。
+
+  **推荐用统一命令完成“截图→校验→嵌入”**：
+
+  ```bash
+  python core/cli.py screenshot-apply --docx report.docx --contract contract_with_parts.json \
+    --part part_003 --draft draft.json --recipe shot_recipe.json \
+    --out report_with_shot.docx
+  ```
+
+  - `single_window`：`recipe.windows` 必须 1 个窗口；
+  - `side_by_side`：`recipe.windows` 必须 2 个窗口（编辑器+输出）；
+  - `full_screen`：不需要 recipe；使用 `screenshot-screen` 能力；
+  - `existing_file`：用 `--image <png>`（可重复），不抓屏。
+  可用 `--mode` 直接指定并覆盖 `--draft` 中的选择；`--image-out` 指定截图保存位置；`--out` 省略时原子写回 docx。PNG 会先校验，再通过 `embed-png` 同样的机制追加到 table_cell part。
+
+  截图配方 `shot_recipe.json` 是任意软件通用的；`launch` 可配置启动 IDE/控制台命令并等待窗口，`windows` 负责定位和拼接：
+
+  ```json
+  {
+    "launch": [
+      {"command": ["g++", "main.cpp", "-o", "main.exe"], "cwd": "<源码目录>", "wait": true},
+      {"command": ["cmd.exe", "/K", "title my-console & main.exe"],
+       "cwd": "<源码目录>", "new_console": true, "wait_for": "my-console",
+       "sleep_s": 0.8, "terminate": true},
+      {"command": ["code", "-n", "main.cpp"], "cwd": "<源码目录>"}
+    ],
+    "windows": [
+      {"name": "editor", "title_contains": "main.cpp - Visual Studio Code"},
+      {"name": "output", "title_contains": "my-console"}
+    ],
+    "layout": "horizontal",
+    "gap_px": 12
+  }
+  ```
+
+  `launch[]` 的 `command` 是启动命令列表，可选 `cwd`、`wait`（等命令结束，编译/脚本用，非零退出即报错）、`new_console`、`wait_for`（唯一标题片段）、`wait_timeout_s`、`sleep_s`、`terminate`（只结束自己启动且标记的进程）。命令因软件/安装路径而异，需按用户环境填写或让其先打开窗口；没有内置每个 IDE 的自动点菜单/快捷键。`windows[]` 可用 `title_contains`（必须唯一）或 `hwnd`，可加窗口内 `crop: [x,y,w,h]`；`method` 默认 `auto`：先 PrintWindow，结果疑似黑屏/纯色时自动回退到 screen 抓取（临时前置目标窗口，可能抢一下焦点）；也可显式 `print`/`screen`。多窗口按 `horizontal`/`vertical` 拼接，`gap_px` 控间隔。
+
+  手工分步仍是低层入口：
 
   ```bash
   python core/cli.py screenshot-list --title-contains "Code::Blocks"
   python core/cli.py screenshot-window --title-contains "<唯一窗口标题片段>" --out run.png
-  # 或
-  python core/cli.py screenshot-window --hwnd <hwnd> --out run.png
+  python core/cli.py screenshot-recipe shot_recipe.json --out run.png
+  python core/cli.py embed-png --docx report.docx --contract contract_with_parts.json \
+    --part part_003 --image run.png --width 280 --out report_with_shot.docx
   ```
 
-  这是低层抓取，不会自动启动 IDE 或伪造截图。对 C++/Code::Blocks 课程，若 Windows 装有 Code::Blocks 17 + 自带 MinGW 且源码目录纯 ASCII，先检查再运行自动编译+成对截图：
+  `embed-png` 目前只支持 table_cell part；可多次 `--image`。`screenshot-screen` / `screenshot-rect` 仅在用户明确要求时使用。对 C++/Code::Blocks 课程，若 Windows 装有 Code::Blocks 17 + 自带 MinGW 且源码目录纯 ASCII，也可用：
 
   ```bash
   python core/cli.py codeblocks-env
@@ -175,41 +216,12 @@ license: MIT
     --out-dir shots --name exp1-1-1 --job exp1-1-1
   ```
 
-  环境不可用（codeblocks-env != 0）时如实告知用户，不伪造截图。PNG 图片可通过下方 `embed-png` 嵌入 table_cell 部分。`screenshot-screen` / `screenshot-rect` 仅在用户明确要求时使用。
-
-  其他编程软件（VS Code、Dev-C++、Visual Studio 等）不写专用自动化脚本，用通用截图配方；用户先让编辑器/终端显示源码与运行结果，例如：
-
-  ```json
-  {
-    "windows": [
-      {"name": "editor", "title_contains": "main.cpp - Visual Studio Code"},
-      {"name": "output", "title_contains": "main.exe", "method": "screen"}
-    ],
-    "layout": "horizontal",
-    "gap_px": 12
-  }
-  ```
-
-  ```bash
-  python core/cli.py screenshot-list --title-contains "Visual Studio Code"
-  python core/cli.py screenshot-recipe shot_recipe.json --out run.png
-  ```
-
-  `windows[]` 可用 `title_contains`（必须唯一）或 `hwnd`；可加窗口内 `crop: [x,y,w,h]`；`method` 默认 `print`，终端/控制台等 PrintWindow 抓不到时用 `screen`（要求窗口未被遮挡）。多窗口按 `horizontal`/`vertical` 拼接，`gap_px` 控间隔。此方案不自动启动其他 IDE，但截图和拼接是真实的。
-
-  若要放入报告，用 PNG 嵌入（目前只支持 table_cell part）：
-
-  ```bash
-  python core/cli.py embed-png --docx report.docx --contract contract_with_parts.json \
-    --part part_003 --image run.png --width 280 --out report_with_shot.docx
-  ```
-
-  图片会以居中的嵌入型（inline）段落追加到该 part 末尾；可多次 `--image`。不传 `--out` 时原子写回原 docx。
+  `codeblocks-env` 返回不可用时如实告知用户，不伪造截图；其他 IDE 用上面的 `launch` + `windows` 配方或人工截图。
 
 ## 领域能力
 
 - 数据结构课程：如用户任务是平顶山学院数据结构实验 1–4，可沿用 `domains/pdsu-data-structures/SKILL.md` 的完整专用流程（自动填充、流程图、运行截图）。
-- 其他课程：通用核心的 `template_parser`、`settings_resolver`、`onboarding`、`fill_planner`、`profile_store`、`renderer` 已可提供模板解析、首次学习草稿/保存和部分填充；截图/流程图适配与完整对话向导尚待实现，实施前不要虚假声称已生成成品。
+- 其他课程：通用核心的 `template_parser`、`settings_resolver`、`onboarding`、`fill_planner`、`profile_store`、`renderer` 以及截图/流程图资产、PNG 嵌入、generate 管线已可用；完整自动对话向导仍由 Agent 驱动，实施前不要虚假声称已生成成品。
 
 ## 当前原型可运行的命令
 
@@ -250,6 +262,8 @@ python core/cli.py screenshot-list --title-contains "Code::Blocks"
 python core/cli.py screenshot-window --title-contains "<窗口标题片段>" --out run.png
 python core/cli.py screenshot-recipe shot_recipe.json --out run.png
 python core/cli.py screenshot-choices
+python core/cli.py screenshot-mode-question draft.json
+python core/cli.py screenshot-apply --docx report.docx --contract contract_with_parts.json --part part_003 --draft draft.json --recipe shot_recipe.json --out report_with_shot.docx
 python core/cli.py embed-png --docx report.docx --contract contract_with_parts.json --part part_003 --image run.png --out report_with_shot.docx
 python core/cli.py codeblocks-env
 python core/cli.py codeblocks-capture --src-dir <ASCII源码目录> --bin-dir bin --out-dir shots --name <name> --job <name>

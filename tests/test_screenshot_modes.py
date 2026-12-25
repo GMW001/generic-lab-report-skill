@@ -10,7 +10,9 @@ sys.path.insert(0, str(ROOT))
 from core.onboarding import (  # noqa: E402
     answer_confirmation,
     create_draft,
+    ensure_screenshot_mode_question,
     pending_confirmations,
+    set_setting,
 )
 from core.screenshots import screenshot_choices  # noqa: E402
 from core.template_parser import inspect_template  # noqa: E402
@@ -47,6 +49,22 @@ class ScreenshotModeChoiceTests(unittest.TestCase):
         self.assertEqual(question["setting_value"], "side_by_side")
         answer_confirmation(draft, question["id"])
         self.assertEqual(draft["settings"]["screenshot_mode"]["value"], "side_by_side")
+
+    def test_ensure_question_when_screenshot_enabled_later(self):
+        generic = ROOT / "tests" / "fixtures" / "generic_chemistry_template.docx"
+        c = inspect_template(generic)
+        region_ids = [r["id"] for r in c["regions"] if r["type"] == "table_cell"]
+        draft = create_draft(generic, "化学", "实验报告", user="测试", region_ids=region_ids)
+        self.assertEqual(draft["settings"]["screenshot"]["value"], "off")
+        self.assertIsNone(ensure_screenshot_mode_question(draft))
+        set_setting(draft, "screenshot", "auto")
+        qid = ensure_screenshot_mode_question(draft)
+        self.assertIsNotNone(qid)
+        self.assertEqual(ensure_screenshot_mode_question(draft), qid)
+        self.assertTrue(any(q["target"] == "screenshot_mode" for q in pending_confirmations(draft)))
+        answer_confirmation(draft, qid)
+        self.assertEqual(draft["settings"]["screenshot_mode"]["value"], "side_by_side")
+        self.assertIsNone(ensure_screenshot_mode_question(draft))
 
 
 if __name__ == "__main__":

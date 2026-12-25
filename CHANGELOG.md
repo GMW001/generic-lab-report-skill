@@ -1,5 +1,18 @@
 # 更新记录
 
+## 0.26.0（2026-12-26）
+
+- 新增统一截图流程 `core/screenshot_apply.py`（`apply_screenshot` / CLI `screenshot-apply`）：
+  - 从 `--draft` 读取 `settings.screenshot_mode.value` 或 `--mode` 指定；未选则明确报错；
+  - `single_window` / `side_by_side` 校验 recipe 窗口数（1 / 2）后抓取；`full_screen` 整屏抓取；`existing_file` 使用 `--image`；统一校验 PNG 后直接 `embed_pngs`，可用 `--image-out` / `--out`；
+- 通用截图配方增强：
+  - `method` 默认 `auto`：PrintWindow 结果疑似黑屏/空白（逐像素抽样判定）时自动回退 screen 抓取，临时前置目标窗口并在抓取后恢复前台；
+  - 顶层 `launch[]`：可配置 `command` / `cwd` / `wait`（等命令结束并检查退出码）/ `new_console` / `wait_for` / `wait_timeout_s` / `sleep_s` / `terminate`，用于通用启动任意 IDE 或控制台并等待窗口；只结束自己启动且标记 `terminate` 的进程；
+- 截图方式选择补问：
+  - 新增 `ensure_screenshot_mode_question(draft)` 与 CLI `screenshot-mode-question draft.json`：只要 `screenshot=auto` 且 `screenshot_mode=unset` 就幂等生成/复用确认题；不依赖模板关键词；
+  - 模板触发词增加“截屏”；`create_draft` 继续自动调用；
+- 新增 9 项测试（统一截图流程 5、launch/auto/wait 3、补问 1）；单元测试共 95 项通过。
+
 ## 0.25.0（2026-12-25）
 
 - 档案历史与回滚：

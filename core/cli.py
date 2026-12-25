@@ -37,6 +37,7 @@ from core.screenshots import (  # noqa: E402
 from core.image_embed import embed_pngs  # noqa: E402
 from core.codeblocks import check_environment, compile_and_capture  # noqa: E402
 from core.pipeline import generate_report  # noqa: E402
+from core.screenshot_apply import apply_screenshot  # noqa: E402
 from core.profile_store import ProfileStore, default_profiles_root  # noqa: E402
 from core.onboarding import (  # noqa: E402
     accept_draft,
@@ -45,6 +46,7 @@ from core.onboarding import (  # noqa: E402
     answer_confirmation,
     approve_sample,
     create_draft,
+    ensure_screenshot_mode_question,
     finalize_draft,
     get_part_items,
     get_setting_items,
@@ -305,6 +307,21 @@ def main(argv=None):
     p.add_argument("--out", help="输出路径；也可写在 recipe.out")
 
     p = sub.add_parser("screenshot-choices", help="列出四种截图方式（让用户选择，不自动替用户决定）")
+
+    p = sub.add_parser("screenshot-mode-question", help="screenshot 开启但截图方式未选时，给草稿添加确认题")
+    p.add_argument("draft")
+
+    p = sub.add_parser("screenshot-apply", help="按 screenshot_mode 完成 截图/已有图 → 校验 → 嵌入 docx")
+    p.add_argument("--docx", required=True)
+    p.add_argument("--contract", required=True)
+    p.add_argument("--part", required=True)
+    p.add_argument("--draft", help="从该草稿的 settings.screenshot_mode.value 读取方式")
+    p.add_argument("--mode", choices=["single_window", "side_by_side", "full_screen", "existing_file"])
+    p.add_argument("--recipe", help="single_window/side_by_side 的 recipe JSON")
+    p.add_argument("--image", action="append", default=[], help="existing_file 的 PNG，可重复")
+    p.add_argument("--image-out", help="可选：截图 PNG 输出路径")
+    p.add_argument("--out", help="可选：输出 docx（省略则原地替换）")
+    p.add_argument("--width", type=float, default=280.0)
 
     p = sub.add_parser("embed-png", help="把一张或多张 PNG 以嵌入型图片追加到 table_cell part")
     p.add_argument("--docx", required=True)
@@ -625,6 +642,28 @@ def main(argv=None):
         return 0
     elif args.command == "screenshot-choices":
         result = screenshot_choices()
+    elif args.command == "screenshot-mode-question":
+        draft = load_draft(args.draft)
+        qid = ensure_screenshot_mode_question(draft)
+        save_draft(draft, args.draft)
+        print(json.dumps({"question_id": qid, "summary_lines": draft["summary_lines"]},
+                         ensure_ascii=False, indent=2))
+        return 0
+    elif args.command == "screenshot-apply":
+        contract = _read_json(args.contract)
+        mode = args.mode
+        if args.draft and not mode:
+            draft = _read_json(args.draft)
+            mode = draft.get("settings", {}).get("screenshot_mode", {}).get("value")
+        if not mode or mode in ("unset", "auto"):
+            ap.error("还没有选择截图方式：先运行 screenshot-choices 并写入 screenshot_mode")
+        recipe = _read_json(args.recipe) if args.recipe else None
+        result = apply_screenshot(args.docx, contract, args.part, mode,
+                                  out_path=args.out, images=args.image,
+                                  recipe=recipe, image_out=args.image_out,
+                                  width_pt=args.width)
+        print(json.dumps(result, ensure_ascii=False, indent=2))
+        return 0
     elif args.command == "embed-png":
         contract = _read_json(args.contract)
         result = embed_pngs(args.docx, contract, args.part, args.image,

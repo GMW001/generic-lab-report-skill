@@ -471,6 +471,29 @@ def add_confirmation(draft, question, recommendation, target=None, impact=None,
     return qid
 
 
+def ensure_screenshot_mode_question(draft):
+    """Add a screenshot_mode question whenever screenshots are enabled but mode is unset.
+
+    Returns existing/new question id, or None if not needed.
+    """
+    settings = draft.get("settings", {})
+    if settings.get("screenshot", {}).get("value") != "auto":
+        return None
+    if settings.get("screenshot_mode", {}).get("value") not in (None, "", "unset", "auto"):
+        return None
+    for q in draft.get("needs_confirmation", []):
+        if q.get("target") == "screenshot_mode" and q.get("status", "pending") == "pending":
+            return q.get("id")
+    return add_confirmation(
+        draft,
+        "模板或样例提到了运行截图。请选择截图方式：单窗截图 / 并排截图 / 整屏截图 / 已有截图直接插入。",
+        "并排截图（编辑器 + 控制台两窗口拼接）",
+        target="screenshot_mode",
+        impact="运行截图方式",
+        setting_value="side_by_side",
+    )
+
+
 def _apply_confirmation_setting(draft, q, answer):
     target = q.get("target")
     if target not in draft.get("settings", {}):
@@ -644,14 +667,7 @@ def create_draft(template_path, course, report_type, user="default",
     }
     draft["summary_lines"] = build_summary_lines(draft)
     if draft["settings"].get("screenshot", {}).get("value") == "auto":
-        add_confirmation(
-            draft,
-            "模板或样例提到了运行截图。请选择截图方式：单窗截图 / 并排截图 / 整屏截图 / 已有截图直接插入。",
-            "并排截图（编辑器 + 控制台两窗口拼接）",
-            target="screenshot_mode",
-            impact="运行截图方式",
-            setting_value="side_by_side",
-        )
+        ensure_screenshot_mode_question(draft)
     if automatic_selection:
         add_confirmation(
             draft,

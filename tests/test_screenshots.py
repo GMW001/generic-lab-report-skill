@@ -2,6 +2,7 @@
 import os
 import shutil
 import sys
+import time
 import unittest
 import uuid
 from pathlib import Path
@@ -10,6 +11,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
 from core.screenshots import (  # noqa: E402
+    _looks_blank_bgra,
     capture_recipe,
     capture_window_by_title,
     is_supported,
@@ -109,6 +111,63 @@ class ScreenshotTests(unittest.TestCase):
             self.assertEqual(png_size(out), (60, 40 + 30 + 6))
         finally:
             root.destroy()
+
+    def test_blank_detection_for_auto_screen_fallback(self):
+        self.assertTrue(_looks_blank_bgra(b"\x00" * (10 * 10 * 4), 10, 10))
+        self.assertTrue(_looks_blank_bgra(b"\xff" * (10 * 10 * 4), 10, 10))
+        varied = (b"\x00\x00\xff\xff" * 50) + (b"\xff\xff\x00\xff" * 50)
+        self.assertFalse(_looks_blank_bgra(varied, 10, 10))
+
+    def test_recipe_can_launch_own_window_and_clean_it_up(self):
+        title = "lab-launched-window-" + uuid.uuid4().hex[:10]
+        script = self.tmp / "window.py"
+        script.write_text(
+            "import tkinter as tk\n"
+            "root = tk.Tk()\n"
+            "root.title(%r)\n"
+            "root.geometry('220x100+150+150')\n"
+            "tk.Label(root, text='launch ok', bg='#336699', fg='white').pack()\n"
+            "root.mainloop()\n" % title,
+            encoding="utf-8")
+        out = self.tmp / "launched.png"
+        result = capture_recipe({
+            "launch": [{"command": [sys.executable, str(script)],
+                        "wait_for": title, "wait_timeout_s": 10,
+                        "terminate": True}],
+            "windows": [{"title_contains": title}],
+        }, out)
+        self.assertTrue(out.is_file())
+        self.assertEqual(len(result["launch"]), 1)
+        deadline = time.time() + 4
+        while time.time() < deadline and any(w["title"] == title for w in list_windows()):
+            time.sleep(0.1)
+        self.assertFalse(any(w["title"] == title for w in list_windows()))
+
+    def test_launch_wait_finishes_before_next_step(self):
+        marker = self.tmp / "compiled.txt"
+        marker_script = self.tmp / "mark.py"
+        marker_script.write_text(
+            "import pathlib, sys\npathlib.Path(sys.argv[1]).write_text('done', encoding='utf-8')\n",
+            encoding="utf-8")
+        title = "lab-wait-window-" + uuid.uuid4().hex[:10]
+        window_script = self.tmp / "wait_window.py"
+        window_script.write_text(
+            "import tkinter as tk\n"
+            "root = tk.Tk()\n"
+            "root.title(%r)\n"
+            "root.geometry('200x90+140+140')\n"
+            "root.mainloop()\n" % title, encoding="utf-8")
+        result = capture_recipe({
+            "launch": [
+                {"command": [sys.executable, str(marker_script), str(marker)], "wait": True},
+                {"command": [sys.executable, str(window_script)],
+                 "wait_for": title, "terminate": True},
+            ],
+            "windows": [{"title_contains": title}],
+        }, self.tmp / "wait.png")
+        self.assertTrue(marker.is_file())
+        self.assertEqual(marker.read_text(encoding="utf-8"), "done")
+        self.assertEqual(len(result["launch"]), 2)
 
 
 if __name__ == "__main__":

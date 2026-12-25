@@ -243,7 +243,8 @@ def plan_assets(contract, settings, flowchart_spec=None, screenshots=None, targe
                 if os.name == "nt":
                     item["status"] = "needs_capture"
                     item["provider"] = "core.screenshots.capture_window"
-                    item["message"] = "先打开目标窗口，用 screenshot-window 截图后提供图片路径；核心不会伪造截图"
+                    item["message"] = ("先打开/launch 目标窗口并写 recipe，再用 screenshot-apply 按 screenshot_mode 抓取并嵌入；"
+                                       "也可用 screenshot-window + embed-png 手工分步")
                 else:
                     item["status"] = "needs_provider"
                     item["message"] = "当前平台没有窗口截图 provider；需领域包或用户提供图片"
