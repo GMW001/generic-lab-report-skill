@@ -15,6 +15,7 @@ from core.settings_resolver import resolve_defaults  # noqa: E402
 from core.fill_planner import resolve_fill_request  # noqa: E402
 from core.contract_tools import make_parts  # noqa: E402
 from core.renderer import render_document  # noqa: E402
+from core.validators import verify_render  # noqa: E402
 from core.onboarding import (  # noqa: E402
     accept_draft,
     create_draft,
@@ -80,6 +81,13 @@ def main(argv=None):
     p.add_argument("draft")
     p.add_argument("--profiles-root")
 
+    p = sub.add_parser("verify", help="验证渲染结果只改选中区域、换行合规、无占位符")
+    p.add_argument("template")
+    p.add_argument("rendered")
+    p.add_argument("contract")
+    p.add_argument("--only", help="本次选中的 part id，逗号分隔；默认全部 fillable")
+    p.add_argument("--report", help="把验证报告写成 JSON 文件")
+
     args = ap.parse_args(argv)
     if args.command == "inspect":
         result = inspect_template(args.template)
@@ -123,6 +131,15 @@ def main(argv=None):
         result = finalize_draft(load_draft(args.draft), args.profiles_root)
         print(json.dumps(result, ensure_ascii=False, indent=2))
         return 0
+    elif args.command == "verify":
+        contract = _read_json(args.contract)
+        selected = [x.strip() for x in args.only.split(",") if x.strip()] if args.only else None
+        result = verify_render(args.template, args.rendered, contract, selected)
+        text = json.dumps(result, ensure_ascii=False, indent=2) + "\n"
+        if args.report:
+            Path(args.report).write_text(text, encoding="utf-8")
+        print(text, end="")
+        return 0 if result["ok"] else 2
     text = json.dumps(result, ensure_ascii=False, indent=2) + "\n"
     if args.out:
         Path(args.out).write_text(text, encoding="utf-8")

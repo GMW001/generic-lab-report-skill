@@ -1,11 +1,11 @@
 ---
 name: lab-report-skill
-description: 通用实验报告生成 Skill。第一次使用时学习用户上传的 Word 模板、可填部分、字体行距、截图/流程图选项和少量正式表达偏好；保存到本地档案，后续同一模板直接复用。支持任意课程的实验报告或课程设计，不限于数据结构。当用户要求写实验报告、课程设计报告，或上传新的报告模板时使用。这是 v0.3.0 原型：模板解析、默认设置、草稿/接受/保存档案、填充计划、通用 DOCX 填充器已实现，完整首次学习对话与领域适配仍在开发中。
-version: "0.3.0"
+description: 通用实验报告生成 Skill。第一次使用时学习用户上传的 Word 模板、可填部分、字体行距、截图/流程图选项和少量正式表达偏好；保存到本地档案，后续同一模板直接复用。支持任意课程的实验报告或课程设计，不限于数据结构。当用户要求写实验报告、课程设计报告，或上传新的报告模板时使用。这是 v0.4.0 原型：模板解析、默认设置、草稿/接受/保存档案、填充计划、通用 DOCX 填充器和渲染后验证已实现，完整首次学习对话与领域适配仍在开发中。
+version: "0.4.0"
 license: MIT
 ---
 
-# 通用实验报告 Skill（v0.3.0 原型）
+# 通用实验报告 Skill（v0.4.0 原型）
 
 完整设计以 `docs/通用实验报告Skill设计方案.md` 为准。该文件记录首次学习、默认优先、低置信度确认、部分填充、文字换行、代码边框、学术风格、开放章节、去 AI 痕迹和实现路线。
 
@@ -66,6 +66,7 @@ python core/cli.py defaults contract.json --out defaults.json
 python core/cli.py parts contract.json --out contract_with_parts.json
 python core/cli.py plan contract.json --request "只填第 4、6 部分"
 python core/cli.py render <template.docx> contract_with_parts.json content.json --out out.docx
+python core/cli.py verify <template.docx> out.docx contract_with_parts.json
 python core/cli.py lookup <template.docx> --course <课程> --report-type <报告类型>
 python core/cli.py draft <template.docx> --course <课程> --report-type <报告类型> --ids <region...> --out draft.json
 python core/cli.py accept draft.json
@@ -74,3 +75,5 @@ python -m unittest discover -s tests -v
 ```
 
 `plan` 需要 `contract_with_parts.json` 里有用户确认过的 `parts`（`id`、`display_no`、`label`、`aliases`、`fillable`）；`inspect` 输出的是候选区域，不能直接当成已确认的编号表。`render` 的 `content.json` 是 `{part_id: 文本或段落数组}`；它只写选中的 part，未选中的模板内容保持原样。
+
+渲染后运行 `verify`；`ok=true` 才可视为通过本阶段检查。它检查：非 `word/document.xml` 的 zip 部件未变、未选区域文字未变、选中区域没有 `{{...}}` 占位符、选中区域非空、每个编号条目独立成段（段落中不能出现两个 `1. ... 2. ...` 项）；验证失败时退出码为 2。
