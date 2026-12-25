@@ -31,6 +31,7 @@ from core.onboarding import (  # noqa: E402
     load_draft,
     lookup_profiles,
     request_sample_revision,
+    render_sample_preview,
     remove_part,
     save_draft,
     set_part,
@@ -133,6 +134,10 @@ def main(argv=None):
 
     p = sub.add_parser("approve-sample", help="记录用户已确认当前样品")
     p.add_argument("draft")
+
+    p = sub.add_parser("sample-preview", help="把样品 content（part_id 映射）按模板渲染成预览 DOCX")
+    p.add_argument("draft")
+    p.add_argument("--out", required=True)
 
     p = sub.add_parser("revise-sample", help="记录用户对样品不满意的意见，等待提交下一版")
     p.add_argument("draft")
@@ -312,6 +317,12 @@ def main(argv=None):
         print(json.dumps({"draft": args.draft, "status": sample["status"],
                           "approved_at": sample["approved_at"]},
                          ensure_ascii=False, indent=2))
+        return 0
+    elif args.command == "sample-preview":
+        draft = load_draft(args.draft)
+        result = render_sample_preview(draft, args.out)
+        save_draft(draft, args.draft)
+        print(json.dumps(result, ensure_ascii=False, indent=2))
         return 0
     elif args.command == "revise-sample":
         draft = load_draft(args.draft)

@@ -1,5 +1,13 @@
 # 更新记录
 
+## 0.13.0（2026-12-25）
+
+- 新增样品模板预览（`core/onboarding.py`）：
+  - `render_sample_preview(draft, out_path)`：将 `sample.content` 的 `{part_id: 文本或行数组}` 映射通过 `render_document` 套入模板，带当前 typography；记录 `sample.preview_path` / `preview_rendered_at`；
+  - 若 content 不是 part 映射，明确报错，不以纯文本假装套模板成功；
+  - CLI 新增 `sample-preview draft.json --out sample_preview.docx`；
+  - 新增 2 项测试（模板预览内容落盘、非映射拒绝）；单元测试共 53 项通过。
+
 ## 0.12.0（2026-12-25）
 
 - `core/cli.py` 的 `render` 新增 `--deai` 与 `--deai-report PATH`：

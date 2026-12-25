@@ -533,6 +533,36 @@ def approve_sample(draft):
     return sample
 
 
+def render_sample_preview(draft, out_path):
+    """Render draft["sample"]["content"] (part_id -> text) through the template.
+
+    The content must be a mapping of part ids; a plain snippet without part ids
+    cannot be placed into the DOCX by the generic renderer.
+    """
+    sample = draft.get("sample")
+    if not sample:
+        raise ValueError("还没有样品；请先 submit_sample")
+    content = sample.get("content")
+    if not isinstance(content, dict) or not content:
+        raise ValueError("样品 content 必须是非空的 {part_id: 文本或行数组} 映射，才能套模板预览")
+    parts = draft.get("contract", {}).get("parts", [])
+    known = {p["id"] for p in parts}
+    unknown = [pid for pid in content if pid not in known]
+    if unknown:
+        raise ValueError("样品 content 含未知 part id：%s" % "、".join(unknown))
+    template_path = Path(draft.get("template", {}).get("path", ""))
+    if not template_path.is_file():
+        raise FileNotFoundError("模板文件不存在：%s" % template_path)
+    from .renderer import render_document
+    typography = draft.get("settings", {}).get("typography", {}).get("value")
+    result = render_document(template_path, out_path, draft.get("contract", {}),
+                             parts, content, selected_ids=list(content.keys()),
+                             typography=typography)
+    sample["preview_path"] = str(Path(out_path).resolve())
+    sample["preview_rendered_at"] = _now()
+    return result
+
+
 def lookup_profiles(template_path, profile_root=None, course=None, report_type=None):
     """Check existing profiles using the template structural fingerprint."""
     c = inspect_template(template_path)

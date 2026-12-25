@@ -1,6 +1,6 @@
 # lab-report-skill
 
-通用实验报告生成 Skill 的新仓库（v0.12.0 原型）。
+通用实验报告生成 Skill 的新仓库（v0.13.0 原型）。
 
 目标：不再绑定数据结构课程。AI 从用户上传的模板学习版式、可填部分、字体行距、截图/流程图选项和少量正式表达偏好，保存到用户本地档案；后续同一模板直接复用。学术风格固定，个人文风弱化；只在与其他人的报告比较时做防雷同检查。
 
@@ -19,6 +19,7 @@
 - `core/onboarding.py`：首次学习草稿 `create_draft → load/save → 待确认事项 → accept_draft → finalize_draft`，以及按模板指纹查档案 `lookup_profiles`；低置信度项可用 `add_confirmation` 加入汇总卡，未确认时 `accept_draft` 会拒绝；`accept_draft(use_recommendations=True)` 对应“用户全部按推荐”；
 - 草稿设置可修改：`get_setting_items`、`set_setting`、`set_setting_by_index`；`fill_scope` 支持“只填第 X 部分”解析并写入档案 `fill_scope.json`，截图/流程图可切换 auto/off，全部修改记录在 `setting_changes`，设置汇总卡会重算；
 - 样品流程：`submit_sample` → 用户确认 → `approve_sample`；用户不满意时 `request_sample_revision` 记录反馈，下一版 revision 递增；`accept_draft`/`finalize_draft` 现在要求样品已 `approved`；样品的修改意见写入正式档案的 `feedback.jsonl`；
+- 样品预览：`render_sample_preview(draft, out_path)` / `sample-preview` 将 `sample.content`（必须是 `{part_id: 文本或行数组}` 映射）通过同一模板和当前 typography 渲染成 `sample_preview.docx`；在 `sample` 中写入 `preview_path`、`preview_rendered_at`；
 - 部分编辑：`get_part_items`、`set_part`、`add_part`、`remove_part`；可改 label、display_no、aliases、fillable、role、write_mode；display_no 冲突会拒绝；删除/改为不可填的部分会自动从已选填充范围移除（无剩余时回退为全部可填）；
 - 一致性门禁：修改设置、部分、或确认项导致设置变化时，已批准/待确认的样品变为 `stale`；必须重新 `sample → approve-sample` 才能 accept；
 - 样式指纹：`inspect_template` 额外输出 `style_fingerprint`（字体/字号/行距、页面设置、styles/theme/fontTable 定义）；后续 `use` 遇到同结构但样式变化的模板会返回 `status=style_changed`，不复用旧档案；
@@ -71,6 +72,7 @@ python core/cli.py part-set draft.json --id part_001 --label "实验方案" --di
 python core/cli.py part-add draft.json --region-id <region_id>
 python core/cli.py part-remove draft.json --id part_003
 python core/cli.py sample draft.json sample_content.json   # 提交一版样品
+python core/cli.py sample-preview draft.json --out sample_preview.docx
 python core/cli.py revise-sample draft.json --feedback "句子再短一些"
 python core/cli.py sample draft.json sample_v2.json        # 提交下一版样品
 python core/cli.py approve-sample draft.json               # 用户确认样品后
@@ -88,6 +90,8 @@ python -m unittest discover -s tests -v
 ```
 
 `inspect` 输出候选区域、结构指纹、样式指纹和样式线索；`parts` 和 `draft` 只生成草稿，未经用户确认不得当作正式编号表。`draft` 若不传 `--ids` 会自动把非空区域列为候选并生成一条待确认问题；低置信度项可用 `ask` 添加。`ask --setting-value` 可提供自然语言推荐对应的确切设置值；`answer` 的 target 是设置 key 时会自动应用答案到草稿设置，target 不是设置（如 `parts`）时只记录答案，需要自己用 `part-set`/`part-add`/`part-remove` 处理部分变更。`settings` 的编号是“设置编号”，与可填部分编号不同；如“只填第 2 部分”里的 2 指该模板中已确认的 `display_no`。`defaults` 生成默认设置和汇总文字；`render` 只填 JSON 中指定且有内容的部分。`verify` 成功退出码 0，有问题退出码 2；它还能检出“1. ... 2. ...”被合成一段的换行问题。**样品流程必须走 `sample → approve-sample`；用户反馈走 `revise-sample`。`accept_draft` 要求待确认事项清空、样品 approved，且样品未因设置/部分变更而 stale；`finalize` 同样拒绝未 accepted、有 pending 或样品未 approved 的草稿。** 用户档案默认写到 `LAB_REPORT_PROFILES_ROOT`，否则写到 `%LOCALAPPDATA%\lab-report-skill\profiles`（或在 Linux 的 XDG 数据目录）。
+
+样品要套模板出预览时，`sample content` 必须是 `{part_id: 文本或行数组}`；如果只是随便一个字符串，`submit_sample` 仍可记录，但 `sample-preview` 会要求 part 映射。
 
 后续使用 `use` 的状态为 `matched / no_profile / ambiguous / style_changed`。同一结构指纹但字体/字号/行距/页面设置等样式发生变更时返回 `style_changed`，不要直接复用旧档案；应让用户确认后重新学习。
 

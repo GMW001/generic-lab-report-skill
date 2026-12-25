@@ -20,6 +20,7 @@ from core.onboarding import (  # noqa: E402
     load_draft,
     lookup_profiles,
     pending_confirmations,
+    render_sample_preview,
     request_sample_revision,
     save_draft,
     set_setting,
@@ -224,6 +225,28 @@ class OnboardingTests(unittest.TestCase):
         lines = (folder / "feedback.jsonl").read_text(encoding="utf-8").splitlines()
         self.assertEqual(len(lines), 1)
         self.assertIn("句子再短一些", json.loads(lines[0])["text"])
+
+    def test_sample_preview_renders_docx_from_part_content(self):
+        draft = create_draft(SAMPLE, "数据结构", "实验报告", user="测试",
+                             region_ids=[self.region["id"]])
+        pid = draft["contract"]["parts"][0]["id"]
+        submit_sample(draft, {pid: ["预览标题", "预览正文。"]})
+        out = self.tmp / "sample_preview.docx"
+        result = render_sample_preview(draft, out)
+        self.assertTrue(out.is_file())
+        self.assertEqual(result["written_part_ids"], [pid])
+        after = inspect_template(out)
+        target = next(r for r in after["regions"] if r["locator"] == self.region["locator"])
+        self.assertEqual(target["text"], "预览标题\n预览正文。")
+        self.assertEqual(draft["sample"]["preview_path"], str(out.resolve()))
+        self.assertTrue(draft["sample"]["preview_rendered_at"])
+
+    def test_sample_preview_requires_part_mapping(self):
+        draft = create_draft(SAMPLE, "数据结构", "实验报告", user="测试",
+                             region_ids=[self.region["id"]])
+        submit_sample(draft, "只有一段纯文本")
+        with self.assertRaises(ValueError):
+            render_sample_preview(draft, self.tmp / "bad.docx")
 
 
 if __name__ == "__main__":

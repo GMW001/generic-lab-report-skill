@@ -1,11 +1,11 @@
 ---
 name: lab-report-skill
-description: 通用实验报告生成 Skill。第一次使用时学习用户上传的 Word 模板、可填部分、字体行距、截图/流程图选项和少量正式表达偏好；保存到本地档案，后续同一模板直接复用。支持任意课程的实验报告或课程设计，不限于数据结构。当用户要求写实验报告、课程设计报告，或上传新的报告模板时使用。这是 v0.12.0 原型：模板解析、默认设置、草稿/确认/设置与部分编辑/样品修订确认/保存档案、后续使用回显与样式变更检测、填充计划、通用 DOCX 填充器与字体行距应用、渲染后验证和接入渲染的范围感知 deai 已实现，完整领域适配仍在开发中。
-version: "0.12.0"
+description: 通用实验报告生成 Skill。第一次使用时学习用户上传的 Word 模板、可填部分、字体行距、截图/流程图选项和少量正式表达偏好；保存到本地档案，后续同一模板直接复用。支持任意课程的实验报告或课程设计，不限于数据结构。当用户要求写实验报告、课程设计报告，或上传新的报告模板时使用。这是 v0.13.0 原型：模板解析、默认设置、草稿/确认/设置与部分编辑/样品预览与修订确认/保存档案、后续使用回显与样式变更检测、填充计划、通用 DOCX 填充器与字体行距应用、渲染后验证和接入渲染的范围感知 deai 已实现，完整领域适配仍在开发中。
+version: "0.13.0"
 license: MIT
 ---
 
-# 通用实验报告 Skill（v0.12.0 原型）
+# 通用实验报告 Skill（v0.13.0 原型）
 
 完整设计以 `docs/通用实验报告Skill设计方案.md` 为准。该文件记录首次学习、默认优先、低置信度确认、部分填充、文字换行、代码边框、学术风格、开放章节、去 AI 痕迹和实现路线。
 
@@ -68,7 +68,7 @@ license: MIT
    python core/cli.py sample draft.json sample_content.json --note "首版样品"
    ```
 
-   向用户展示 `sample.content`，请用户确认“满意/需要改”。不满意时记录 `revise-sample draft.json --feedback "<具体意见>"`，再生成下一版并再次 `sample`；`revision` 会递增。用户明确接受后运行 `approve-sample draft.json`。
+   样品 content 建议用 `{part_id: 文本或行数组}` 映射；然后用 `sample-preview draft.json --out sample_preview.docx` 生成真实模板预览，向用户展示预览并请用户确认“满意/需要改”。不满意时记录 `revise-sample draft.json --feedback "<具体意见>"`，再生成下一版并再次 `sample`；`revision` 会递增。用户明确接受后运行 `approve-sample draft.json`。如果 sample content 只是普通文本，仍可记录，但不能套模板预览。
 7. **样品已 approved 后**，才运行 `accept draft.json`（或 `--use-recommendations`）和 `finalize draft.json`（可加 `--profiles-root`）；之后同一模板不再重复询问。`accept` 会拒绝没有已批准样品的草稿；没有 `accepted`、仍有待确认事项或样品未批准的草稿都会被 `finalize` 拒绝。样品的修改意见会写入 `feedback.jsonl`。
 
 ## 后续生成
@@ -133,6 +133,7 @@ python core/cli.py part-set draft.json --id part_001 --label "实验方案"
 python core/cli.py part-add draft.json --region-id <region_id>
 python core/cli.py deai-content content.json contract_with_parts.json --out content_clean.json
 python core/cli.py sample draft.json sample_content.json --note "首版样品"
+python core/cli.py sample-preview draft.json --out sample_preview.docx
 python core/cli.py revise-sample draft.json --feedback "句子再短一些"
 python core/cli.py approve-sample draft.json
 python core/cli.py accept draft.json
