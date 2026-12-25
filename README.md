@@ -1,6 +1,6 @@
 # lab-report-skill
 
-通用实验报告生成 Skill 的新仓库（v0.20.0 原型）。
+通用实验报告生成 Skill 的新仓库（v0.21.0 原型）。
 
 目标：不再绑定数据结构课程。AI 从用户上传的模板学习版式、可填部分、字体行距、截图/流程图选项和少量正式表达偏好，保存到用户本地档案；后续同一模板直接复用。学术风格固定，个人文风弱化；只在与其他人的报告比较时做防雷同检查。
 
@@ -28,6 +28,7 @@
 - 资产计划与校验：`validate_flowchart_spec` 静态检查节点/边/形状/可达性；`find_asset_targets` 按 part 标签关键词建议位置；`plan_assets` 根据 settings 返回 `disabled / needs_target / needs_spec / missing_spec_file / invalid_spec / ready / needs_provider / ready_external` 等状态，不假装已生成截图；
 - 截图基础 provider：迁入 `core/win_capture.py`，`core/screenshots.py` 支持 `list_windows`、`find_windows`、`capture_window(hwnd)`、`capture_window_by_title(unique title)`、`capture_screen`、`capture_rect`；`plan_assets` 在 Windows 且截图开启时返回 `needs_capture` + provider 提示；不自动启动程序、不伪造截图；
 - 通用 PNG 嵌入：`core/image_embed.py` 的 `embed_pngs` / CLI `embed-png` 按 table_cell part locator 追加一张或多张嵌入型图片（居中、按宽度等比缩放）；自动分配媒体名/image id/关系 id，补 `word/media/*`、document.xml.rels 与 Content_Types；只支持 table_cell；不传 `--out` 时原子写回；
+- Code::Blocks 自动编译+成对截图适配（`core/codeblocks.py`，迁入 `core/compile_codeblocks.py` / `core/capture_results.py`）：`check_environment` 检查 Windows + Code::Blocks 17 + MinGW；`compile_and_capture` 真实编译 C++、采集运行输出并生成 compact/overlap 成对 PNG；CLI `codeblocks-env`、`codeblocks-capture`。当前开发机没有 Code::Blocks 17，只完成了检测/命令构造路径的单元测试，**未宣称实际成功截图**；
 - 部分编辑：`get_part_items`、`set_part`、`add_part`、`remove_part`；可改 label、display_no、aliases、fillable、role、write_mode；display_no 冲突会拒绝；删除/改为不可填的部分会自动从已选填充范围移除（无剩余时回退为全部可填）；
 - 一致性门禁：修改设置、部分、或确认项导致设置变化时，已批准/待确认的样品变为 `stale`；必须重新 `sample → approve-sample` 才能 accept；
 - 样式指纹：`inspect_template` 额外输出 `style_fingerprint`（字体/字号/行距、页面设置、styles/theme/fontTable 定义）；后续 `use` 遇到同结构但样式变化的模板会返回 `status=style_changed`，不复用旧档案；
@@ -44,7 +45,7 @@
 尚未实现（见设计文档第 14 节）：
 
 - 完整首次学习对话的自动编排与样品内容自动生成（核心提供状态与命令，样品正文仍需由 Agent 生成后提交）；
-- Code::Blocks 自动编译+成对截图仍只在 pdsu 领域包里；通用多窗口截图只提供按 hwnd/唯一标题抓取；流程图 spec 仍由 Agent 生成；PNG/流程图目前只能嵌入 table_cell；
+- Code::Blocks 自动截图在真实 CB17 环境的端到端运行验证（本机未安装）；流程图 spec 仍由 Agent 生成；PNG/流程图目前只能嵌入 table_cell；
 - 编号体系的自动重排/编号样式应用（当前编号由生成文本自身控制）。
 
 在通用实现完成前，不要把它描述成已经可以生成任意课程报告。
@@ -108,6 +109,9 @@ python core/cli.py screenshot-window --title-contains "运行结果" --out run.p
 python core/cli.py screenshot-window --hwnd 123456 --out run.png
 python core/cli.py embed-png --docx report.docx --contract contract_with_parts.json \
   --part part_003 --image run.png --width 280 --out report_with_shot.docx
+python core/cli.py codeblocks-env
+python core/cli.py codeblocks-capture --src-dir <ASCII源码目录> --bin-dir bin \
+  --out-dir shots --name exp1-1-1 --job exp1-1-1
 python -m unittest discover -s tests -v
 ```
 
@@ -132,6 +136,8 @@ python -m unittest discover -s tests -v
 截图命令只是**低层窗口抓取**：先用 `screenshot-list` 确认窗口，再 `screenshot-window` 写 PNG；它不会自动启动程序或伪造结果。`screenshot-screen` / `screenshot-rect` 只用于用户明确要求截屏时。`plan_assets` 的 screenshot 状态在 Windows 为 `needs_capture`，表示需要用户打开目标窗口后调用截图命令；没有 provider 时则如实给出提示。
 
 `embed-png` 把截图/PNG 以嵌入型图片（inline，居中）追加到 table_cell part 末尾，可多次 `--image`；只支持 table_cell，body 段落目标会明确拒绝。
+
+`codeblocks-capture` 需要 Windows + Code::Blocks 17 + 自带 MinGW，且源码目录必须纯 ASCII；先 `codeblocks-env` 检查。不可用时必须如实提示用户，绝不伪造截图。
 
 ## 目录
 

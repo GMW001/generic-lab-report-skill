@@ -33,6 +33,7 @@ from core.screenshots import (  # noqa: E402
     list_windows,
 )
 from core.image_embed import embed_pngs  # noqa: E402
+from core.codeblocks import check_environment, compile_and_capture  # noqa: E402
 from core.profile_store import ProfileStore, default_profiles_root  # noqa: E402
 from core.onboarding import (  # noqa: E402
     accept_draft,
@@ -282,6 +283,21 @@ def main(argv=None):
     p.add_argument("--image", action="append", required=True)
     p.add_argument("--width", type=float, default=280.0)
     p.add_argument("--out", help="可选；省略则原地替换（原子写）")
+
+    p = sub.add_parser("codeblocks-env", help="检查 Code::Blocks 17 + MinGW 自动截图环境")
+    p.add_argument("--cb-dir")
+    p.add_argument("--mingw-dir")
+
+    p = sub.add_parser("codeblocks-capture", help="Code::Blocks 自动编译真实源码、取真实输出并截成对 PNG")
+    p.add_argument("--src-dir", required=True)
+    p.add_argument("--bin-dir", required=True)
+    p.add_argument("--out-dir", required=True)
+    p.add_argument("--cb-dir")
+    p.add_argument("--mingw-dir")
+    p.add_argument("--style", choices=["compact", "overlap"], default="compact")
+    p.add_argument("--name", action="append", default=[], help="要编译的源码名（可多次）")
+    p.add_argument("--input", action="append", default=[], help="NAME=TEXT")
+    p.add_argument("--job", action="append", default=[], help="NAME 或 NAME=INPUT（可多次）")
 
     args = ap.parse_args(argv)
     if args.command == "inspect":
@@ -557,6 +573,23 @@ def main(argv=None):
         contract = _read_json(args.contract)
         result = embed_pngs(args.docx, contract, args.part, args.image,
                             out_path=args.out, width_pt=args.width)
+        print(json.dumps(result, ensure_ascii=False, indent=2))
+        return 0
+    elif args.command == "codeblocks-env":
+        result = check_environment(args.cb_dir, args.mingw_dir)
+        print(json.dumps(result, ensure_ascii=False, indent=2))
+        return 0 if result["available"] else 1
+    elif args.command == "codeblocks-capture":
+        inputs = {}
+        for item in args.input:
+            if "=" not in item:
+                ap.error("--input 需要 NAME=TEXT：%s" % item)
+            name, text = item.split("=", 1)
+            inputs[name] = text
+        result = compile_and_capture(args.src_dir, args.bin_dir, args.out_dir,
+                                     names=args.name or None, inputs=inputs,
+                                     jobs=args.job or None, cb_dir=args.cb_dir,
+                                     mingw_dir=args.mingw_dir, style=args.style)
         print(json.dumps(result, ensure_ascii=False, indent=2))
         return 0
     text = json.dumps(result, ensure_ascii=False, indent=2) + "\n"

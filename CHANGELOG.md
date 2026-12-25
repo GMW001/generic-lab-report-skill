@@ -1,5 +1,14 @@
 # 更新记录
 
+## 0.21.0（2026-12-25）
+
+- 新增 Code::Blocks 自动编译+成对截图适配（`core/codeblocks.py`），迁入 `core/compile_codeblocks.py` 与 `core/capture_results.py`：
+  - `check_environment(cb_dir, mingw_dir)`：检查 Windows、codeblocks17.exe、cb_console_runner.exe、MinGW；
+  - `compile_and_capture(...)`：先编译真实源码采集真实输出，再生成 compact/overlap 成对 PNG；要求源码目录纯 ASCII；环境缺失时先抛出错误，不伪造截图；
+  - CLI 新增 `codeblocks-env`、`codeblocks-capture`；
+- 本机未安装 Code::Blocks 17，只验证环境检测与参数/错误路径；未实际运行截图流水线，README 已明确标注。
+- 新增 3 项测试；单元测试共 77 项通过。
+
 ## 0.20.0（2026-12-25）
 
 - 新增通用 PNG 嵌入（`core/image_embed.py`）：
