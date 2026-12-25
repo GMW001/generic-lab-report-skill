@@ -1,6 +1,6 @@
 # lab-report-skill
 
-通用实验报告生成 Skill 的新仓库（v0.13.0 原型）。
+通用实验报告生成 Skill 的新仓库（v0.14.0 原型）。
 
 目标：不再绑定数据结构课程。AI 从用户上传的模板学习版式、可填部分、字体行距、截图/流程图选项和少量正式表达偏好，保存到用户本地档案；后续同一模板直接复用。学术风格固定，个人文风弱化；只在与其他人的报告比较时做防雷同检查。
 
@@ -20,6 +20,8 @@
 - 草稿设置可修改：`get_setting_items`、`set_setting`、`set_setting_by_index`；`fill_scope` 支持“只填第 X 部分”解析并写入档案 `fill_scope.json`，截图/流程图可切换 auto/off，全部修改记录在 `setting_changes`，设置汇总卡会重算；
 - 样品流程：`submit_sample` → 用户确认 → `approve_sample`；用户不满意时 `request_sample_revision` 记录反馈，下一版 revision 递增；`accept_draft`/`finalize_draft` 现在要求样品已 `approved`；样品的修改意见写入正式档案的 `feedback.jsonl`；
 - 样品预览：`render_sample_preview(draft, out_path)` / `sample-preview` 将 `sample.content`（必须是 `{part_id: 文本或行数组}` 映射）通过同一模板和当前 typography 渲染成 `sample_preview.docx`；在 `sample` 中写入 `preview_path`、`preview_rendered_at`；
+- 开放章节维度：`make_parts` / `add_part` 会从模板括号提示（如“包括收获、心得体会、注意事项、存在问题及解决办法、建议等”）提取 `prompt_aspects`，不把这些词强制变成小标题；
+- 内容级检查：`core/content_audit.py` 的 `audit_content` / CLI `audit-content` 会启发式检查选中内容——空内容/占位符为 error；口语词、重复句、deai 套话/点号警告、`prompt_aspects` 可能未覆盖为 warning；只提示，不代替语义判断；
 - 部分编辑：`get_part_items`、`set_part`、`add_part`、`remove_part`；可改 label、display_no、aliases、fillable、role、write_mode；display_no 冲突会拒绝；删除/改为不可填的部分会自动从已选填充范围移除（无剩余时回退为全部可填）；
 - 一致性门禁：修改设置、部分、或确认项导致设置变化时，已批准/待确认的样品变为 `stale`；必须重新 `sample → approve-sample` 才能 accept；
 - 样式指纹：`inspect_template` 额外输出 `style_fingerprint`（字体/字号/行距、页面设置、styles/theme/fontTable 定义）；后续 `use` 遇到同结构但样式变化的模板会返回 `status=style_changed`，不复用旧档案；
@@ -86,6 +88,7 @@ python core/cli.py use <模板.docx> --course 数据结构 --report-type 实验�
 python core/cli.py set-default <模板.docx> --course 数据结构 --report-type 实验报告 \
   --request "只填第 4、6 部分"
 python core/cli.py deai-content content.json contract_with_parts.json --out content_clean.json
+python core/cli.py audit-content content_clean.json contract_with_parts.json --out content_audit.json
 python -m unittest discover -s tests -v
 ```
 
@@ -100,6 +103,8 @@ python -m unittest discover -s tests -v
 `use` 返回 `status=matched / no_profile / ambiguous`；`--only` 只影响本次，不改档案默认；`set-default` 才会写回 `fill_scope.json`。回显行会在每次生成时以“本次使用《模板》……”开头。
 
 `deai-content` 可单独在 `render` 之前清理生成正文：默认按 part 标签跳过代码/附录内容，也可用 `--code-ids` 显式指定；输出清理后的内容 JSON 与清理报告。**`render --deai` 已把同一步自动接入渲染流程**，并可用 `--deai-report` 留下报告。它是**格式残留清理 + 提示**，不承诺绕过 AIGC 检测，也不会自动删除“综上所述”等文风问题句子。
+
+`audit-content` 在 render 前做内容级启发式检查：`ok=false` 表示有空内容或占位符等必须修的问题；warnings 只是提示（口语、重复句、开放章节维度可能未覆盖、deai 提醒），需要 Agent 按上下文复核。`prompt_aspects` 是要求内容覆盖的维度，不要求做小标题或出现原词。
 
 ## 目录
 

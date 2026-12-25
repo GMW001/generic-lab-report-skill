@@ -18,6 +18,7 @@ from core.renderer import render_document  # noqa: E402
 from core.validators import verify_render  # noqa: E402
 from core.usage import resolve_usage, set_default_scope  # noqa: E402
 from core.deai import clean_content  # noqa: E402
+from core.content_audit import audit_content  # noqa: E402
 from core.onboarding import (  # noqa: E402
     accept_draft,
     add_confirmation,
@@ -198,6 +199,11 @@ def main(argv=None):
     p.add_argument("contract", help="含 parts 的 contract JSON")
     p.add_argument("--out", required=True)
     p.add_argument("--code-ids", nargs="*", help="额外指定哪些 part 是代码，绝不能清理")
+
+    p = sub.add_parser("audit-content", help="内容级启发式检查：占位符、口语、重复句、开放章节维度")
+    p.add_argument("content", help="{part_id: 文本或行数组}")
+    p.add_argument("contract", help="含 parts 的 contract JSON")
+    p.add_argument("--out", help="可选：将 JSON 报告写到文件")
 
     args = ap.parse_args(argv)
     if args.command == "inspect":
@@ -406,6 +412,15 @@ def main(argv=None):
         summary.pop("content")
         print(json.dumps(summary, ensure_ascii=False, indent=2))
         return 0
+    elif args.command == "audit-content":
+        content = _read_json(args.content)
+        contract = _read_json(args.contract)
+        result = audit_content(content, contract.get("parts", []))
+        text = json.dumps(result, ensure_ascii=False, indent=2) + "\n"
+        if args.out:
+            Path(args.out).write_text(text, encoding="utf-8")
+        print(text, end="")
+        return 0 if result["ok"] else 1
     text = json.dumps(result, ensure_ascii=False, indent=2) + "\n"
     if args.out:
         Path(args.out).write_text(text, encoding="utf-8")

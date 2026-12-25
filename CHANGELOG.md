@@ -1,5 +1,14 @@
 # 更新记录
 
+## 0.14.0（2026-12-25）
+
+- 模板括号提示提取：`contract_tools.extract_prompt_aspects` 解析“（包括……等）”为 `prompt_aspects`，`make_parts` 与 `add_part` 写入 part；不把提示词变成强制小标题。
+- 新增 `core/content_audit.py`：
+  - `audit_content`：空内容、`{{...}}`/TODO/待补充等为 errors；口语词、重复句、deai warnings、`prompt_aspects` 可能未覆盖为 warnings；结果带 stats，`ok = not errors`；
+  - 启发式检查不冒充语义判断，提示需 Agent 复核；
+  - CLI 新增 `audit-content content contract [--out]`，有 errors 时退出码 1。
+- 新增 5 项内容级审计测试；单元测试共 58 项通过。
+
 ## 0.13.0（2026-12-25）
 
 - 新增样品模板预览（`core/onboarding.py`）：

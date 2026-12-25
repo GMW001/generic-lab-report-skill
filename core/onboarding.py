@@ -14,7 +14,7 @@ import shutil
 import tempfile
 
 from . import __version__
-from .contract_tools import make_parts
+from .contract_tools import extract_prompt_aspects, make_parts
 from .fill_planner import resolve_fill_request
 from .profile_store import ProfileStore, default_profiles_root
 from .settings_resolver import resolve_defaults
@@ -373,6 +373,7 @@ def add_part(draft, region_id, label=None, display_no=None, fillable=True,
         "role": role,
         "locator": copy.deepcopy(region["locator"]),
         "source_region_id": region_id,
+        "prompt_aspects": extract_prompt_aspects(region.get("text", "")),
         "fillable": _coerce_bool(fillable),
         "write_mode": write_mode,
     }
