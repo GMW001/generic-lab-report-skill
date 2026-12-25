@@ -19,6 +19,7 @@ from core.validators import verify_render  # noqa: E402
 from core.usage import resolve_usage, set_default_scope  # noqa: E402
 from core.deai import clean_content  # noqa: E402
 from core.content_audit import audit_content  # noqa: E402
+from core.profile_store import ProfileStore, default_profiles_root  # noqa: E402
 from core.onboarding import (  # noqa: E402
     accept_draft,
     add_confirmation,
@@ -32,6 +33,7 @@ from core.onboarding import (  # noqa: E402
     load_draft,
     lookup_profiles,
     request_sample_revision,
+    reopen_profile,
     render_sample_preview,
     remove_part,
     save_draft,
@@ -184,6 +186,7 @@ def main(argv=None):
     p.add_argument("--course")
     p.add_argument("--report-type")
     p.add_argument("--only", help="仅本次临时填充范围，例如 '第 4、6 部分'；不改默认")
+    p.add_argument("--profile-id", help="多档案歧义时明确选择某个档案 id")
     p.add_argument("--out")
 
     p = sub.add_parser("set-default", help="用户说“以后默认”时更新档案的默认填充范围")
@@ -204,6 +207,18 @@ def main(argv=None):
     p.add_argument("content", help="{part_id: 文本或行数组}")
     p.add_argument("contract", help="含 parts 的 contract JSON")
     p.add_argument("--out", help="可选：将 JSON 报告写到文件")
+
+    p = sub.add_parser("profile-list", help="列出已学档案索引")
+    p.add_argument("--profiles-root")
+
+    p = sub.add_parser("profile-delete", help="删除一个档案目录并从索引移除")
+    p.add_argument("id")
+    p.add_argument("--profiles-root")
+
+    p = sub.add_parser("profile-edit", help="从已有档案生成可编辑草稿，修改后走 sample→accept→finalize")
+    p.add_argument("id")
+    p.add_argument("--profiles-root")
+    p.add_argument("--out", required=True)
 
     args = ap.parse_args(argv)
     if args.command == "inspect":
@@ -397,7 +412,7 @@ def main(argv=None):
         return 0 if result["ok"] else 2
     elif args.command == "use":
         result = resolve_usage(args.template, args.profiles_root, args.course,
-                               args.report_type, args.only)
+                               args.report_type, args.only, profile_id=args.profile_id)
     elif args.command == "set-default":
         result = set_default_scope(args.template, args.request, args.profiles_root,
                                    args.course, args.report_type)
@@ -421,6 +436,18 @@ def main(argv=None):
             Path(args.out).write_text(text, encoding="utf-8")
         print(text, end="")
         return 0 if result["ok"] else 1
+    elif args.command == "profile-list":
+        root = Path(args.profiles_root or default_profiles_root())
+        result = ProfileStore(root).load_index()
+    elif args.command == "profile-delete":
+        root = Path(args.profiles_root or default_profiles_root())
+        result = ProfileStore(root).delete_profile(args.id)
+    elif args.command == "profile-edit":
+        draft = reopen_profile(args.id, args.profiles_root)
+        save_draft(draft, args.out)
+        result = {"draft": args.out, "profile_id": args.id,
+                  "profile_version": draft["profile_version"],
+                  "summary_lines": draft["summary_lines"]}
     text = json.dumps(result, ensure_ascii=False, indent=2) + "\n"
     if args.out:
         Path(args.out).write_text(text, encoding="utf-8")

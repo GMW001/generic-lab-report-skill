@@ -65,7 +65,7 @@ def _usage_line(profile, contract, default_ids, selected_ids, request):
 
 
 def resolve_usage(template_path, profiles_root=None, course=None, report_type=None,
-                  request=None):
+                  request=None, profile_id=None):
     """Match a template to a learned profile and resolve a run plan.
 
     Returns status no_profile / ambiguous / matched. ``request`` only affects
@@ -77,10 +77,23 @@ def resolve_usage(template_path, profiles_root=None, course=None, report_type=No
         "structure_fingerprint": info["structure_fingerprint"],
         "style_fingerprint": info.get("style_fingerprint"),
     }
-    if not matches:
-        return {**base, "status": "no_profile", "matches": []}
-    if len(matches) > 1:
-        return {**base, "status": "ambiguous", "matches": matches}
+    root = Path(profiles_root or default_profiles_root())
+    store = ProfileStore(root)
+    if profile_id is not None:
+        chosen = store.get_entry(profile_id)
+        if chosen is None:
+            return {**base, "status": "profile_missing", "profile_id": profile_id,
+                    "matches": [], "message": "指定档案已不存在"}
+        if chosen.get("structure_fingerprint") != info["structure_fingerprint"]:
+            return {**base, "status": "profile_mismatch", "profile_id": profile_id,
+                    "matches": matches,
+                    "message": "指定档案与当前模板结构不匹配"}
+        matches = [chosen]
+    else:
+        if not matches:
+            return {**base, "status": "no_profile", "matches": []}
+        if len(matches) > 1:
+            return {**base, "status": "ambiguous", "matches": matches}
     entry = matches[0]
     stored_style = entry.get("style_fingerprint")
     current_style = info.get("style_fingerprint")
@@ -93,8 +106,6 @@ def resolve_usage(template_path, profiles_root=None, course=None, report_type=No
             "current_style_fingerprint": current_style,
             "message": "模板字体/字号/行距/页面设置等样式有变化；需确认后重新学习或更新档案，不能直接复用旧档案。",
         }
-    root = Path(profiles_root or default_profiles_root())
-    store = ProfileStore(root)
     profile = store.load_profile(entry["id"])
     contract = profile.get("template_contract", {})
     parts = contract.get("parts", [])

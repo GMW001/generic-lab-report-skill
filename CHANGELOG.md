@@ -1,5 +1,15 @@
 # 更新记录
 
+## 0.15.0（2026-12-25）
+
+- 档案生命周期与歧义选择：
+  - `ProfileStore.get_entry(profile_id)`、`ProfileStore.delete_profile(profile_id)`（删除目录前检查在 root 内，空值拒绝）；
+  - `onboarding.reopen_profile(profile_id)`：从已学档案构造可编辑草稿，保留 contract/settings、profile_version 递增，旧档案在 finalize 前保持不变；
+  - `usage.resolve_usage(..., profile_id=...)`：多档案 `ambiguous` 时可指定选中；新增 `profile_missing`、`profile_mismatch` 状态；
+  - `finalize_draft` 使用草稿的 `profile_version`，支持重新保存已有档案（模板路径就是目标副本时不重复 copy）；
+  - CLI 新增 `profile-list`、`profile-edit`、`profile-delete`，`use` 新增 `--profile-id`。
+- 新增 3 项档案生命周期测试；单元测试共 61 项通过。
+
 ## 0.14.0（2026-12-25）
 
 - 模板括号提示提取：`contract_tools.extract_prompt_aspects` 解析“（包括……等）”为 `prompt_aspects`，`make_parts` 与 `add_part` 写入 part；不把提示词变成强制小标题。

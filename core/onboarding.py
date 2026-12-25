@@ -724,14 +724,16 @@ def finalize_draft(draft, profile_root=None):
         "style_fingerprint": template_info.get("style_fingerprint"),
         "learned_at": draft.get("created_at"),
         "accepted_at": draft.get("accepted_at"),
-        "profile_version": 1,
+        "profile_version": int(draft.get("profile_version") or 1),
         "status": "accepted",
         "source_template": "template.docx",
         "skill_version": __version__,
     }
     store = ProfileStore(root)
     folder = store.save_profile(profile_id, manifest, artifacts)
-    shutil.copy2(template_path, folder / "template.docx")
+    target_template = folder / "template.docx"
+    if template_path.resolve() != target_template.resolve():
+        shutil.copy2(template_path, target_template)
     (folder / "style_card.md").write_text(
         "# 学术写作风格\n\n固定采用学术实验报告体；个人偏好只作弱化保留。\n",
         encoding="utf-8",
@@ -742,3 +744,51 @@ def finalize_draft(draft, profile_root=None):
         encoding="utf-8",
     )
     return {"profile_id": profile_id, "profile_dir": str(folder), "manifest": manifest}
+
+
+def reopen_profile(profile_id, profile_root=None):
+    """Load an existing profile into an editable draft.
+
+    The old profile is untouched until the edited draft passes sample/accept
+    and is finalized again (same profile id is then overwritten).
+    """
+    root = Path(profile_root or default_profiles_root())
+    store = ProfileStore(root)
+    entry = store.get_entry(profile_id)
+    if entry is None:
+        raise KeyError("档案不存在：%s" % profile_id)
+    profile = store.load_profile(profile_id)
+    contract = profile.get("template_contract")
+    if not contract:
+        raise ValueError("档案缺少 template_contract.json：%s" % profile_id)
+    template_path = root / profile_id / "template.docx"
+    if not template_path.is_file():
+        raise FileNotFoundError("档案模板副本不存在：%s" % template_path)
+    user = profile_id.split("/", 1)[0] if "/" in profile_id else "default"
+    old_version = int(entry.get("profile_version") or 1)
+    draft = {
+        "schema_version": DRAFT_SCHEMA_VERSION,
+        "status": "draft",
+        "created_at": _now(),
+        "updated_at": _now(),
+        "user": user,
+        "template": {
+            "path": str(template_path),
+            "template_name": entry.get("template_name") or contract.get("template_name"),
+            "structure_fingerprint": entry.get("structure_fingerprint") or contract.get("structure_fingerprint"),
+            "style_fingerprint": entry.get("style_fingerprint"),
+            "course": entry.get("course"),
+            "report_type": entry.get("report_type"),
+        },
+        "contract": contract,
+        "settings": profile.get("settings", {}),
+        "needs_confirmation": [],
+        "base_summary_lines": [],
+        "summary_lines": [],
+        "accepted_at": None,
+        "sample": None,
+        "profile_version": old_version + 1,
+        "reopened_from": profile_id,
+    }
+    draft["summary_lines"] = build_summary_lines(draft)
+    return draft

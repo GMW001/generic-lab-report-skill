@@ -3,6 +3,7 @@
 import json
 import os
 from pathlib import Path
+import shutil
 import tempfile
 
 
@@ -51,6 +52,12 @@ class ProfileStore:
                 and (course is None or r.get("course") == course)
                 and (report_type is None or r.get("report_type") == report_type)]
 
+    def get_entry(self, profile_id):
+        for row in self.load_index():
+            if row.get("id") == profile_id:
+                return row
+        return None
+
     def save_profile(self, profile_id, manifest, artifacts):
         """Write JSON artifacts + manifest atomically enough for local use."""
         folder = self.root / profile_id
@@ -80,3 +87,22 @@ class ProfileStore:
         path = folder / (name + ".json")
         self._write_json(path, payload)
         return path
+
+    def delete_profile(self, profile_id):
+        """Remove one profile folder and its index entry (no trash/rollback)."""
+        entry = self.get_entry(profile_id)
+        if entry is None:
+            raise KeyError("档案不存在：%s" % profile_id)
+        root = self.root.resolve()
+        folder = (self.root / profile_id).resolve()
+        try:
+            folder.relative_to(root)
+        except ValueError:
+            raise ValueError("拒绝删除档案目录之外的路径：%s" % profile_id)
+        if folder == root:
+            raise ValueError("拒绝删除整个档案根目录")
+        if folder.exists():
+            shutil.rmtree(folder)
+        rows = [r for r in self.load_index() if r.get("id") != profile_id]
+        self._write_json(self.index_path, rows)
+        return entry

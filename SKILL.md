@@ -1,11 +1,11 @@
 ---
 name: lab-report-skill
-description: 通用实验报告生成 Skill。第一次使用时学习用户上传的 Word 模板、可填部分、字体行距、截图/流程图选项和少量正式表达偏好；保存到本地档案，后续同一模板直接复用。支持任意课程的实验报告或课程设计，不限于数据结构。当用户要求写实验报告、课程设计报告，或上传新的报告模板时使用。这是 v0.14.0 原型：模板解析、默认设置、草稿/确认/设置与部分编辑/样品预览与修订确认/保存档案、后续使用回显与样式变更检测、填充计划、通用 DOCX 填充器与字体行距应用、内容级审计、渲染后验证和接入渲染的范围感知 deai 已实现，完整领域适配仍在开发中。
-version: "0.14.0"
+description: 通用实验报告生成 Skill。第一次使用时学习用户上传的 Word 模板、可填部分、字体行距、截图/流程图选项和少量正式表达偏好；保存到本地档案，后续同一模板直接复用。支持任意课程的实验报告或课程设计，不限于数据结构。当用户要求写实验报告、课程设计报告，或上传新的报告模板时使用。这是 v0.15.0 原型：模板解析、默认设置、草稿/确认/设置与部分编辑/样品预览与修订确认/保存档案、档案修改与生命周期、后续使用回显与样式变更检测、填充计划、通用 DOCX 填充器与字体行距应用、内容级审计、渲染后验证和接入渲染的范围感知 deai 已实现，完整领域适配仍在开发中。
+version: "0.15.0"
 license: MIT
 ---
 
-# 通用实验报告 Skill（v0.14.0 原型）
+# 通用实验报告 Skill（v0.15.0 原型）
 
 完整设计以 `docs/通用实验报告Skill设计方案.md` 为准。该文件记录首次学习、默认优先、低置信度确认、部分填充、文字换行、代码边框、学术风格、开放章节、去 AI 痕迹和实现路线。
 
@@ -80,7 +80,7 @@ license: MIT
     --only "只填第 4、6 部分"
   ```
 
-  读取返回的 `usage_line` 作为回复首行回显。`status=no_profile` 时进入首次学习；`status=ambiguous` 时列出候选让用户选；`status=style_changed` 表示模板的字体/字号/行距/页面设置等样式已变化，不能直接沿用旧档案，要告知用户并重新学习/确认；`status=matched` 才继续。只填部分时使用 `fill_plan.part_ids` 作为本次生成范围。`--only` 只对本次生效。
+  读取返回的 `usage_line` 作为回复首行回显。`status=no_profile` 时进入首次学习；`status=ambiguous` 时列出候选的 id/课程/版本让用户选，然后用 `use ... --profile-id <id>` 明确选择；`status=profile_missing` / `profile_mismatch` 说明指定档案不存在或模板结构不匹配；`status=style_changed` 表示模板的字体/字号/行距/页面设置等样式已变化，不能直接沿用旧档案，要告知用户并重新学习/确认；只有 `status=matched` 才继续。只填部分时使用 `fill_plan.part_ids` 作为本次生成范围。`--only` 只对本次生效。
 - 用户说“以后默认只填第 4、6 部分”时运行：
 
   ```bash
@@ -89,6 +89,13 @@ license: MIT
   ```
 
   这会更新档案的 `fill_scope.json`；不要用 `--only` 的临时请求改默认。
+- 用户说“修改模板设置/修改档案”时：
+
+  ```bash
+  python core/cli.py profile-edit <profile-id> --out draft.json
+  ```
+
+  这会读取已学档案生成一个新的可编辑草稿（`profile_version` 加 1，原档案暂不动）；随后照常 set-setting/part-set → sample → sample-preview → approve-sample → accept → finalize。finalize 会覆盖同一个档案 id 并更新索引。`profile-list` 可查看档案 id；`profile-delete <id>` 删除档案目录和索引项（不可撤销）。
 - 每次回复开头回显本次使用的模板（名称/课程/类型/版本）和填充范围；用户可回复“换模板”“修改模板设置”。
 - 用户可每次临时指定“只填第 X 部分”“只填某个部分的小节/字段”；按用户确认的编号表解析，未选中的模板部分保持原样。
 - “本次只填”不改变默认；“以后都只填……”才更新 `fill_scope.json`。
@@ -130,6 +137,10 @@ python core/cli.py render <template.docx> contract_with_parts.json content.json 
 python core/cli.py verify <template.docx> out.docx contract_with_parts.json
 python core/cli.py use <模板.docx> --course <课程> --report-type <报告类型> [--only "第 4、6 部分"]
 python core/cli.py set-default <模板.docx> --course <课程> --report-type <报告类型> --request "第 4、6 部分"
+python core/cli.py use <模板.docx> --profile-id <profile-id>
+python core/cli.py profile-list
+python core/cli.py profile-edit <profile-id> --out draft.json
+python core/cli.py profile-delete <profile-id>
 python core/cli.py lookup <template.docx> --course <课程> --report-type <报告类型>
 python core/cli.py draft <template.docx> --course <课程> --report-type <报告类型> --ids <region...> --out draft.json
 python core/cli.py ask draft.json --question "<问题>" --recommendation "<推荐>" --target screenshot

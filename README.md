@@ -1,6 +1,6 @@
 # lab-report-skill
 
-通用实验报告生成 Skill 的新仓库（v0.14.0 原型）。
+通用实验报告生成 Skill 的新仓库（v0.15.0 原型）。
 
 目标：不再绑定数据结构课程。AI 从用户上传的模板学习版式、可填部分、字体行距、截图/流程图选项和少量正式表达偏好，保存到用户本地档案；后续同一模板直接复用。学术风格固定，个人文风弱化；只在与其他人的报告比较时做防雷同检查。
 
@@ -22,6 +22,7 @@
 - 样品预览：`render_sample_preview(draft, out_path)` / `sample-preview` 将 `sample.content`（必须是 `{part_id: 文本或行数组}` 映射）通过同一模板和当前 typography 渲染成 `sample_preview.docx`；在 `sample` 中写入 `preview_path`、`preview_rendered_at`；
 - 开放章节维度：`make_parts` / `add_part` 会从模板括号提示（如“包括收获、心得体会、注意事项、存在问题及解决办法、建议等”）提取 `prompt_aspects`，不把这些词强制变成小标题；
 - 内容级检查：`core/content_audit.py` 的 `audit_content` / CLI `audit-content` 会启发式检查选中内容——空内容/占位符为 error；口语词、重复句、deai 套话/点号警告、`prompt_aspects` 可能未覆盖为 warning；只提示，不代替语义判断；
+- 档案生命周期：`ProfileStore.get_entry` / `delete_profile`；`reopen_profile(profile_id)` 把已学档案载入草稿，修改设置/部分后可再次 sample → accept → finalize（同 id 覆写、`profile_version` 递增）；`use --profile-id` 可在多档案歧义时明确选择；
 - 部分编辑：`get_part_items`、`set_part`、`add_part`、`remove_part`；可改 label、display_no、aliases、fillable、role、write_mode；display_no 冲突会拒绝；删除/改为不可填的部分会自动从已选填充范围移除（无剩余时回退为全部可填）；
 - 一致性门禁：修改设置、部分、或确认项导致设置变化时，已批准/待确认的样品变为 `stale`；必须重新 `sample → approve-sample` 才能 accept；
 - 样式指纹：`inspect_template` 额外输出 `style_fingerprint`（字体/字号/行距、页面设置、styles/theme/fontTable 定义）；后续 `use` 遇到同结构但样式变化的模板会返回 `status=style_changed`，不复用旧档案；
@@ -85,6 +86,9 @@ python core/cli.py verify <原模板.docx> report.docx contract_with_parts.json
 # 后续使用
 python core/cli.py use <模板.docx> --course 数据结构 --report-type 实验报告 \
   --only "只填第 4、6 部分"
+python core/cli.py profile-list
+python core/cli.py profile-edit <profile-id> --out draft.json
+python core/cli.py profile-delete <profile-id>
 python core/cli.py set-default <模板.docx> --course 数据结构 --report-type 实验报告 \
   --request "只填第 4、6 部分"
 python core/cli.py deai-content content.json contract_with_parts.json --out content_clean.json
@@ -96,7 +100,7 @@ python -m unittest discover -s tests -v
 
 样品要套模板出预览时，`sample content` 必须是 `{part_id: 文本或行数组}`；如果只是随便一个字符串，`submit_sample` 仍可记录，但 `sample-preview` 会要求 part 映射。
 
-后续使用 `use` 的状态为 `matched / no_profile / ambiguous / style_changed`。同一结构指纹但字体/字号/行距/页面设置等样式发生变更时返回 `style_changed`，不要直接复用旧档案；应让用户确认后重新学习。
+后续使用 `use` 的状态为 `matched / no_profile / ambiguous / style_changed / profile_missing / profile_mismatch`。同一结构指纹但字体/字号/行距/页面设置等样式发生变更时返回 `style_changed`，不要直接复用旧档案；`ambiguous` 时把 `matches` 的 id 展示给用户，然后用 `use ... --profile-id <id>`。修改已有档案设置用 `profile-edit <profile-id> --out draft.json` 重开草稿，改完仍走 `sample → approve-sample → accept → finalize`；最后会把同一个 id 的档案更新为新版本。`profile-delete` 删除目录和索引，不能撤销。
 
 `fill_scope`、`assets_options` 和 `typography` 修改会进入档案并生效：`render --typography <profile>/typography.json` 可按档案里的 `heading/body` 覆盖写字体、字号、行距、首行缩进、对齐和段前段后；默认 `inherit_template` 直接保留原模板克隆样式。编号体系和写作风格仍主要记录在设置中，编号内容由生成文本自身控制。
 
