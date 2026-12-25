@@ -1,5 +1,16 @@
 # 更新记录
 
+## 0.9.0（2026-12-25）
+
+- 新增样品确认状态机（`core/onboarding.py`）：
+  - `submit_sample`：记录 `sample`（revision、status=pending、content、note、submitted_at、feedback）；
+  - `request_sample_revision`：记录具体反馈，status=revision_requested，下一版 submit_sample 时 revision 递增；
+  - `approve_sample`：记录用户明确接受样品（approved_at）；
+  - `accept_draft` 现在要求样品已 approved；`finalize_draft` 同样拒绝未 approved 的样品；
+  - 档案 `feedback.jsonl` 现在会写入样品的修改意见（JSONL）。
+- CLI 新增 `sample`、`approve-sample`、`revise-sample`；首次学习流程测试覆盖样品确认/修订。
+- 新增 2 项样品流程测试；单元测试共 36 项通过。
+
 ## 0.8.0（2026-12-25）
 
 - 新增 `core/deai.py`：

@@ -1,6 +1,6 @@
 # lab-report-skill
 
-通用实验报告生成 Skill 的新仓库（v0.8.0 原型）。
+通用实验报告生成 Skill 的新仓库（v0.9.0 原型）。
 
 目标：不再绑定数据结构课程。AI 从用户上传的模板学习版式、可填部分、字体行距、截图/流程图选项和少量正式表达偏好，保存到用户本地档案；后续同一模板直接复用。学术风格固定，个人文风弱化；只在与其他人的报告比较时做防雷同检查。
 
@@ -18,6 +18,7 @@
 - `core/profile_store.py`：用户档案与 `index.json` 的本地读写；
 - `core/onboarding.py`：首次学习草稿 `create_draft → load/save → 待确认事项 → accept_draft → finalize_draft`，以及按模板指纹查档案 `lookup_profiles`；低置信度项可用 `add_confirmation` 加入汇总卡，未确认时 `accept_draft` 会拒绝；`accept_draft(use_recommendations=True)` 对应“用户全部按推荐”；
 - 草稿设置可修改：`get_setting_items`、`set_setting`、`set_setting_by_index`；`fill_scope` 支持“只填第 X 部分”解析并写入档案 `fill_scope.json`，截图/流程图可切换 auto/off，全部修改记录在 `setting_changes`，设置汇总卡会重算；
+- 样品流程：`submit_sample` → 用户确认 → `approve_sample`；用户不满意时 `request_sample_revision` 记录反馈，下一版 revision 递增；`accept_draft`/`finalize_draft` 现在要求样品已 `approved`；样品的修改意见写入正式档案的 `feedback.jsonl`；
 - `core/contract_tools.py`：把候选区域生成待用户确认的 `parts` 草稿；
 - `core/renderer.py`：按已确认的 `parts` 和 locator 写入选中的表格单元格/顶层段落，保留未选区域；只改 `word/document.xml`，其他 OOXML 部件逐字节不变；
 - `core/validators.py`：渲染后验证——非 `document.xml` 的 zip 部件逐字节不变、未选区域文字不变、选中区域无占位符、同一段不能挤入两个编号条目（`1. ... 2. ...`）；
@@ -27,9 +28,9 @@
 
 尚未实现（见设计文档第 14 节）：
 
-- 完整首次学习对话编排（样品生成与回退状态机）；
+- 完整首次学习对话的自动编排与样品内容自动生成（核心提供状态与命令，样品正文仍需由 Agent 生成后提交）；
 - 通用领域包的代码执行/截图/流程图适配；
-- 去 AI 痕迹检查的范围感知改造。
+- 把用户修改的字体行距/编号写入 Word 的通用排版应用。
 
 在通用实现完成前，不要把它描述成已经可以生成任意课程报告。
 
@@ -54,7 +55,11 @@ python core/cli.py answer draft.json --id q2           # 接受推荐答案
 python core/cli.py settings draft.json                  # 查看设置编号
 python core/cli.py set-setting draft.json --index 1 --value "只填第 2 部分"
 python core/cli.py set-setting draft.json --key screenshot --value auto
-python core/cli.py accept draft.json        # 仅在用户确认汇总/样品之后
+python core/cli.py sample draft.json sample_content.json   # 提交一版样品
+python core/cli.py revise-sample draft.json --feedback "句子再短一些"
+python core/cli.py sample draft.json sample_v2.json        # 提交下一版样品
+python core/cli.py approve-sample draft.json               # 用户确认样品后
+python core/cli.py accept draft.json                       # 样品 approved 且待确认事项已处理
 python core/cli.py accept draft.json --use-recommendations  # 用户明确说“全部按推荐”
 python core/cli.py finalize draft.json --profiles-root profiles
 python core/cli.py verify <原模板.docx> report.docx contract_with_parts.json
@@ -67,7 +72,7 @@ python core/cli.py deai-content content.json contract_with_parts.json --out cont
 python -m unittest discover -s tests -v
 ```
 
-`inspect` 输出候选区域、结构指纹和样式线索；`parts` 和 `draft` 只生成草稿，未经用户确认不得当作正式编号表。`draft` 若不传 `--ids` 会自动把非空区域列为候选并生成一条待确认问题；低置信度项可用 `ask` 添加。`answer` 只记录答案；如果答案改变了设置，用 `set-setting` 同步修改草稿。`settings` 的编号是“设置编号”，与可填部分编号不同；如“只填第 2 部分”里的 2 指该模板中已确认的 `display_no`。`defaults` 生成默认设置和汇总文字；`render` 只填 JSON 中指定且有内容的部分。`verify` 成功退出码 0，有问题退出码 2；它还能检出“1. ... 2. ...”被合成一段的换行问题。`finalize` 会拒绝未 `accepted` 或有待确认事项的草稿；用户档案默认写到 `LAB_REPORT_PROFILES_ROOT`，否则写到 `%LOCALAPPDATA%\lab-report-skill\profiles`（或在 Linux 的 XDG 数据目录）。
+`inspect` 输出候选区域、结构指纹和样式线索；`parts` 和 `draft` 只生成草稿，未经用户确认不得当作正式编号表。`draft` 若不传 `--ids` 会自动把非空区域列为候选并生成一条待确认问题；低置信度项可用 `ask` 添加。`answer` 只记录答案；如果答案改变了设置，用 `set-setting` 同步修改草稿。`settings` 的编号是“设置编号”，与可填部分编号不同；如“只填第 2 部分”里的 2 指该模板中已确认的 `display_no`。`defaults` 生成默认设置和汇总文字；`render` 只填 JSON 中指定且有内容的部分。`verify` 成功退出码 0，有问题退出码 2；它还能检出“1. ... 2. ...”被合成一段的换行问题。**样品流程必须走 `sample → approve-sample`；用户反馈走 `revise-sample`。`accept_draft` 拒绝没有已批准样品的草稿；`finalize` 还拒绝未 `accepted` 或有待确认事项的草稿。** 用户档案默认写到 `LAB_REPORT_PROFILES_ROOT`，否则写到 `%LOCALAPPDATA%\lab-report-skill\profiles`（或在 Linux 的 XDG 数据目录）。
 
 设置修改目前真正落入档案并影响后续行为的是 `fill_scope`（默认填充范围）及 `assets_options`（截图/流程图开关）；字体行距、编号、写作风格的覆盖会保存在设置和汇总里，但当前通用渲染器不会自动做字体样式重写。
 

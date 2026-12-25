@@ -254,6 +254,57 @@ def accept_all_recommendations(draft):
     return draft
 
 
+def submit_sample(draft, content, note=None):
+    """Record the generated sample awaiting user review. Mutates ``draft``."""
+    if draft.get("status") == "accepted":
+        raise ValueError("草稿已经 accepted；不能再提交新样品")
+    previous = draft.get("sample")
+    if previous:
+        if previous.get("status") == "pending":
+            raise ValueError("上一版样品尚未确认；请先 approve_sample 或 request_sample_revision")
+        if previous.get("status") == "approved":
+            raise ValueError("样品已经确认；如需再改请先调用 request_sample_revision")
+    revision = (previous.get("revision", 0) + 1) if previous else 1
+    feedback = list(previous.get("feedback", [])) if previous else []
+    sample = {
+        "revision": revision,
+        "status": "pending",
+        "content": copy.deepcopy(content),
+        "note": note,
+        "submitted_at": _now(),
+        "approved_at": None,
+        "feedback": feedback,
+    }
+    draft["sample"] = sample
+    return sample
+
+
+def request_sample_revision(draft, feedback):
+    """Record “not like this / change this” feedback for the current sample."""
+    sample = draft.get("sample")
+    if not sample:
+        raise ValueError("还没有可评审的样品")
+    text = (feedback or "").strip()
+    if not text:
+        raise ValueError("修改意见不能为空")
+    sample.setdefault("feedback", []).append({
+        "at": _now(), "revision": sample.get("revision"), "text": text,
+    })
+    sample["status"] = "revision_requested"
+    sample["approved_at"] = None
+    return sample
+
+
+def approve_sample(draft):
+    """Record explicit user approval of the current sample. Mutates ``draft``."""
+    sample = draft.get("sample")
+    if not sample or sample.get("status") != "pending":
+        raise ValueError("当前没有待确认的样品（需先 submit_sample）")
+    sample["status"] = "approved"
+    sample["approved_at"] = _now()
+    return sample
+
+
 def lookup_profiles(template_path, profile_root=None, course=None, report_type=None):
     """Check existing profiles using the template structural fingerprint."""
     c = inspect_template(template_path)
@@ -323,6 +374,9 @@ def accept_draft(draft, use_recommendations=False):
     pending = pending_confirmations(draft)
     if pending and not use_recommendations:
         raise ValueError("仍有 %d 个待确认事项；请先回答，或用户明确接受全部推荐后传 use_recommendations=True" % len(pending))
+    sample = draft.get("sample") or {}
+    if sample.get("status") != "approved":
+        raise ValueError("样品尚未得到用户确认（需先 submit_sample 并 approve_sample）")
     accepted = copy.deepcopy(draft)
     if pending:
         accept_all_recommendations(accepted)
@@ -343,6 +397,8 @@ def finalize_draft(draft, profile_root=None):
         raise ValueError("草稿缺少 accepted_at")
     if pending_confirmations(draft):
         raise ValueError("仍有待确认事项，未确认前不能写入正式档案")
+    if (draft.get("sample") or {}).get("status") != "approved":
+        raise ValueError("没有用户确认的样品，不能写入正式档案")
     template_info = draft.get("template", {})
     template_path = Path(template_info.get("path", ""))
     if not template_path.is_file():
@@ -409,5 +465,9 @@ def finalize_draft(draft, profile_root=None):
         "# 学术写作风格\n\n固定采用学术实验报告体；个人偏好只作弱化保留。\n",
         encoding="utf-8",
     )
-    (folder / "feedback.jsonl").write_text("", encoding="utf-8")
+    feedback = (draft.get("sample") or {}).get("feedback", [])
+    (folder / "feedback.jsonl").write_text(
+        "".join(json.dumps(x, ensure_ascii=False) + "\n" for x in feedback),
+        encoding="utf-8",
+    )
     return {"profile_id": profile_id, "profile_dir": str(folder), "manifest": manifest}

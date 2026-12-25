@@ -14,17 +14,26 @@ from core.onboarding import (  # noqa: E402
     accept_draft,
     add_confirmation,
     answer_confirmation,
+    approve_sample,
     create_draft,
     finalize_draft,
     load_draft,
     lookup_profiles,
     pending_confirmations,
+    request_sample_revision,
     save_draft,
+    submit_sample,
 )
 from core.profile_store import ProfileStore  # noqa: E402
 from core.template_parser import inspect_template  # noqa: E402
 
 SAMPLE = ROOT / "domains" / "pdsu-data-structures" / "assets" / "report_base.docx"
+
+
+def _with_approved_sample(draft):
+    submit_sample(draft, {"sample": "示例样品"})
+    approve_sample(draft)
+    return draft
 
 
 class OnboardingTests(unittest.TestCase):
@@ -56,7 +65,8 @@ class OnboardingTests(unittest.TestCase):
                              region_ids=[self.region["id"]])
         draft_path = self.tmp / "draft.json"
         save_draft(draft, draft_path)
-        accepted = accept_draft(load_draft(draft_path))
+        loaded = _with_approved_sample(load_draft(draft_path))
+        accepted = accept_draft(loaded)
         self.assertEqual(accepted["status"], "accepted")
         result = finalize_draft(accepted, self.profiles_root)
         folder = Path(result["profile_dir"])
@@ -76,6 +86,7 @@ class OnboardingTests(unittest.TestCase):
     def test_lookup_uses_fingerprint_not_original_hash(self):
         draft = create_draft(SAMPLE, "数据结构", "实验报告", user="测试",
                              region_ids=[self.region["id"]])
+        _with_approved_sample(draft)
         draft = accept_draft(draft)
         result = finalize_draft(draft, self.profiles_root)
         # A byte-changed zip (e.g. metadata) still has the same text/table fingerprint.
@@ -88,9 +99,14 @@ class OnboardingTests(unittest.TestCase):
         env = dict(os.environ, LAB_REPORT_PROFILES_ROOT=str(self.profiles_root))
         cli = [sys.executable, str(ROOT / "core" / "cli.py")]
         draft = self.tmp / "cli-draft.json"
+        sample = self.tmp / "cli-sample.json"
+        sample.write_text(json.dumps({"sample": "示例样品"}, ensure_ascii=False),
+                          encoding="utf-8")
         steps = [
             ["draft", str(SAMPLE), "--course", "数据结构", "--report-type", "实验报告",
              "--user", "测试", "--ids", self.region["id"], "--out", str(draft)],
+            ["sample", str(draft), str(sample)],
+            ["approve-sample", str(draft)],
             ["accept", str(draft)],
             ["finalize", str(draft)],
             ["lookup", str(SAMPLE), "--course", "数据结构", "--report-type", "实验报告"],
@@ -108,6 +124,7 @@ class OnboardingTests(unittest.TestCase):
         draft = create_draft(SAMPLE, "数据结构", "实验报告", user="测试")
         self.assertEqual(len(pending_confirmations(draft)), 1)
         self.assertIn("需你确认", "\n".join(draft["summary_lines"]))
+        _with_approved_sample(draft)
         with self.assertRaises(ValueError):
             accept_draft(draft)
         accepted = accept_draft(draft, use_recommendations=True)
@@ -133,12 +150,41 @@ class OnboardingTests(unittest.TestCase):
         draft = create_draft(SAMPLE, "数据结构", "实验报告", user="测试",
                              region_ids=[self.region["id"]])
         add_confirmation(draft, "待确认", "推荐")
+        _with_approved_sample(draft)
         # Even a wrongly marked accepted draft with a pending question is blocked.
         draft["status"] = "accepted"
         draft["accepted_at"] = "2026-12-25T00:00:00+08:00"
         with self.assertRaises(ValueError):
             finalize_draft(draft, self.profiles_root)
         self.assertFalse(self.profiles_root.exists())
+
+    def test_accept_requires_approved_sample(self):
+        draft = create_draft(SAMPLE, "数据结构", "实验报告", user="测试",
+                             region_ids=[self.region["id"]])
+        with self.assertRaises(ValueError):
+            accept_draft(draft)
+        submit_sample(draft, {"sample": "第一版样品"})
+        with self.assertRaises(ValueError):
+            accept_draft(draft)
+        approve_sample(draft)
+        self.assertEqual(accept_draft(draft)["status"], "accepted")
+
+    def test_sample_revision_feedback_and_finalize(self):
+        draft = create_draft(SAMPLE, "数据结构", "实验报告", user="测试",
+                             region_ids=[self.region["id"]])
+        s1 = submit_sample(draft, {"sample": "第一版样品"})
+        self.assertEqual((s1["revision"], s1["status"]), (1, "pending"))
+        request_sample_revision(draft, "句子再短一些")
+        self.assertEqual(draft["sample"]["status"], "revision_requested")
+        self.assertEqual(draft["sample"]["feedback"][-1]["text"], "句子再短一些")
+        s2 = submit_sample(draft, {"sample": "第二版样品"})
+        self.assertEqual((s2["revision"], s2["status"]), (2, "pending"))
+        approve_sample(draft)
+        saved = finalize_draft(accept_draft(draft), self.profiles_root)
+        folder = Path(saved["profile_dir"])
+        lines = (folder / "feedback.jsonl").read_text(encoding="utf-8").splitlines()
+        self.assertEqual(len(lines), 1)
+        self.assertIn("句子再短一些", json.loads(lines[0])["text"])
 
 
 if __name__ == "__main__":

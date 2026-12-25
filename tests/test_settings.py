@@ -12,17 +12,25 @@ sys.path.insert(0, str(ROOT))
 from core.contract_tools import make_parts  # noqa: E402
 from core.onboarding import (  # noqa: E402
     accept_draft,
+    approve_sample,
     create_draft,
     finalize_draft,
     get_setting_items,
     save_draft,
     set_setting,
     set_setting_by_index,
+    submit_sample,
 )
 from core.profile_store import ProfileStore  # noqa: E402
 from core.template_parser import inspect_template  # noqa: E402
 
 SAMPLE = ROOT / "domains" / "pdsu-data-structures" / "assets" / "report_base.docx"
+
+
+def _with_approved_sample(draft):
+    submit_sample(draft, {"sample": "示例样品"})
+    approve_sample(draft)
+    return draft
 
 
 class SettingEditTests(unittest.TestCase):
@@ -57,7 +65,8 @@ class SettingEditTests(unittest.TestCase):
         self.assertEqual(self.draft["settings"]["fill_scope"]["display"], "只填第 2 部分")
         summary = "\n".join(self.draft["summary_lines"])
         self.assertIn("1. 填充范围：只填第 2 部分", summary)
-        saved = finalize_draft(accept_draft(self.draft), self.tmp / "profiles")
+        saved = finalize_draft(accept_draft(_with_approved_sample(self.draft)),
+                               self.tmp / "profiles")
         stored = ProfileStore(self.tmp / "profiles").load_profile(saved["profile_id"])
         self.assertEqual(stored["fill_scope"]["mode"], "selected")
         self.assertEqual(stored["fill_scope"]["part_ids"], [self.parts[1]["id"]])
@@ -73,7 +82,8 @@ class SettingEditTests(unittest.TestCase):
         change = self.draft["setting_changes"][-1]
         self.assertEqual(change["old_value"], before)
         self.assertEqual(change["new_value"], "auto")
-        saved = finalize_draft(accept_draft(self.draft), self.tmp / "profiles2")
+        saved = finalize_draft(accept_draft(_with_approved_sample(self.draft)),
+                               self.tmp / "profiles2")
         stored = ProfileStore(self.tmp / "profiles2").load_profile(saved["profile_id"])
         self.assertEqual(stored["assets_options"]["screenshot"]["value"], "auto")
 

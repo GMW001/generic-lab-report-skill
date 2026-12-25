@@ -22,14 +22,17 @@ from core.onboarding import (  # noqa: E402
     accept_draft,
     add_confirmation,
     answer_confirmation,
+    approve_sample,
     create_draft,
     finalize_draft,
     get_setting_items,
     load_draft,
     lookup_profiles,
+    request_sample_revision,
     save_draft,
     set_setting,
     set_setting_by_index,
+    submit_sample,
 )
 
 
@@ -113,6 +116,18 @@ def main(argv=None):
     p.add_argument("--value", required=True)
     p.add_argument("--display", help="可选：设置汇总里显示的文字")
     p.add_argument("--note", help="可选：记录修改原因")
+
+    p = sub.add_parser("sample", help="提交样品内容，进入待用户确认状态")
+    p.add_argument("draft")
+    p.add_argument("content", help="样品内容 JSON（任意 JSON；通常是 {part_id: 文本}")
+    p.add_argument("--note")
+
+    p = sub.add_parser("approve-sample", help="记录用户已确认当前样品")
+    p.add_argument("draft")
+
+    p = sub.add_parser("revise-sample", help="记录用户对样品不满意的意见，等待提交下一版")
+    p.add_argument("draft")
+    p.add_argument("--feedback", required=True)
 
     p = sub.add_parser("verify", help="验证渲染结果只改选中区域、换行合规、无占位符")
     p.add_argument("template")
@@ -221,6 +236,32 @@ def main(argv=None):
         save_draft(draft, args.draft)
         print(json.dumps({"draft": args.draft, "setting": setting,
                           "summary_lines": draft["summary_lines"]},
+                         ensure_ascii=False, indent=2))
+        return 0
+    elif args.command == "sample":
+        draft = load_draft(args.draft)
+        sample = submit_sample(draft, _read_json(args.content), note=args.note)
+        save_draft(draft, args.draft)
+        print(json.dumps({"draft": args.draft, "revision": sample["revision"],
+                          "status": sample["status"],
+                          "submitted_at": sample["submitted_at"]},
+                         ensure_ascii=False, indent=2))
+        return 0
+    elif args.command == "approve-sample":
+        draft = load_draft(args.draft)
+        sample = approve_sample(draft)
+        save_draft(draft, args.draft)
+        print(json.dumps({"draft": args.draft, "status": sample["status"],
+                          "approved_at": sample["approved_at"]},
+                         ensure_ascii=False, indent=2))
+        return 0
+    elif args.command == "revise-sample":
+        draft = load_draft(args.draft)
+        sample = request_sample_revision(draft, args.feedback)
+        save_draft(draft, args.draft)
+        print(json.dumps({"draft": args.draft, "revision": sample["revision"],
+                          "status": sample["status"],
+                          "feedback": sample["feedback"][-1]},
                          ensure_ascii=False, indent=2))
         return 0
     elif args.command == "finalize":
