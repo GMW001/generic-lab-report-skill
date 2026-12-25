@@ -1,6 +1,8 @@
 # -*- coding: utf-8 -*-
 import os
+import json
 import shutil
+import subprocess
 import sys
 import time
 import unittest
@@ -203,6 +205,13 @@ class ScreenshotTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             _parse_hotkey("shift+not-a-key")
 
+    def test_cli_screenshot_list_without_out(self):
+        r = subprocess.run([
+            sys.executable, str(ROOT / "core" / "cli.py"), "screenshot-list",
+            "--title-contains", "a-window-title-that-cannot-exist-" + uuid.uuid4().hex,
+        ], capture_output=True, text=True, encoding="utf-8", errors="replace")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(json.loads(r.stdout), [])
 
 if __name__ == "__main__":
     unittest.main()

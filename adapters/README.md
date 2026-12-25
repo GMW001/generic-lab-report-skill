@@ -49,3 +49,18 @@
 - 配方是用户/Agent 在用户电脑上生成的，不是核心内置的 IDE 适配器；
   在复用前先用 `screenshot-list` 确认标题和版本没有变化。
 - 不要向标题不可信或不属于目标 IDE 的窗口发送热键；启动和关闭 IDE 前先获得用户同意。
+
+## PyCharm 实机验收经验
+
+- 已验证版本：PyCharm 2026.2.1 + Python 3.10.20，完整步骤、截图与修复见
+  [PYCHARM_E2E.md](PYCHARM_E2E.md)。截图见 [pycharm_e2e_acceptance.png](pycharm_e2e_acceptance.png)。
+- **启动要传项目目录**，不要只传 `main.py`——PyCharm 会把单文件打开成 LightEdit 并弹
+  “在项目中打开”；配方的 `command` 用 `pycharm64.exe <项目目录>`。
+- **运行前要在编辑器打开源文件**；只打开项目、项目树选中 `main.py` 还不够。
+  用户侧 Agent 先用桌面工具双击 `main.py` 或请用户打开，再运行 `focus → hotkey Shift+F10` 配方。
+- **先确认 Python 解释器**；没有解释器时 PyCharm 顶部会警告，Run 不工作。
+  本验收项目用 `.idea/misc.xml` 的 `project-jdk-name` 指向已安装 SDK 后重启生效。
+- **`method` 保持 `auto`**：PyCharm 窗口的 `PrintWindow` 结果是黑屏，auto 会回退 `screen`。
+  150% DPI 下已通过设置进程 DPI 感知修正坐标；截图正常为物理像素（本次 2100×1468）。
+- **权限要一致**：如果 PyCharm 以管理员身份运行，普通权限的 `keybd_event` 会被丢弃；
+  Skill 也要同等权限。正常同用户启动则无需提权。

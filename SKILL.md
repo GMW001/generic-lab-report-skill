@@ -1,11 +1,11 @@
 ---
 name: lab-report-skill
-description: 通用实验报告生成 Skill。第一次使用时学习用户上传的 Word 模板、可填部分、字体行距、截图/流程图选项和少量正式表达偏好；保存到本地档案，后续同一模板直接复用。支持任意课程的实验报告或课程设计，不限于数据结构。当用户要求写实验报告、课程设计报告，或上传新的报告模板时使用。这是 v0.28.0 原型：模板解析（含嵌套表格/文本框/内容控件/页眉页脚）、默认设置、草稿/确认/设置与部分编辑、样品预览与修订确认、保存档案、档案修改/生命周期/历史回滚、后续使用回显与样式变更检测、填充计划、通用 DOCX 填充器与字体行距/Word 自动编号应用、内容级审计、渲染后验证、接入渲染的范围感知 deai、流程图渲染/嵌入与资产计划、Windows 截屏、Agent 可自适配的截图配方/截图方式选择/统一截图流程、PNG 嵌入与题注、Code::Blocks 自动截图适配和一键 generate 管线已实现，并用化学实验报告模板做了非数据结构端到端验证；完整领域适配仍在开发中。
-version: "0.28.0"
+description: 通用实验报告生成 Skill。第一次使用时学习用户上传的 Word 模板、可填部分、字体行距、截图/流程图选项和少量正式表达偏好；保存到本地档案，后续同一模板直接复用。支持任意课程的实验报告或课程设计，不限于数据结构。当用户要求写实验报告、课程设计报告，或上传新的报告模板时使用。这是 v0.28.1 原型：模板解析（含嵌套表格/文本框/内容控件/页眉页脚）、默认设置、草稿/确认/设置与部分编辑、样品预览与修订确认、保存档案、档案修改/生命周期/历史回滚、后续使用回显与样式变更检测、填充计划、通用 DOCX 填充器与字体行距/Word 自动编号应用、内容级审计、渲染后验证、接入渲染的范围感知 deai、流程图渲染/嵌入与资产计划、Windows 截屏、Agent 可自适配的截图配方/截图方式选择/统一截图流程、PNG 嵌入与题注、Code::Blocks 自动截图适配和一键 generate 管线已实现，并用化学实验报告模板做了非数据结构端到端验证；PyCharm 2026.2.1 已完成实机验收，完整领域适配仍在开发中。
+version: "0.28.1"
 license: MIT
 ---
 
-# 通用实验报告 Skill（v0.28.0 原型）
+# 通用实验报告 Skill（v0.28.1 原型）
 
 完整设计以 `docs/通用实验报告Skill设计方案.md` 为准。该文件记录首次学习、默认优先、低置信度确认、部分填充、文字换行、代码边框、学术风格、开放章节、去 AI 痕迹和实现路线。
 
@@ -198,7 +198,7 @@ license: MIT
   }
   ```
 
-  `launch[]` 的 `command` 是启动命令列表，可选 `cwd`、`wait`（等命令结束，编译/脚本用，非零退出即报错）、`new_console`、`wait_for`（唯一标题片段）、`wait_timeout_s`、`sleep_s`、`terminate`（只结束自己启动且标记的进程）。命令因软件/安装路径而异，需按用户环境填写或让其先打开窗口；没有内置每个 IDE 的适配器，但配方有 `actions[]`：`focus`（按标题/hwnd 聚焦）、`hotkey`（`"shift+f10"` 或 `["shift","f10"]`）、`sleep`、`wait_window`、`wait_file`；可在 `launch` 后、截图前执行，因此用户侧 Agent 可以观察并生成自己的 PyCharm 等适配配方（步骤见 `adapters/README.md`，示例 `adapters/pycharm.example.json`）。热键需要窗口能到前台；不支持任意菜单点击，不会读取 IDE 内部状态。`windows[]` 可用 `title_contains`（必须唯一）或 `hwnd`，可加窗口内 `crop: [x,y,w,h]`；`method` 默认 `auto`：先 PrintWindow，结果疑似黑屏/纯色时自动回退到 screen 抓取（临时前置目标窗口，可能抢一下焦点）；也可显式 `print`/`screen`。多窗口按 `horizontal`/`vertical` 拼接，`gap_px` 控间隔。
+  `launch[]` 的 `command` 是启动命令列表，可选 `cwd`、`wait`（等命令结束，编译/脚本用，非零退出即报错）、`new_console`、`wait_for`（唯一标题片段）、`wait_timeout_s`、`sleep_s`、`terminate`（只结束自己启动且标记的进程）。命令因软件/安装路径而异，需按用户环境填写或让其先打开窗口；没有内置每个 IDE 的适配器，但配方有 `actions[]`：`focus`（按标题/hwnd 聚焦）、`hotkey`（`"shift+f10"` 或 `["shift","f10"]`）、`sleep`、`wait_window`、`wait_file`；可在 `launch` 后、截图前执行，因此用户侧 Agent 可以观察并生成自己的 PyCharm 等适配配方（步骤见 `adapters/README.md`，示例 `adapters/pycharm.example.json`；PyCharm 2026.2.1 实机验收记录见 `adapters/PYCHARM_E2E.md`）。热键需要窗口能到前台；不支持任意菜单点击，不会读取 IDE 内部状态。`windows[]` 可用 `title_contains`（必须唯一）或 `hwnd`，可加窗口内 `crop: [x,y,w,h]`；`method` 默认 `auto`：先 PrintWindow，结果疑似黑屏/纯色时自动回退到 screen 抓取（临时前置目标窗口，可能抢一下焦点）；也可显式 `print`/`screen`。多窗口按 `horizontal`/`vertical` 拼接，`gap_px` 控间隔。
 
   手工分步仍是低层入口：
 

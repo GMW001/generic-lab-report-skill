@@ -1,5 +1,19 @@
 # 更新记录
 
+## 0.28.1（2026-12-26）
+
+- 在真实 PyCharm 2026.2.1 完成验收（Windows 2560×1600 @150% 缩放）：
+  - 用项目目录启动 PyCharm 并配置 Python 3.10.20 解释器；Agent 用桌面操作打开 `main.py`；
+  - Skill 的 `focus` → `hotkey ["shift","f10"]` → `sleep` → `auto` 截图配方实际触发 PyCharm Run，
+    截到 `PyCharm E2E validation OK` / `sum 1..5 = 15` / 退出码 0（2100×1468）；
+  - `screenshot-apply --mode single_window` 将截图嵌入报告并 `verify ok=true`；记录见 `adapters/PYCHARM_E2E.md`；
+- 验收修复：
+  - 设置进程 DPI 感知（`SetProcessDpiAwarenessContext(-4)` 等），修复 150% 缩放下窗口坐标与 GDI 抓屏错位；
+  - `focus` / auto-screen 抓取只在窗口最小化时 `SW_RESTORE`，不再把最大化窗口还原并移出屏幕；
+  - 修复 `screenshot-list`、`screenshot-choices` 不带 `--out` 时 `AttributeError: args.out`；
+- 更新 `adapters/pycharm.example.json`（必须传项目目录、先打开源文件、`method=auto`）与验收截图/文档；
+- 新增 1 项 CLI 回归测试；单元测试共 109 项通过。热键仍受权限一致性、默认 keymap 和源文件已打开等条件约束。
+
 ## 0.28.0（2026-12-26）
 
 - 截图配方新增通用 `actions[]`（用户侧 Agent 可据此自适配 IDE，无需改核心）：

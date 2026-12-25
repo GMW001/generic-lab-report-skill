@@ -12,6 +12,13 @@ import re
 import subprocess
 import time
 
+if os.name == "nt":
+    try:
+        from .win_capture import enable_dpi_awareness
+        enable_dpi_awareness()
+    except Exception:
+        pass
+
 
 def is_supported():
     return os.name == "nt"
@@ -180,7 +187,8 @@ def _capture_window_screen(hwnd, rect):
     user32 = ctypes.windll.user32
     previous = user32.GetForegroundWindow()
     try:
-        user32.ShowWindow(int(hwnd), 9)  # SW_RESTORE
+        if user32.IsIconic(int(hwnd)):
+            user32.ShowWindow(int(hwnd), 9)  # SW_RESTORE only if minimized
         user32.SetForegroundWindow(int(hwnd))
         user32.BringWindowToTop(int(hwnd))
         time.sleep(0.2)
@@ -306,7 +314,8 @@ def _send_hotkey(keys):
 
 def _focus_window(hwnd):
     user32 = ctypes.windll.user32
-    user32.ShowWindow(int(hwnd), 9)  # SW_RESTORE
+    if user32.IsIconic(int(hwnd)):
+        user32.ShowWindow(int(hwnd), 9)  # SW_RESTORE only if minimized
     user32.SetForegroundWindow(int(hwnd))
     user32.BringWindowToTop(int(hwnd))
     time.sleep(0.25)

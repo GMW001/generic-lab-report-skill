@@ -5,6 +5,29 @@ import struct
 import zlib
 from ctypes import wintypes
 
+
+def enable_dpi_awareness():
+    """Make Win32 window rects and GDI screen capture share physical pixels."""
+    u = ctypes.windll.user32
+    try:
+        if hasattr(u, "SetProcessDpiAwarenessContext"):
+            if u.SetProcessDpiAwarenessContext(ctypes.c_void_p(-4)):
+                return
+    except Exception:
+        pass
+    try:
+        ctypes.windll.shcore.SetProcessDpiAwareness(2)
+        return
+    except Exception:
+        pass
+    try:
+        u.SetProcessDPIAware()
+    except Exception:
+        pass
+
+
+enable_dpi_awareness()
+
 user32 = ctypes.windll.user32
 gdi32 = ctypes.windll.gdi32
 

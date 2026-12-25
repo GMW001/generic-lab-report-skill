@@ -645,6 +645,8 @@ def main(argv=None):
         return 0
     elif args.command == "screenshot-list":
         result = list_windows(args.title_contains)
+        print(json.dumps(result, ensure_ascii=False, indent=2))
+        return 0
     elif args.command == "screenshot-window":
         if (args.hwnd is None) == (args.title_contains is None):
             ap.error("screenshot-window 需要 --hwnd 或 --title-contains 二选一")
@@ -669,6 +671,8 @@ def main(argv=None):
         return 0
     elif args.command == "screenshot-choices":
         result = screenshot_choices()
+        print(json.dumps(result, ensure_ascii=False, indent=2))
+        return 0
     elif args.command == "screenshot-mode-question":
         draft = load_draft(args.draft)
         qid = ensure_screenshot_mode_question(draft)
