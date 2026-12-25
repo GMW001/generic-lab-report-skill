@@ -1,0 +1,106 @@
+# -*- coding: utf-8 -*-
+import json
+import os
+import shutil
+import subprocess
+import sys
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT))
+
+from core.onboarding import (  # noqa: E402
+    accept_draft,
+    create_draft,
+    finalize_draft,
+    load_draft,
+    lookup_profiles,
+    save_draft,
+)
+from core.profile_store import ProfileStore  # noqa: E402
+from core.template_parser import inspect_template  # noqa: E402
+
+SAMPLE = ROOT / "domains" / "pdsu-data-structures" / "assets" / "report_base.docx"
+
+
+class OnboardingTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = ROOT / "tests" / "_onboarding_tmp"
+        shutil.rmtree(self.tmp, ignore_errors=True)
+        self.tmp.mkdir(parents=True)
+        self.profiles_root = self.tmp / "profiles"
+        self.region = next(r for r in inspect_template(SAMPLE)["regions"]
+                           if r["type"] == "table_cell" and "实验设计方案" in r["text"])
+
+    def tearDown(self):
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def test_draft_does_not_become_profile_until_accepted(self):
+        before = lookup_profiles(SAMPLE, self.profiles_root, "数据结构", "实验报告")
+        self.assertEqual(before["matches"], [])
+        draft = create_draft(SAMPLE, "数据结构", "实验报告", user="测试",
+                             region_ids=[self.region["id"]])
+        self.assertEqual(draft["status"], "draft")
+        self.assertEqual(len(draft["contract"]["parts"]), 1)
+        self.assertIn("候选可填部分", "\n".join(draft["summary_lines"]))
+        with self.assertRaises(ValueError):
+            finalize_draft(draft, self.profiles_root)
+        self.assertFalse(self.profiles_root.exists())
+
+    def test_save_accept_finalize_profile(self):
+        draft = create_draft(SAMPLE, "数据结构", "实验报告", user="测试",
+                             region_ids=[self.region["id"]])
+        draft_path = self.tmp / "draft.json"
+        save_draft(draft, draft_path)
+        accepted = accept_draft(load_draft(draft_path))
+        self.assertEqual(accepted["status"], "accepted")
+        result = finalize_draft(accepted, self.profiles_root)
+        folder = Path(result["profile_dir"])
+        for name in ("template_contract.json", "fill_scope.json", "typography.json",
+                     "assets_options.json", "formal_preferences.json", "settings.json",
+                     "manifest.json", "style_card.md", "feedback.jsonl", "template.docx"):
+            self.assertTrue((folder / name).is_file(), name)
+        self.assertEqual((folder / "template.docx").read_bytes(), SAMPLE.read_bytes())
+        stored = ProfileStore(self.profiles_root).load_profile(result["profile_id"])
+        self.assertEqual(stored["template_contract"]["parts"][0]["label"], "{{四_实验设计方案}}")
+        self.assertEqual(stored["manifest"]["course"], "数据结构")
+        self.assertEqual(stored["fill_scope"]["mode"], "all")
+        after = lookup_profiles(SAMPLE, self.profiles_root, "数据结构", "实验报告")
+        self.assertEqual(len(after["matches"]), 1)
+        self.assertEqual(after["matches"][0]["id"], result["profile_id"])
+
+    def test_lookup_uses_fingerprint_not_original_hash(self):
+        draft = create_draft(SAMPLE, "数据结构", "实验报告", user="测试",
+                             region_ids=[self.region["id"]])
+        draft = accept_draft(draft)
+        result = finalize_draft(draft, self.profiles_root)
+        # A byte-changed zip (e.g. metadata) still has the same text/table fingerprint.
+        renamed = self.tmp / "renamed_template.docx"
+        shutil.copy2(SAMPLE, renamed)
+        found = lookup_profiles(renamed, self.profiles_root, "数据结构", "实验报告")
+        self.assertEqual(found["matches"][0]["id"], result["profile_id"])
+
+    def test_cli_draft_accept_finalize_lookup(self):
+        env = dict(os.environ, LAB_REPORT_PROFILES_ROOT=str(self.profiles_root))
+        cli = [sys.executable, str(ROOT / "core" / "cli.py")]
+        draft = self.tmp / "cli-draft.json"
+        steps = [
+            ["draft", str(SAMPLE), "--course", "数据结构", "--report-type", "实验报告",
+             "--user", "测试", "--ids", self.region["id"], "--out", str(draft)],
+            ["accept", str(draft)],
+            ["finalize", str(draft)],
+            ["lookup", str(SAMPLE), "--course", "数据结构", "--report-type", "实验报告"],
+        ]
+        for i, step in enumerate(steps):
+            r = subprocess.run(cli + step, capture_output=True, text=True, encoding="utf-8",
+                               errors="replace", env=env)
+            self.assertEqual(r.returncode, 0, "%s: %s" % (i, r.stderr))
+            if i == len(steps) - 1:
+                found = json.loads(r.stdout)
+                self.assertEqual(len(found["matches"]), 1)
+        self.assertTrue((self.profiles_root / "index.json").is_file())
+
+
+if __name__ == "__main__":
+    unittest.main()

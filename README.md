@@ -1,6 +1,6 @@
 # lab-report-skill
 
-通用实验报告生成 Skill 的新仓库（v0.2.0 原型）。
+通用实验报告生成 Skill 的新仓库（v0.3.0 原型）。
 
 目标：不再绑定数据结构课程。AI 从用户上传的模板学习版式、可填部分、字体行距、截图/流程图选项和少量正式表达偏好，保存到用户本地档案；后续同一模板直接复用。学术风格固定，个人文风弱化；只在与其他人的报告比较时做防雷同检查。
 
@@ -16,13 +16,14 @@
 - `core/settings_resolver.py`：按模板生成默认设置和汇总说明文字（全部填充、沿用模板字体行距、识别到截图/流程图要求则默认开启）；
 - `core/fill_planner.py`：按用户确认的部分编号/标题解析“只填第 4、6 部分”；
 - `core/profile_store.py`：用户档案与 `index.json` 的本地读写；
+- `core/onboarding.py`：首次学习草稿 `create_draft → load/save → accept_draft → finalize_draft`，以及按模板指纹查档案 `lookup_profiles`；
 - `core/contract_tools.py`：把候选区域生成待用户确认的 `parts` 草稿；
 - `core/renderer.py`：按已确认的 `parts` 和 locator 写入选中的表格单元格/顶层段落，保留未选区域；只改 `word/document.xml`，其他 OOXML 部件逐字节不变；
 - `domains/pdsu-data-structures/`：保留的 v1.3.41 数据结构专用版领域包（原始自动填充、流程图、截图、防雷同能力完整保留）。
 
 尚未实现（见设计文档第 14 节）：
 
-- 首次学习向导的完整状态机与样品生成；
+- 完整首次学习对话状态机（低置信度逐项确认、用户修改设置、样品生成与回退）；
 - 通用领域包的代码执行/截图/流程图适配；
 - 去 AI 痕迹检查的范围感知改造。
 
@@ -38,10 +39,16 @@ python core/cli.py defaults contract.json --out defaults.json
 python core/cli.py parts contract.json --out contract_with_parts.json
 # content.json 示例：{"part_001": ["第一段", "第二段"]}
 python core/cli.py render <模板.docx> contract_with_parts.json content.json --out report.docx
+# 首次学习：查档案 → 草稿 → 用户确认后 accept → finalize
+python core/cli.py lookup <模板.docx> --course 数据结构 --report-type 实验报告
+python core/cli.py draft <模板.docx> --course 数据结构 --report-type 实验报告 \
+  --ids t0_r8_c0 --out draft.json
+python core/cli.py accept draft.json        # 仅在用户确认汇总/样品之后
+python core/cli.py finalize draft.json --profiles-root profiles
 python -m unittest discover -s tests -v
 ```
 
-`inspect` 输出候选区域、结构指纹和样式线索；`parts` 只生成草稿，未经用户确认不得当作正式编号表。`defaults` 生成默认设置和汇总文字；`render` 只填 JSON 中指定且有内容的部分。
+`inspect` 输出候选区域、结构指纹和样式线索；`parts` 和 `draft` 只生成草稿，未经用户确认不得当作正式编号表。`defaults` 生成默认设置和汇总文字；`render` 只填 JSON 中指定且有内容的部分。`finalize` 会拒绝未 `accepted` 的草稿；用户档案默认写到 `LAB_REPORT_PROFILES_ROOT`，否则写到 `%LOCALAPPDATA%\lab-report-skill\profiles`（或在 Linux 的 XDG 数据目录）。
 
 ## 目录
 

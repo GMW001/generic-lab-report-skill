@@ -6,6 +6,18 @@ from pathlib import Path
 import tempfile
 
 
+def default_profiles_root():
+    """Per-user data directory; never the skill install directory or repo."""
+    override = os.environ.get("LAB_REPORT_PROFILES_ROOT")
+    if override:
+        return Path(override).expanduser()
+    if os.name == "nt":
+        base = os.environ.get("LOCALAPPDATA") or (Path.home() / "AppData" / "Local")
+        return Path(base) / "lab-report-skill" / "profiles"
+    base = os.environ.get("XDG_DATA_HOME") or (Path.home() / ".local" / "share")
+    return Path(base) / "lab-report-skill" / "profiles"
+
+
 class ProfileStore:
     def __init__(self, root):
         self.root = Path(root)
@@ -51,3 +63,12 @@ class ProfileStore:
         rows.append(entry)
         self._write_json(self.index_path, rows)
         return folder
+
+    def load_profile(self, profile_id):
+        folder = self.root / profile_id
+        if not folder.is_dir():
+            raise FileNotFoundError("档案不存在：%s" % profile_id)
+        out = {}
+        for path in sorted(folder.glob("*.json")):
+            out[path.stem] = self._read_json(path)
+        return out

@@ -1,5 +1,17 @@
 # 更新记录
 
+## 0.3.0（2026-12-25）
+
+- 新增 `core/onboarding.py`：首次学习草稿生命周期：
+  - `lookup_profiles`：用模板结构指纹、课程、报告类型查已有档案；
+  - `create_draft`：inspect → parts 草稿 → 默认设置 + 汇总卡，状态为 `draft`；
+  - `save_draft` / `load_draft` / `accept_draft`；
+  - `finalize_draft`：只接受已 `accepted` 的草稿，写入正式档案和索引，复制 template.docx、合同、fill_scope、typography、assets_options、formal_preferences、settings、manifest、style_card 和 feedback 文件。
+- `ProfileStore` 新增 `default_profiles_root()`（`LAB_REPORT_PROFILES_ROOT` 或用户数据目录）与 `load_profile()`。
+- `core/cli.py` 新增 `lookup`、`draft`、`accept`、`finalize`。
+- 新增 3 项首次学习测试：草稿未接受不得入库、接受后档案文件齐全与指纹查找、模板改名/字节变化仍按文本表格指纹匹配。
+- 单元测试共 12 项通过（含 CLI draft/accept/finalize/lookup 端到端回归）。
+
 ## 0.2.0（2026-12-25）
 
 - 新增 `core/renderer.py`：通用 DOCX 填充器原型。支持 `replace`、`after_first`（保留表格单元首段标题）、`append` 三种写入方式；只改选中区域，其他 OOXML 部件逐字节保留。

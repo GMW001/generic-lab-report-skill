@@ -1,38 +1,46 @@
 ---
 name: lab-report-skill
-description: 通用实验报告生成 Skill。第一次使用时学习用户上传的 Word 模板、可填部分、字体行距、截图/流程图选项和少量正式表达偏好；保存到本地档案，后续同一模板直接复用。支持任意课程的实验报告或课程设计，不限于数据结构。当用户要求写实验报告、课程设计报告，或上传新的报告模板时使用。这是 v0.2.0 原型：通用模板解析、默认设置、填充计划、档案存储和通用 DOCX 填充器已实现，完整首次学习向导与领域适配仍在开发中。
-version: "0.2.0"
+description: 通用实验报告生成 Skill。第一次使用时学习用户上传的 Word 模板、可填部分、字体行距、截图/流程图选项和少量正式表达偏好；保存到本地档案，后续同一模板直接复用。支持任意课程的实验报告或课程设计，不限于数据结构。当用户要求写实验报告、课程设计报告，或上传新的报告模板时使用。这是 v0.3.0 原型：模板解析、默认设置、草稿/接受/保存档案、填充计划、通用 DOCX 填充器已实现，完整首次学习对话与领域适配仍在开发中。
+version: "0.3.0"
 license: MIT
 ---
 
-# 通用实验报告 Skill（v0.2.0 原型）
+# 通用实验报告 Skill（v0.3.0 原型）
 
 完整设计以 `docs/通用实验报告Skill设计方案.md` 为准。该文件记录首次学习、默认优先、低置信度确认、部分填充、文字换行、代码边框、学术风格、开放章节、去 AI 痕迹和实现路线。
 
 ## 开始前
 
 1. 识别课程、报告类型与实验/报告题目。
-2. 在用户数据目录的 `profiles/index.json` 查档案（以课程、报告类型、模板结构指纹匹配）。有匹配档案时直接加载，并在回复开头说明本次使用的模板名称、版本和填充范围。
+2. 在用户数据目录的 `profiles/index.json` 查档案（以课程、报告类型、模板结构指纹匹配）：
+
+   ```bash
+   python core/cli.py lookup <模板.docx> --course <课程> --report-type <报告类型>
+   ```
+
+   有匹配档案时直接加载，并在回复开头说明本次使用的模板名称、版本和填充范围。
 3. 无匹配档案 → 进入首次学习模式；只在这个阶段询问，且尽量少问。
 
 ## 首次学习模式
 
 1. 请用户上传 `.docx` 模板（没有模板时说明可用默认方案，不阻断）。
-2. 使用核心 CLI 读取模板：
+2. 使用核心 CLI 读取模板并选候选区域，生成草稿：
 
    ```bash
    python core/cli.py inspect <模板.docx> --out <工作区>/contract.json
    python core/cli.py defaults <工作区>/contract.json --out <工作区>/defaults.json
    python core/cli.py parts <工作区>/contract.json --out <工作区>/contract_with_parts.json
+   python core/cli.py draft <模板.docx> --course <课程> --report-type <报告类型> \
+     --ids <确认的候选 region id...> --out <工作区>/draft.json
    ```
 
-3. 阅读 `inspect` 的候选区域与 `defaults` 的汇总文字，按设计方案向用户展示：
+3. 阅读 `inspect` 的候选区域与 `draft` 的 `summary_lines`，按设计方案向用户展示：
    - 模板名称、结构指纹；
    - 候选可填部分及模板实际顺序（编号不写死，先显示建议）；
    - 默认填充范围、字体行距、截图/流程图默认、固定学术风格；
    - 低置信度且会影响结果的项目，集中列入“需确认清单”，附推荐答案，最多 3～5 项。
-4. 用户不调整就按默认生成样品；用户可按汇总卡编号修改。保存设置到 `profiles/<用户>/<模板结构指纹>/`；低置信度项在用户确认前不得写入正式档案。
-5. 展示样品并请用户确认；接受后写正式档案与索引。之后同一模板不再重复询问。
+4. 用户不调整就按默认生成样品；用户可按汇总卡编号修改草稿中的 parts/settings。低置信度且会影响结果的事项应列入“需确认清单”（当前 `needs_confirmation` 默认为空，遇到不确定项由你按规范补充），确认前不得 `accept`。
+5. 展示样品并请用户确认；用户明确接受后，才运行 `accept draft.json` 和 `finalize draft.json`（可加 `--profiles-root`）；之后同一模板不再重复询问。没有 `accepted` 的草稿会被 `finalize` 拒绝。
 
 ## 后续生成
 
@@ -48,7 +56,7 @@ license: MIT
 ## 领域能力
 
 - 数据结构课程：如用户任务是平顶山学院数据结构实验 1–4，可沿用 `domains/pdsu-data-structures/SKILL.md` 的完整专用流程（自动填充、流程图、运行截图）。
-- 其他课程：通用核心的 `template_parser`、`settings_resolver`、`fill_planner`、`profile_store` 已可提供模板解析与配置；通用 Word 渲染与截图/流程图适配尚待实现，实施前不要虚假声称已生成成品。
+- 其他课程：通用核心的 `template_parser`、`settings_resolver`、`onboarding`、`fill_planner`、`profile_store`、`renderer` 已可提供模板解析、首次学习草稿/保存和部分填充；截图/流程图适配与完整对话向导尚待实现，实施前不要虚假声称已生成成品。
 
 ## 当前原型可运行的命令
 
@@ -58,6 +66,10 @@ python core/cli.py defaults contract.json --out defaults.json
 python core/cli.py parts contract.json --out contract_with_parts.json
 python core/cli.py plan contract.json --request "只填第 4、6 部分"
 python core/cli.py render <template.docx> contract_with_parts.json content.json --out out.docx
+python core/cli.py lookup <template.docx> --course <课程> --report-type <报告类型>
+python core/cli.py draft <template.docx> --course <课程> --report-type <报告类型> --ids <region...> --out draft.json
+python core/cli.py accept draft.json
+python core/cli.py finalize draft.json
 python -m unittest discover -s tests -v
 ```
 

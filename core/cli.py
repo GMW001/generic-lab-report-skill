@@ -15,6 +15,14 @@ from core.settings_resolver import resolve_defaults  # noqa: E402
 from core.fill_planner import resolve_fill_request  # noqa: E402
 from core.contract_tools import make_parts  # noqa: E402
 from core.renderer import render_document  # noqa: E402
+from core.onboarding import (  # noqa: E402
+    accept_draft,
+    create_draft,
+    finalize_draft,
+    load_draft,
+    lookup_profiles,
+    save_draft,
+)
 
 
 def _read_json(path):
@@ -50,6 +58,28 @@ def main(argv=None):
     p.add_argument("--out", required=True)
     p.add_argument("--only", help="只写这些 part id，逗号分隔；默认全部 fillable")
 
+    p = sub.add_parser("lookup", help="按模板结构指纹查已有档案")
+    p.add_argument("template")
+    p.add_argument("--profiles-root")
+    p.add_argument("--course")
+    p.add_argument("--report-type")
+    p.add_argument("--out")
+
+    p = sub.add_parser("draft", help="生成首次学习草稿（尚未写入正式档案）")
+    p.add_argument("template")
+    p.add_argument("--course", required=True)
+    p.add_argument("--report-type", required=True)
+    p.add_argument("--user", default="default")
+    p.add_argument("--ids", nargs="*", help="用户确认的候选 region id；省略则取所有非空区域")
+    p.add_argument("--out", required=True)
+
+    p = sub.add_parser("accept", help="记录用户已接受草稿的设置/汇总")
+    p.add_argument("draft")
+
+    p = sub.add_parser("finalize", help="把已接受的草稿写入正式档案和索引")
+    p.add_argument("draft")
+    p.add_argument("--profiles-root")
+
     args = ap.parse_args(argv)
     if args.command == "inspect":
         result = inspect_template(args.template)
@@ -64,12 +94,33 @@ def main(argv=None):
         contract = _read_json(args.contract)
         result = dict(contract)
         result["parts"] = make_parts(contract, args.ids or None)
-    else:
+    elif args.command == "render":
         contract = _read_json(args.contract)
         content = _read_json(args.content)
         selected = [x.strip() for x in args.only.split(",") if x.strip()] if args.only else None
         result = render_document(args.template, args.out, contract,
                                  contract.get("parts", []), content, selected)
+        print(json.dumps(result, ensure_ascii=False, indent=2))
+        return 0
+    elif args.command == "lookup":
+        result = lookup_profiles(args.template, args.profiles_root,
+                                 args.course, args.report_type)
+    elif args.command == "draft":
+        draft = create_draft(args.template, args.course, args.report_type,
+                             user=args.user, region_ids=args.ids or None)
+        save_draft(draft, args.out)
+        print(json.dumps({"draft": args.out, "status": draft["status"],
+                          "summary_lines": draft["summary_lines"]},
+                         ensure_ascii=False, indent=2))
+        return 0
+    elif args.command == "accept":
+        draft = accept_draft(load_draft(args.draft))
+        save_draft(draft, args.draft)
+        print(json.dumps({"draft": args.draft, "status": draft["status"],
+                          "accepted_at": draft["accepted_at"]}, ensure_ascii=False, indent=2))
+        return 0
+    elif args.command == "finalize":
+        result = finalize_draft(load_draft(args.draft), args.profiles_root)
         print(json.dumps(result, ensure_ascii=False, indent=2))
         return 0
     text = json.dumps(result, ensure_ascii=False, indent=2) + "\n"
