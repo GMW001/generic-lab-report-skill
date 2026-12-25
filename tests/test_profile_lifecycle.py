@@ -84,6 +84,25 @@ class ProfileLifecycleTests(unittest.TestCase):
         with self.assertRaises(FileNotFoundError):
             store.load_profile(saved["profile_id"])
 
+    def test_history_backup_and_rollback(self):
+        saved = self._make_profile("alice")
+        store = ProfileStore(self.root)
+        self.assertEqual(store.list_history(saved["profile_id"]), [])
+        draft = reopen_profile(saved["profile_id"], self.root)
+        set_setting(draft, "screenshot", "auto")
+        submit_sample(draft, {"sample": "修改后的样品"})
+        approve_sample(draft)
+        finalize_draft(accept_draft(draft), self.root)
+        self.assertEqual(store.list_history(saved["profile_id"]), [1])
+        self.assertEqual(store.load_profile(saved["profile_id"])["assets_options"]["screenshot"]["value"], "auto")
+        manifest = store.rollback_profile(saved["profile_id"], 1)
+        self.assertEqual(manifest["profile_version"], 1)
+        loaded = store.load_profile(saved["profile_id"])
+        self.assertEqual(loaded["assets_options"]["screenshot"]["value"], "off")
+        self.assertEqual(store.load_index()[0]["profile_version"], 1)
+        with self.assertRaises(FileNotFoundError):
+            store.rollback_profile(saved["profile_id"], 99)
+
 
 if __name__ == "__main__":
     unittest.main()

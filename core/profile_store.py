@@ -3,6 +3,7 @@
 import json
 import os
 from pathlib import Path
+import re
 import shutil
 import tempfile
 
@@ -103,6 +104,55 @@ class ProfileStore:
             raise ValueError("拒绝删除整个档案根目录")
         if folder.exists():
             shutil.rmtree(folder)
+        history = self._history_root(profile_id)
+        if history.exists():
+            shutil.rmtree(history)
         rows = [r for r in self.load_index() if r.get("id") != profile_id]
         self._write_json(self.index_path, rows)
         return entry
+
+    def _history_root(self, profile_id):
+        return self.root / "_history" / profile_id
+
+    def backup_profile(self, profile_id):
+        """Snapshot the current profile into _history/<id>/v<profile_version>."""
+        folder = self.root / profile_id
+        manifest_path = folder / "manifest.json"
+        if not manifest_path.is_file():
+            raise FileNotFoundError("档案 manifest 不存在：%s" % profile_id)
+        manifest = self._read_json(manifest_path)
+        version = int(manifest.get("profile_version") or 1)
+        history = self._history_root(profile_id) / ("v%d" % version)
+        if history.exists():
+            shutil.rmtree(history)
+        history.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copytree(folder, history)
+        return str(history)
+
+    def list_history(self, profile_id):
+        root = self._history_root(profile_id)
+        if not root.is_dir():
+            return []
+        versions = []
+        for child in root.iterdir():
+            if child.is_dir() and re.fullmatch(r"v\d+", child.name):
+                versions.append(int(child.name[1:]))
+        return sorted(versions)
+
+    def rollback_profile(self, profile_id, version):
+        """Restore an archived snapshot into the live profile slot and index."""
+        src = self._history_root(profile_id) / ("v%d" % int(version))
+        if not src.is_dir():
+            raise FileNotFoundError("历史版本不存在：%s v%s" % (profile_id, version))
+        dest = self.root / profile_id
+        if dest.exists():
+            shutil.rmtree(dest)
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copytree(src, dest)
+        manifest = self._read_json(dest / "manifest.json")
+        manifest["id"] = profile_id
+        self._write_json(dest / "manifest.json", manifest)
+        rows = [r for r in self.load_index() if r.get("id") != profile_id]
+        rows.append(manifest)
+        self._write_json(self.index_path, rows)
+        return manifest

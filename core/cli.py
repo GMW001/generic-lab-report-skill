@@ -250,6 +250,15 @@ def main(argv=None):
     p.add_argument("--profiles-root")
     p.add_argument("--out", required=True)
 
+    p = sub.add_parser("profile-history", help="列出档案的历史备份版本")
+    p.add_argument("id")
+    p.add_argument("--profiles-root")
+
+    p = sub.add_parser("profile-rollback", help="把档案恢复到某个历史备份版本")
+    p.add_argument("id")
+    p.add_argument("--to-version", type=int, required=True)
+    p.add_argument("--profiles-root")
+
     p = sub.add_parser("flowchart-render", help="把流程图 spec 渲染成 SVG/PNG")
     p.add_argument("spec")
     p.add_argument("--svg")
@@ -560,6 +569,13 @@ def main(argv=None):
         result = {"draft": args.out, "profile_id": args.id,
                   "profile_version": draft["profile_version"],
                   "summary_lines": draft["summary_lines"]}
+    elif args.command == "profile-history":
+        root = Path(args.profiles_root or default_profiles_root())
+        result = {"profile_id": args.id,
+                  "versions": ProfileStore(root).list_history(args.id)}
+    elif args.command == "profile-rollback":
+        root = Path(args.profiles_root or default_profiles_root())
+        result = ProfileStore(root).rollback_profile(args.id, args.to_version)
     elif args.command == "flowchart-render":
         result = render_flowchart(args.spec, svg_path=args.svg, png_path=args.png,
                                   scale=args.scale)

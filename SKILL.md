@@ -1,11 +1,11 @@
 ---
 name: lab-report-skill
-description: 通用实验报告生成 Skill。第一次使用时学习用户上传的 Word 模板、可填部分、字体行距、截图/流程图选项和少量正式表达偏好；保存到本地档案，后续同一模板直接复用。支持任意课程的实验报告或课程设计，不限于数据结构。当用户要求写实验报告、课程设计报告，或上传新的报告模板时使用。这是 v0.24.0 原型：模板解析、默认设置、草稿/确认/设置与部分编辑/样品预览与修订确认/保存档案、档案修改与生命周期、后续使用回显与样式变更检测、填充计划、通用 DOCX 填充器与字体行距应用、内容级审计、渲染后验证、接入渲染的范围感知 deai、流程图渲染/嵌入与资产计划、Windows 截屏与通用截图配方/截图方式选择、PNG 嵌入、Code::Blocks 自动截图适配和一键 generate 管线已实现，并用化学实验报告模板做了非数据结构端到端验证；完整领域适配仍在开发中。
-version: "0.24.0"
+description: 通用实验报告生成 Skill。第一次使用时学习用户上传的 Word 模板、可填部分、字体行距、截图/流程图选项和少量正式表达偏好；保存到本地档案，后续同一模板直接复用。支持任意课程的实验报告或课程设计，不限于数据结构。当用户要求写实验报告、课程设计报告，或上传新的报告模板时使用。这是 v0.25.0 原型：模板解析、默认设置、草稿/确认/设置与部分编辑/样品预览与修订确认/保存档案、档案修改/生命周期/历史回滚、后续使用回显与样式变更检测、填充计划、通用 DOCX 填充器与字体行距应用、内容级审计、渲染后验证、接入渲染的范围感知 deai、流程图渲染/嵌入与资产计划、Windows 截屏与通用截图配方/截图方式选择、PNG 嵌入、Code::Blocks 自动截图适配和一键 generate 管线已实现，并用化学实验报告模板做了非数据结构端到端验证；完整领域适配仍在开发中。
+version: "0.25.0"
 license: MIT
 ---
 
-# 通用实验报告 Skill（v0.24.0 原型）
+# 通用实验报告 Skill（v0.25.0 原型）
 
 完整设计以 `docs/通用实验报告Skill设计方案.md` 为准。该文件记录首次学习、默认优先、低置信度确认、部分填充、文字换行、代码边框、学术风格、开放章节、去 AI 痕迹和实现路线。
 
@@ -96,6 +96,13 @@ license: MIT
   ```
 
   这会读取已学档案生成一个新的可编辑草稿（`profile_version` 加 1，原档案暂不动）；随后照常 set-setting/part-set → sample → sample-preview → approve-sample → accept → finalize。finalize 会覆盖同一个档案 id 并更新索引。`profile-list` 可查看档案 id；`profile-delete <id>` 删除档案目录和索引项（不可撤销）。
+
+  每次覆盖同一档案前会自动保存旧版本到 `profiles/_history/<id>/vN`。查看/恢复：
+
+  ```bash
+  python core/cli.py profile-history <profile-id>
+  python core/cli.py profile-rollback <profile-id> --to-version 1
+  ```
 - 每次回复开头回显本次使用的模板（名称/课程/类型/版本）和填充范围；用户可回复“换模板”“修改模板设置”。
 - 用户可每次临时指定“只填第 X 部分”“只填某个部分的小节/字段”；按用户确认的编号表解析，未选中的模板部分保持原样。
 - “本次只填”不改变默认；“以后都只填……”才更新 `fill_scope.json`。
@@ -222,6 +229,8 @@ python core/cli.py use <模板.docx> --profile-id <profile-id>
 python core/cli.py profile-list
 python core/cli.py profile-edit <profile-id> --out draft.json
 python core/cli.py profile-delete <profile-id>
+python core/cli.py profile-history <profile-id>
+python core/cli.py profile-rollback <profile-id> --to-version 1
 python core/cli.py lookup <template.docx> --course <课程> --report-type <报告类型>
 python core/cli.py draft <template.docx> --course <课程> --report-type <报告类型> --ids <region...> --out draft.json
 python core/cli.py ask draft.json --question "<问题>" --recommendation "<推荐>" --target screenshot

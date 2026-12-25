@@ -775,6 +775,8 @@ def finalize_draft(draft, profile_root=None):
         "skill_version": __version__,
     }
     store = ProfileStore(root)
+    if (store.root / profile_id / "manifest.json").is_file():
+        store.backup_profile(profile_id)
     folder = store.save_profile(profile_id, manifest, artifacts)
     target_template = folder / "template.docx"
     if template_path.resolve() != target_template.resolve():

@@ -1,5 +1,15 @@
 # 更新记录
 
+## 0.25.0（2026-12-25）
+
+- 档案历史与回滚：
+  - `ProfileStore.backup_profile(profile_id)`：覆盖前把当前档案复制到 `profiles/_history/<id>/v<profile_version>`；
+  - `finalize_draft` 检测已有档案时先自动备份；
+  - `ProfileStore.list_history(profile_id)`、`rollback_profile(profile_id, version)`：恢复历史版本并同步索引；
+  - `delete_profile` 同时删除该档案历史；
+  - CLI 新增 `profile-history`、`profile-rollback`。
+- 新增 1 项回滚测试；单元测试共 86 项通过。
+
 ## 0.24.0（2026-12-25）
 
 - 新增 `screenshot_mode` 设置与四种选择：`single_window` 单窗截图、`side_by_side` 并排截图、`full_screen` 整屏截图、`existing_file` 已有截图直接插入；默认 `unset`。
