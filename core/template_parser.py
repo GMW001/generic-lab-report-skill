@@ -19,6 +19,10 @@ from .ooxml import (W, block_content_controls, inline_content_controls,
 from .parameter_report import read_font_defaults, resolve_typography_hints
 from .structure_guard import analyze_region_structure
 
+_NS_R = "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
+_NS_A = "http://schemas.openxmlformats.org/drawingml/2006/main"
+_VML_IMAGEDATA = "{urn:schemas-microsoft-com:vml}imagedata"
+
 
 def _norm(text):
     return re.sub(r"\s+", "", text or "")
@@ -49,6 +53,94 @@ def _attach_layout(region, node=None, paragraphs=None, visuals=None):
     region["visual_count"] = _visual_count(node) if node is not None else sum(region["paragraph_visuals"])
     region["structure_hints"] = analyze_region_structure(region)
     return region
+
+
+def _load_document_media(path):
+    """Map rId -> media target and compute SHA-256 for embedded images."""
+    rid_map, media = {}, {}
+    try:
+        with ZipFile(path) as zf:
+            names = set(zf.namelist())
+            rel_name = "word/_rels/document.xml.rels"
+            if rel_name in names:
+                rels = ET.fromstring(zf.read(rel_name))
+                for rel in rels:
+                    typ = rel.get("Type") or ""
+                    if not typ.endswith("/image"):
+                        continue
+                    target = rel.get("Target") or ""
+                    if target.startswith("/"):
+                        normalized = target.lstrip("/")
+                    elif target.startswith("word/"):
+                        normalized = target
+                    else:
+                        normalized = "word/" + target
+                    rid_map[rel.get("Id")] = normalized
+            for target in sorted(set(rid_map.values())):
+                if target in names:
+                    data = zf.read(target)
+                    media[target] = {"sha256": hashlib.sha256(data).hexdigest(),
+                                     "bytes": len(data)}
+    except Exception:
+        return {}, {}
+    return rid_map, media
+
+
+def _media_refs(node, rid_map, media):
+    """Ordered image references inside a region (duplicates preserved)."""
+    refs = []
+    for el in node.iter():
+        rid = None
+        if el.tag == "{%s}blip" % _NS_A:
+            rid = el.get("{%s}embed" % _NS_R) or el.get("{%s}link" % _NS_R)
+        elif el.tag == _VML_IMAGEDATA:
+            rid = el.get("{%s}id" % _NS_R)
+        if not rid:
+            continue
+        target = rid_map.get(rid)
+        if not target:
+            continue
+        ref = {"rId": rid, "target": target}
+        ref.update(media.get(target, {"sha256": None, "bytes": None}))
+        refs.append(ref)
+    return refs
+
+
+def _region_node(root, locator):
+    kind = (locator or {}).get("kind")
+    if kind in ("table_cell", "nested_table_cell"):
+        from .renderer import _find_table_cell
+        return _find_table_cell(root, locator)
+    if kind == "body_paragraph":
+        body = root.find(W + "body")
+        ps = body.findall(W + "p") if body is not None else []
+        i = int(locator.get("paragraph_index", -1))
+        return ps[i] if 0 <= i < len(ps) else None
+    if kind == "textbox":
+        boxes = iter_textboxes(root)
+        i = int(locator.get("textbox", -1))
+        return boxes[i] if 0 <= i < len(boxes) else None
+    if kind == "content_control":
+        sdts = block_content_controls(root)
+        i = int(locator.get("sdt", -1))
+        return sdts[i].find(W + "sdtContent") if 0 <= i < len(sdts) else None
+    if kind == "inline_content_control":
+        sdts = inline_content_controls(root)
+        i = int(locator.get("sdt", -1))
+        return sdts[i].find(W + "sdtContent") if 0 <= i < len(sdts) else None
+    return None
+
+
+def _attach_media_refs(regions, root, path):
+    rid_map, media = _load_document_media(path)
+    for region in regions:
+        node = None
+        try:
+            node = _region_node(root, region.get("locator") or {})
+        except Exception:
+            node = None
+        region["media_refs"] = _media_refs(node, rid_map, media) if node is not None else []
+    return regions
 
 
 def _cell_span(tc):
@@ -349,6 +441,7 @@ def inspect_template(path):
                 _attach_layout(region, para, [text], [_visual_count(para)])
                 regions.append(region)
 
+    _attach_media_refs(regions, root, path)
     hints = _typography_hints(root)
     # Add display-ready values without changing the legacy hint keys used by
     # style_fingerprint, so existing profiles keep matching.
@@ -372,6 +465,7 @@ def inspect_template(path):
                                            if r["type"] == "inline_content_control"),
             "header_footer_paragraphs": sum(1 for r in regions
                                             if r["type"] == "header_footer_paragraph"),
+            "media_refs": sum(len(r.get("media_refs") or []) for r in regions),
         },
         "typography_hints": hints,
         "regions": regions,

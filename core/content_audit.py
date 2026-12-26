@@ -7,6 +7,7 @@ surface likely issues for the Skill/Agent to review before rendering.
 import re
 
 from .deai import clean_text
+from .figure_policy import audit_figure_content, has_policy
 from .structure_guard import (PLACEHOLDER_RE, normalize_anchor,
                               parse_section_spec)
 
@@ -86,8 +87,17 @@ def audit_content(content, parts, required_ids=None):
                                       "、".join(matches[:5])})
         is_mapping = isinstance(value, dict) or (
             isinstance(value, list) and any(isinstance(x, dict) for x in value))
+        is_figure_part = has_policy(part)
+        if is_figure_part:
+            fig = audit_figure_content(part, value)
+            for msg in fig["errors"]:
+                errors.append({"part_id": pid, "type": "figure_policy",
+                               "message": msg})
+            for msg in fig["warnings"]:
+                warnings.append({"part_id": pid, "type": "figure_policy",
+                                 "message": msg})
         mode = part.get("write_mode", "replace")
-        if mode == "sections":
+        if mode == "sections" and not is_figure_part:
             if not is_mapping:
                 errors.append({"part_id": pid, "type": "sections_requires_mapping",
                                "message": "write_mode=sections 需要 {锚点标题: 文本或行数组} 形式"})
@@ -108,7 +118,7 @@ def audit_content(content, parts, required_ids=None):
                                        "anchors": unknown_anchors,
                                        "message": "sections 锚点不是模板中的小标题：%s" %
                                                   "、".join(unknown_anchors)})
-        elif is_mapping:
+        elif is_mapping and not is_figure_part:
             errors.append({"part_id": pid, "type": "mapping_requires_sections",
                            "message": "锚点映射内容必须把该 part 的 write_mode 设为 sections"})
         for term in _COLLOQUIAL_TERMS:
@@ -131,7 +141,7 @@ def audit_content(content, parts, required_ids=None):
                 warnings.append({"part_id": pid, "type": "duplicate_sentence",
                                  "count": count,
                                  "message": "同一段内有重复句子：%s…" % sentence[:40]})
-        aspects = part.get("prompt_aspects") or []
+        aspects = [] if is_figure_part else (part.get("prompt_aspects") or [])
         for aspect in aspects:
             if not _aspect_covered(text, aspect):
                 warnings.append({"part_id": pid, "type": "missing_aspect",

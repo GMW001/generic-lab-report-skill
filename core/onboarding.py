@@ -17,6 +17,8 @@ from . import __version__
 from .contract_tools import extract_prompt_aspects, make_parts
 from .fill_planner import resolve_fill_request
 from .parameter_report import resolve_typography_hints
+from .figure_policy import (audit_figure_content, has_policy, normalize_slot,
+                            policy_items)
 from .structure_guard import WRITE_MODES, analyze_region_structure
 from .numbering import (display_for as numbering_display,
                         normalize_mode as normalize_numbering_mode)
@@ -98,6 +100,16 @@ def build_summary_lines(draft):
                      "part-set --fillable false，不要追加同义复述：")
         lines.append("、".join("%s %s" % (p.get("display_no"), p.get("label"))
                               for p in template_supplied))
+    figure_parts = [p for p in parts if has_policy(p)]
+    if figure_parts:
+        lines.append("")
+        lines.append("图形型部分（题号 + 真实截图，不写描述文字；截图须按 figure_policy 契约提供证据）：")
+        for p in figure_parts:
+            policy = p.get("figure_policy") or {}
+            lines.append("%s %s（图位：%s；布局：%s）" % (
+                p.get("display_no"), p.get("label"),
+                "、".join(x["slot"] for x in policy_items(policy)),
+                policy.get("layout", "ide_plus_gui")))
     pending = pending_confirmations(draft)
     if pending:
         lines.extend(["", "需你确认 %d 项：" % len(pending)])
@@ -167,6 +179,11 @@ def _normalize_asset_value(value):
 
 
 _SCREENSHOT_MODE_ALIASES = {
+    "ide_plus_gui": "ide_plus_gui", "ide-plus-gui": "ide_plus_gui",
+    "gui_evidence": "ide_plus_gui", "ide_gui": "ide_plus_gui",
+    "代码+GUI": "ide_plus_gui", "代码与GUI": "ide_plus_gui",
+    "IDE+GUI": "ide_plus_gui", "IDE代码+GUI窗口": "ide_plus_gui",
+    "gui复合截图": "ide_plus_gui", "GUI实拍": "ide_plus_gui",
     "overlay": "overlay", "overlap": "overlay", "overlay_result": "overlay",
     "叠窗": "overlay", "叠窗截图": "overlay", "浮窗": "overlay",
     "浮窗截图": "overlay", "结果浮窗": "overlay", "覆盖": "overlay",
@@ -191,12 +208,13 @@ _SCREENSHOT_MODE_ALIASES = {
     "unset": "unset", "auto": "unset", "待选择": "unset",
 }
 _SCREENSHOT_MODE_DISPLAY = {
+    "ide_plus_gui": "GUI 实拍合成（PyCharm 代码+Run 面板与真实 Tk/GUI 窗口同画面，带“实拍/合成”标注）",
     "overlay": "叠窗截图（运行结果窗口覆盖在程序界面上面，不拼接）",
     "single_window": "同软件运行截图（在编程软件内运行，代码 + 软件自己的 Run 输出同窗）",
     "side_by_side": "并排截图（编辑器 + 控制台两窗口拼接）",
     "full_screen": "整屏截图",
     "existing_file": "已有截图直接插入",
-    "unset": "待选择（同软件运行截图 / 叠窗截图 / 并排截图 / 整屏截图 / 已有截图直接插入）",
+    "unset": "待选择（同软件运行截图 / GUI 实拍合成 / 叠窗截图 / 并排截图 / 整屏截图 / 已有截图直接插入）",
 }
 
 
@@ -206,7 +224,20 @@ def _normalize_screenshot_mode(value):
         return _SCREENSHOT_MODE_ALIASES[key]
     if key.lower() in _SCREENSHOT_MODE_ALIASES:
         return _SCREENSHOT_MODE_ALIASES[key.lower()]
-    raise ValueError("未知截图方式：%r（overlay/single_window/side_by_side/full_screen/existing_file）" % value)
+    raise ValueError("未知截图方式：%r（overlay/single_window/ide_plus_gui/side_by_side/full_screen/existing_file）" % value)
+
+
+def _preferred_screenshot_mode(draft):
+    """Recommend GUI composite when template/code mentions Tkinter/turtle/GUI."""
+    text = " ".join(str(r.get("text", ""))
+                    for r in draft.get("contract", {}).get("regions", []))
+    text += " " + " ".join(str(p.get("label", ""))
+                           for p in draft.get("contract", {}).get("parts", []))
+    low = text.lower()
+    if any(k in low for k in ("tkinter", "turtle", "gui", "图形界面", "窗口",
+                              "画布", "canvas", "计算器窗口")):
+        return "ide_plus_gui"
+    return "single_window"
 
 
 def _typography_inherit_display(draft):
@@ -396,9 +427,54 @@ def _reconcile_fill_scope_with_parts(draft):
     setting["updated_at"] = _now()
 
 
+def _normalize_figure_policy(policy):
+    if not isinstance(policy, dict):
+        raise ValueError("figure_policy 必须是对象")
+    items = policy_items(policy)
+    if not items:
+        raise ValueError("figure_policy 至少需要一个 item/slot（如 1.,2.,3.,4.）")
+    seen = set()
+    for item in items:
+        key = normalize_slot(item["slot"])
+        if not key or key in seen:
+            raise ValueError("figure_policy.slot 不能为空或重复：%r" % item["slot"])
+        seen.add(key)
+    out = copy.deepcopy(policy)
+    out["items"] = [{"slot": x["slot"], "caption": x["caption"]}
+                    for x in items]
+    out.setdefault("required", True)
+    out.setdefault("allow_prose", False)
+    if isinstance(out.get("required"), str):
+        out["required"] = _coerce_bool(out["required"])
+    if isinstance(out.get("allow_prose"), str):
+        out["allow_prose"] = _coerce_bool(out["allow_prose"])
+    out.setdefault("layout", "ide_plus_gui")
+    if out["layout"] not in ("ide_plus_gui", "single_window", "overlay",
+                             "side_by_side", "existing_file"):
+        raise ValueError("figure_policy.layout 不支持：%r" % out["layout"])
+    if not isinstance(out.get("source_part_ids", []), list):
+        raise ValueError("figure_policy.source_part_ids 必须是数组")
+    return out
+
+
+def _validate_sample_figures(draft, content):
+    """Reject prose-shaped sample content for figure-only parts."""
+    if not isinstance(content, dict):
+        return
+    by_id = {p["id"]: p for p in draft.get("contract", {}).get("parts", [])}
+    for pid, value in (content or {}).items():
+        part = by_id.get(pid)
+        if part and has_policy(part):
+            audit = audit_figure_content(part, value)
+            if not audit["ok"]:
+                raise ValueError("样品形态不符合 figure_policy（%s）：%s" %
+                                 (pid, "；".join(audit["errors"])))
+
+
 def set_part(draft, part_id, **changes):
     """Edit a confirmed part. Accepts label/display_no/aliases/fillable/role/write_mode."""
-    allowed_fields = {"label", "display_no", "aliases", "fillable", "role", "write_mode"}
+    allowed_fields = {"label", "display_no", "aliases", "fillable", "role",
+                      "write_mode", "content_kind", "figure_policy"}
     unknown = set(changes) - allowed_fields
     if unknown:
         raise ValueError("不能修改的 part 字段：%s" % "、".join(sorted(unknown)))
@@ -421,6 +497,21 @@ def set_part(draft, part_id, **changes):
         if changes["write_mode"] not in WRITE_MODES:
             raise ValueError("write_mode 只能是 %s" % " / ".join(WRITE_MODES))
         target["write_mode"] = changes["write_mode"]
+    if "content_kind" in changes:
+        kind = changes["content_kind"]
+        if kind not in ("prose", "figure_slots"):
+            raise ValueError("content_kind 只能是 prose / figure_slots")
+        target["content_kind"] = kind
+        if kind == "prose":
+            target.pop("figure_policy", None)
+    if "figure_policy" in changes:
+        if changes["figure_policy"] is None:
+            target.pop("figure_policy", None)
+            target["content_kind"] = "prose"
+        else:
+            policy = _normalize_figure_policy(changes["figure_policy"])
+            target["figure_policy"] = policy
+            target["content_kind"] = "figure_slots"
     if target == old:
         return target
     draft.setdefault("part_changes", []).append({
@@ -479,6 +570,7 @@ def add_part(draft, region_id, label=None, display_no=None, fillable=True,
         "fillable": _coerce_bool(fillable),
         "write_mode": write_mode,
         "structure_hints": hints,
+        "content_kind": "prose",
     }
     parts.append(part)
     draft.setdefault("part_changes", []).append({
@@ -554,11 +646,14 @@ def ensure_screenshot_mode_question(draft):
             return q.get("id")
     return add_confirmation(
         draft,
-        "模板或样例提到了运行截图。请选择截图方式：同软件运行截图（在编程软件内运行代码后，截同一窗口的代码 + Run 输出，默认推荐）/ 叠窗截图（外部控制台覆盖在程序界面上）/ 并排截图 / 整屏截图 / 已有截图直接插入。",
-        "同软件运行截图（在编程软件内运行代码，截同一窗口的代码 + 软件自己的 Run 输出）",
+        "模板或样例提到了运行截图。请选择截图方式：同软件运行截图（控制台程序：在编程软件内运行，代码 + Run 输出同窗）/ GUI 实拍合成（Tkinter 等 GUI：PyCharm 代码窗口 + 真实 GUI 窗口同画面，带标注）/ 叠窗截图（仅程序界面+外部控制台）/ 并排截图 / 整屏截图 / 已有截图直接插入。"
+        "GUI 程序不能使用 single_window 或 overlay 冒充。",
+        ("GUI 实拍合成（PyCharm 代码+Run 面板与真实 GUI 窗口同画面，带“实拍/合成”标注）"
+         if _preferred_screenshot_mode(draft) == "ide_plus_gui"
+         else "同软件运行截图（在编程软件内运行代码，截同一窗口的代码 + 软件自己的 Run 输出）"),
         target="screenshot_mode",
         impact="运行截图方式",
-        setting_value="single_window",
+        setting_value=_preferred_screenshot_mode(draft),
     )
 
 
@@ -654,6 +749,7 @@ def accept_all_recommendations(draft):
 
 def submit_sample(draft, content, note=None):
     """Record the generated sample awaiting user review. Mutates ``draft``."""
+    _validate_sample_figures(draft, content)
     if draft.get("status") == "accepted":
         raise ValueError("草稿已经 accepted；不能再提交新样品")
     previous = draft.get("sample")
@@ -716,6 +812,7 @@ def render_sample_preview(draft, out_path):
     content = sample.get("content")
     if not isinstance(content, dict) or not content:
         raise ValueError("样品 content 必须是非空的 {part_id: 文本或行数组} 映射，才能套模板预览")
+    _validate_sample_figures(draft, content)
     parts = draft.get("contract", {}).get("parts", [])
     known = {p["id"] for p in parts}
     unknown = [pid for pid in content if pid not in known]

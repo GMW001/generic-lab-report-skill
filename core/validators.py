@@ -159,7 +159,7 @@ def _verify_render_base(template_path, out_path, contract, selected_ids=None, pa
 
 def verify_render(template_path, out_path, contract, selected_ids=None, parts=None,
                   settings=None, content=None, allow_append=False,
-                  allow_readonly=False, strict=False):
+                  allow_readonly=False, strict=False, evidence=None):
     """Legacy OOXML/text checks + generic completion gates.
 
     Without ``settings``/``content`` this is backward compatible with the old
@@ -175,4 +175,4 @@ def verify_render(template_path, out_path, contract, selected_ids=None, parts=No
         base, template_path, out_path, contract,
         selected_ids=selected_ids, parts=parts, settings=settings,
         content=content, allow_append=allow_append,
-        allow_readonly=allow_readonly, strict=strict)
+        allow_readonly=allow_readonly, strict=strict, evidence=evidence)

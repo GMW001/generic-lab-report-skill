@@ -10,6 +10,7 @@ from pathlib import Path
 
 from .assets import find_asset_targets
 from .deai import looks_like_code_part
+from .evidence_gate import validate_figure_evidence
 from .structure_guard import (analyze_region_structure, blank_paragraph_stats,
                               validate_sections_layout)
 from .template_parser import inspect_template
@@ -56,7 +57,7 @@ def _asset_enabled(settings, kind):
 def apply_completion_guards(base_report, template_path, out_path, contract,
                             selected_ids=None, parts=None, settings=None,
                             content=None, allow_append=False,
-                            allow_readonly=False, strict=False):
+                            allow_readonly=False, strict=False, evidence=None):
     """Augment a legacy verifier report with generic structure/asset gates."""
     parts = parts if parts is not None else contract.get("parts", [])
     by_id = {p["id"]: p for p in parts}
@@ -168,6 +169,20 @@ def apply_completion_guards(base_report, template_path, out_path, contract,
     checks["no_blank_paragraph_runs"] = not structure_checks["blank_paragraph_issues"]
     checks["sections_layout_valid"] = not structure_checks["section_layout_issues"]
 
+    # ---- figure policy + evidence manifest + embedded media SHA ---------
+    figure_gate = validate_figure_evidence(
+        contract, parts, selected, before, after,
+        evidence=evidence, settings=settings, content=content)
+    errors.extend(figure_gate["errors"])
+    warnings.extend(figure_gate["warnings"])
+    checks.update(figure_gate["checks"])
+    figure_evidence = figure_gate["details"]
+    policy_screen_parts = [
+        pid for pid in selected
+        if pid in by_id and (by_id[pid].get("figure_policy") or {}).get("kind",
+                                                                       "screenshots") == "screenshots"
+        and by_id[pid].get("figure_policy")]
+
     # ---- screenshot / flowchart must actually be embedded ---------------
     if settings is not None:
         s = _settings_dict(settings)
@@ -175,6 +190,21 @@ def apply_completion_guards(base_report, template_path, out_path, contract,
                                 ("flowchart", "flowchart_assets_present")):
             if not _asset_enabled(settings, kind):
                 asset_checks[kind] = {"enabled": False, "ok": True}
+                continue
+            if kind == "screenshot" and policy_screen_parts:
+                # Legacy keyword/count check is delegated to the stricter
+                # figure evidence gate; don't double-fail on heuristic targets.
+                asset_checks[kind] = {
+                    "enabled": True, "delegated_to": "figure_evidence",
+                    "ok": bool(figure_gate["ok"]),
+                }
+                checks.setdefault(
+                    "screenshot_assets_present",
+                    bool(figure_gate["checks"].get("figure_evidence_valid"))
+                    and bool(figure_gate["checks"].get("figure_media_matches")))
+                checks["screenshot_assets_present"] = (
+                    bool(figure_gate["checks"].get("figure_evidence_valid"))
+                    and bool(figure_gate["checks"].get("figure_media_matches")))
                 continue
             targets = find_asset_targets(contract, kind)
             mode = None
@@ -223,6 +253,7 @@ def apply_completion_guards(base_report, template_path, out_path, contract,
     merged["checks"] = checks
     merged["structure_checks"] = structure_checks
     merged["asset_checks"] = asset_checks
+    merged["figure_evidence"] = figure_evidence
     merged["ok"] = (not errors) and not (strict and warnings)
     merged["strict"] = bool(strict)
     if strict and warnings and not errors:

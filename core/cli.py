@@ -2,6 +2,7 @@
 # -*- coding: utf-8 -*-
 """Prototype CLI: inspect a template and resolve default settings."""
 import argparse
+import copy
 import json
 from pathlib import Path
 import sys
@@ -35,7 +36,7 @@ from core.screenshots import (  # noqa: E402
     list_windows,
     screenshot_choices,
 )
-from core.image_embed import embed_pngs  # noqa: E402
+from core.image_embed import embed_figures, embed_pngs  # noqa: E402
 from core.codeblocks import check_environment, compile_and_capture  # noqa: E402
 from core.pipeline import generate_report  # noqa: E402
 from core.screenshot_apply import apply_screenshot  # noqa: E402
@@ -139,7 +140,7 @@ def main(argv=None):
     p.add_argument("--allow-readonly", action="store_true",
                    help="明确确认后允许写入 fillable=false 的只读部分")
 
-    p = sub.add_parser("generate", help="一键流水线：可选 audit/deai → render → verify → manifest")
+    p = sub.add_parser("generate", help="一键流水线：可选 audit/deai → render → verify → manifest（figure_slots 需后续 evidence/embed/needs_assets）")
     p.add_argument("template")
     p.add_argument("contract")
     p.add_argument("content")
@@ -234,6 +235,17 @@ def main(argv=None):
     p.add_argument("--fillable", choices=["true", "false"])
     p.add_argument("--role")
     p.add_argument("--write-mode", choices=list(WRITE_MODES))
+    p.add_argument("--content-kind", choices=["prose", "figure_slots"],
+                   help="figure_slots = 题号+截图型；建议用 --figure-policy 或 --figure-labels 设置")
+    p.add_argument("--figure-policy", help="figure_policy JSON 文件路径")
+    p.add_argument("--figure-labels", help="题号列表，逗号分隔，例如 '1.,2.,3.,4.'")
+    p.add_argument("--expected-figures", type=int)
+    p.add_argument("--allow-prose", choices=["true", "false"])
+    p.add_argument("--figure-layout",
+                   choices=["ide_plus_gui", "single_window", "overlay",
+                            "side_by_side", "existing_file"])
+    p.add_argument("--reference-note", help="参考样板形态说明")
+    p.add_argument("--source-part-ids", help="附录源码 part id，逗号分隔")
 
     p = sub.add_parser("part-add", help="从候选区域新增一个部分")
     p.add_argument("draft")
@@ -256,6 +268,7 @@ def main(argv=None):
     p.add_argument("contract")
     p.add_argument("--only", help="本次选中的 part id，逗号分隔；默认全部 fillable")
     p.add_argument("--content", help="可选：content JSON；用于 sections 锚点/内容顺序核对")
+    p.add_argument("--evidence", help="可选：ide-run-capture evidence index JSON；核对 GUI 图证与媒体 SHA")
     p.add_argument("--draft", help="可选：draft.json；提供 settings 做资产完成门禁")
     p.add_argument("--settings", help="可选：settings.json 或 assets_options；做资产完成门禁")
     p.add_argument("--allow-append", action="store_true")
@@ -268,6 +281,7 @@ def main(argv=None):
     p.add_argument("rendered")
     p.add_argument("contract")
     p.add_argument("--content", help="content JSON；sections 核对与缺失内容检查需要")
+    p.add_argument("--evidence", help="ide-run-capture evidence index JSON；figure_policy 必填图证（图像素/模式/源码绑定/docx 媒体 SHA）")
     p.add_argument("--draft", help="draft.json；读取 settings 判断截图/流程图要求（与 --settings 二选一）")
     p.add_argument("--settings", help="settings.json 或 assets_options（与 --draft 二选一）")
     p.add_argument("--only", help="本次选中的 part id，逗号分隔；默认全部 fillable")
@@ -387,7 +401,8 @@ def main(argv=None):
     p.add_argument("--contract", required=True)
     p.add_argument("--part", required=True)
     p.add_argument("--draft", help="从该草稿的 settings.screenshot_mode.value 读取方式")
-    p.add_argument("--mode", choices=["overlay", "single_window", "side_by_side", "full_screen", "existing_file"])
+    p.add_argument("--mode", choices=["overlay", "single_window", "ide_plus_gui",
+                                      "side_by_side", "full_screen", "existing_file"])
     p.add_argument("--recipe", help="overlay/single_window/side_by_side 的 recipe JSON")
     p.add_argument("--image", action="append", default=[], help="existing_file 的 PNG，可重复")
     p.add_argument("--image-out", help="可选：截图 PNG 输出路径")
@@ -402,6 +417,16 @@ def main(argv=None):
     p.add_argument("--width", type=float, default=280.0)
     p.add_argument("--caption", action="append", help="图题文字（不含图号，可重复对应每张图）")
     p.add_argument("--caption-number", type=int, help="起始图号；省略则自动取已有最大图号+1")
+    p.add_argument("--out", help="可选；省略则原地替换（原子写）")
+
+    p = sub.add_parser("embed-figures", help="按 slot 题号把图片插入对应图位（不追加到单元格末尾）")
+    p.add_argument("--docx", required=True)
+    p.add_argument("--contract", required=True)
+    p.add_argument("--part", required=True)
+    p.add_argument("--map", required=True,
+                   help="figures JSON：[{slot,image,caption}] 或 {figures:[...]}")
+    p.add_argument("--width", type=float, default=280.0)
+    p.add_argument("--caption-number", type=int)
     p.add_argument("--out", help="可选；省略则原地替换（原子写）")
 
     p = sub.add_parser("codeblocks-env", help="检查 Code::Blocks 17 + MinGW 自动截图环境")
@@ -589,6 +614,43 @@ def main(argv=None):
             changes["fillable"] = args.fillable == "true"
         if args.write_mode is not None:
             changes["write_mode"] = args.write_mode
+        if args.content_kind is not None:
+            changes["content_kind"] = args.content_kind
+        figure_args_given = any([
+            args.figure_policy is not None, args.figure_labels is not None,
+            args.expected_figures is not None, args.allow_prose is not None,
+            args.figure_layout is not None, args.reference_note is not None,
+            args.source_part_ids is not None,
+        ])
+        if figure_args_given:
+            if args.figure_policy:
+                policy = _read_json(args.figure_policy)
+            else:
+                current = next((p for p in draft.get("contract", {}).get("parts", [])
+                                if p.get("id") == args.id), {})
+                policy = copy.deepcopy(current.get("figure_policy") or {})
+            if args.figure_labels is not None:
+                policy["items"] = [
+                    {"slot": x.strip()} for x in args.figure_labels.split(",")
+                    if x.strip()]
+            if args.expected_figures is not None:
+                policy["expected_count"] = args.expected_figures
+            if args.allow_prose is not None:
+                policy["allow_prose"] = args.allow_prose == "true"
+            if args.figure_layout is not None:
+                policy["layout"] = args.figure_layout
+            if args.reference_note is not None:
+                ref = policy.get("reference")
+                if not isinstance(ref, dict):
+                    ref = {}
+                ref["note"] = args.reference_note
+                policy["reference"] = ref
+            if args.source_part_ids is not None:
+                policy["source_part_ids"] = [
+                    x.strip() for x in args.source_part_ids.split(",") if x.strip()]
+            changes["figure_policy"] = policy
+        if args.content_kind == "prose" and not figure_args_given:
+            changes["figure_policy"] = None
         if not changes:
             ap.error("part-set 至少需要修改一个字段")
         part = set_part(draft, args.id, **changes)
@@ -628,7 +690,8 @@ def main(argv=None):
                                settings=settings, content=content,
                                allow_append=args.allow_append,
                                allow_readonly=args.allow_readonly,
-                               strict=args.strict)
+                               strict=args.strict,
+                               evidence=args.evidence)
         text = json.dumps(result, ensure_ascii=False, indent=2) + "\n"
         if args.report:
             Path(args.report).write_text(text, encoding="utf-8")
@@ -645,7 +708,8 @@ def main(argv=None):
                                settings=settings, content=content,
                                allow_append=args.allow_append,
                                allow_readonly=args.allow_readonly,
-                               strict=not args.allow_warnings)
+                               strict=not args.allow_warnings,
+                               evidence=args.evidence)
         text = json.dumps(result, ensure_ascii=False, indent=2) + "\n"
         if args.out:
             Path(args.out).write_text(text, encoding="utf-8")
@@ -811,6 +875,17 @@ def main(argv=None):
         result = embed_pngs(args.docx, contract, args.part, args.image,
                             out_path=args.out, width_pt=args.width,
                             caption=args.caption, caption_number=args.caption_number)
+        print(json.dumps(result, ensure_ascii=False, indent=2))
+        return 0
+    elif args.command == "embed-figures":
+        contract = _read_json(args.contract)
+        mapping = _read_json(args.map)
+        figures = mapping.get("figures") if isinstance(mapping, dict) else mapping
+        if not isinstance(figures, list):
+            ap.error("--map 必须是 figures 数组或 {'figures': [...]}")
+        result = embed_figures(args.docx, contract, args.part, figures,
+                               out_path=args.out, width_pt=args.width,
+                               caption_number=args.caption_number)
         print(json.dumps(result, ensure_ascii=False, indent=2))
         return 0
     elif args.command == "codeblocks-env":

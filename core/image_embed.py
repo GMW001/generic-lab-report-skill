@@ -288,3 +288,177 @@ def embed_pngs(docx_path, contract, part_id, images, out_path=None, width_pt=280
     return {"docx": str(target), "part_id": part_id,
             "media": media_names, "count": len(images),
             "captions": captions_used}
+
+
+def embed_figures(docx_path, contract, part_id, figures, out_path=None,
+                  width_pt=280.0, caption_number=None):
+    """Embed images after their slot labels (not appended to the cell end).
+
+    ``figures``: [{"slot": "1.", "image": "fig1.png", "caption": "..."}, ...].
+    A ``figure_policy`` on the part validates slots/count/order.  Each image is
+    inserted immediately after its slot paragraph, with an optional caption
+    paragraph, so "1. ... 2. ..." stays aligned to its picture.
+    """
+    import hashlib
+    from .figure_policy import normalize_slot, policy_items
+
+    parts = {p["id"]: p for p in contract.get("parts", [])}
+    if part_id not in parts:
+        raise KeyError("part id 不存在：%s" % part_id)
+    part = parts[part_id]
+    locator = part.get("locator") or {}
+    if locator.get("kind") != "table_cell":
+        raise ValueError("embed-figures 目前只支持 table_cell 图位")
+    if not figures:
+        raise ValueError("没有 figures")
+    figures = [dict(f) for f in figures]
+    policy = part.get("figure_policy") or {}
+    expected = policy_items(policy)
+    by_slot = {}
+    for f in figures:
+        key = normalize_slot(f.get("slot"))
+        if not key or key in by_slot:
+            raise ValueError("figures slot 为空或重复：%r" % f.get("slot"))
+        if not f.get("image"):
+            raise ValueError("figures[%s] 缺少 image" % f.get("slot"))
+        by_slot[key] = f
+    if expected:
+        exp_keys = [normalize_slot(x["slot"]) for x in expected]
+        if set(by_slot) != set(exp_keys):
+            raise ValueError("figures slot 与 figure_policy 不一致：期望 %s，实际 %s" %
+                             (exp_keys, list(by_slot)))
+        ordered = []
+        for item in expected:
+            f = dict(by_slot[normalize_slot(item["slot"])])
+            f["slot"] = item["slot"]
+            if not f.get("caption"):
+                f["caption"] = item.get("caption") or ""
+            ordered.append(f)
+    else:
+        ordered = figures
+    for f in ordered:
+        png_size(Path(f["image"]))
+
+    source = Path(docx_path)
+    target = Path(out_path) if out_path else source
+    target.parent.mkdir(parents=True, exist_ok=True)
+    with zipfile.ZipFile(source) as zf:
+        parts_list = [(info, zf.read(info.filename)) for info in zf.infolist()]
+    part_map = {info.filename: data for info, data in parts_list}
+    if "word/_rels/document.xml.rels" not in part_map:
+        raise ValueError("docx 缺少 word/_rels/document.xml.rels")
+    if "[Content_Types].xml" not in part_map:
+        raise ValueError("docx 缺少 [Content_Types].xml")
+    root, original_doc = _read_root(source)
+    container = _cell_from_locator(root, locator)
+    if container.find(W + "tbl") is not None:
+        raise ValueError("embed-figures 暂不支持含嵌套表格的单元格")
+
+    # Locate slot paragraphs.  A slot paragraph starts with e.g. "1." and may
+    # have a short inline caption after it; normalized slot token must be unique.
+    def _paragraph_slot(p):
+        text = "".join(t.text or "" for t in p.iter(W + "t")).strip()
+        m = re.match(r"^\s*((?:\d{1,2}[.、．)）])|(?:[（(]\d{1,2}[)）])"
+                     r"|(?:[一二三四五六七八九十]{1,3}[、.．]))\s*(.*)$", text)
+        if not m:
+            return None, text
+        return m.group(1).strip(), m.group(2).strip()
+
+    anchors = {}
+    for p in container.findall(W + "p"):
+        slot, rest = _paragraph_slot(p)
+        if slot:
+            key = normalize_slot(slot)
+            if key in anchors:
+                raise ValueError("单元格中 slot 标签重复：%r" % slot)
+            anchors[key] = p
+    for f in ordered:
+        key = normalize_slot(f["slot"])
+        if key not in anchors:
+            raise ValueError("单元格中找不到 slot 标签：%r（先渲染题号标签）" %
+                             f["slot"])
+
+    media_nums = []
+    for name in part_map:
+        m = re.search(r"image(\d+)\.", name)
+        if m:
+            media_nums.append(int(m.group(1)))
+    next_media = max(media_nums) + 1 if media_nums else 1
+    wp_ns = "{%s}" % NS_WP
+    a_ns = "{%s}" % NS_A
+    pic_ns = "{%s}" % NS_PIC
+
+    def max_id(*tags):
+        values = [int(e.get("id")) for tag in tags for e in root.iter(tag)
+                  if (e.get("id") or "").strip().isdigit()]
+        return max(values, default=0)
+
+    next_docpr = max_id(wp_ns + "docPr") + 1
+    next_cnvpr = max_id(pic_ns + "cNvPr", a_ns + "cNvPr") + 1
+    rels = ET.fromstring(part_map["word/_rels/document.xml.rels"])
+    rids = [int(m.group(1)) for e in rels
+            if (m := re.match(r"rId(\d+)", e.get("Id") or ""))]
+    next_rid = max(rids) + 1
+    ct = ET.fromstring(part_map["[Content_Types].xml"])
+    if not any(e.get("Extension") == "png" for e in ct.findall("{%s}Default" % CT_NS)):
+        ET.SubElement(ct, "{%s}Default" % CT_NS,
+                      {"Extension": "png", "ContentType": "image/png"})
+
+    media_names, media_sha, captions_used, placements = [], [], [], []
+    next_caption = (int(caption_number) if caption_number is not None
+                    else _next_figure_number(root))
+    for f in ordered:
+        png = Path(f["image"])
+        width = png_size(png)
+        rid = "rId%d" % next_rid
+        media_name = "image%d.png" % next_media
+        raw = png.read_bytes()
+        ET.SubElement(rels, "{%s}Relationship" % NS_REL, {
+            "Id": rid,
+            "Type": "http://schemas.openxmlformats.org/officeDocument/2006/relationships/image",
+            "Target": "media/" + media_name,
+        })
+        part_map["word/media/" + media_name] = raw
+        para = make_image_paragraph(rid, next_docpr, next_cnvpr,
+                                    "image_" + png.stem[:30], width_pt,
+                                    width[0], width[1])
+        anchor = anchors[normalize_slot(f["slot"])]
+        pos = list(container).index(anchor)
+        container.insert(pos + 1, para)
+        insert_at = pos + 2
+        cap_text = (f.get("caption") or "").strip()
+        if cap_text:
+            if not re.match(r"^图\s*\d+", cap_text):
+                cap_text = "图 %d  %s" % (next_caption, cap_text)
+                next_caption += 1
+            container.insert(insert_at, _caption_paragraph(cap_text))
+            captions_used.append(cap_text)
+        media_names.append(media_name)
+        media_sha.append(hashlib.sha256(raw).hexdigest())
+        placements.append({"slot": f["slot"], "media": media_name,
+                           "sha256": media_sha[-1],
+                           "paragraph_index": list(container).index(anchor)})
+        next_media += 1
+        next_rid += 1
+        next_docpr += 1
+        next_cnvpr += 1
+
+    part_map["word/document.xml"] = _serialize_document(root, original_doc)
+    ET.register_namespace("", NS_REL)
+    part_map["word/_rels/document.xml.rels"] = ET.tostring(
+        rels, encoding="utf-8", xml_declaration=True)
+    ET.register_namespace("", CT_NS)
+    part_map["[Content_Types].xml"] = ET.tostring(
+        ct, encoding="utf-8", xml_declaration=True)
+    entries = [(info, part_map[info.filename]) for info, _ in parts_list]
+    known = {i.filename for i, _ in parts_list}
+    for name, data in part_map.items():
+        if name not in known:
+            info = zipfile.ZipInfo(name)
+            info.compress_type = zipfile.ZIP_DEFLATED
+            entries.append((info, data))
+    _write_entries(target, entries)
+    return {"docx": str(target), "part_id": part_id, "count": len(ordered),
+            "slots": [f["slot"] for f in ordered], "media": media_names,
+            "media_sha256": media_sha, "captions": captions_used,
+            "placements": placements}

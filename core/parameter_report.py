@@ -22,6 +22,7 @@ FONT_SIZE_NAMES = {
 
 SCREENSHOT_MODE_NAMES = {
     "single_window": "同软件运行截图",
+    "ide_plus_gui": "GUI 实拍合成",
     "overlay": "叠窗截图",
     "side_by_side": "并排截图",
     "full_screen": "整屏截图",

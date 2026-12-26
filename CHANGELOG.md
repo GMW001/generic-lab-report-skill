@@ -1,5 +1,18 @@
 # 更新记录
 
+## 0.35.0（2026-12-26）
+
+- 修复实验5残留的“文字代替截图、裸 GUI 窗口无代码、overlay 名不副实、门禁只数图”问题：
+  - 新增 `content_kind=figure_slots` / `figure_policy`：题号图位 `items`、`allow_prose=false`、`layout=ide_plus_gui`、`reference` 样板说明、`source_part_ids` 源码绑定；`part-set` 支持 `--content-kind/--figure-labels/--expected-figures/--allow-prose/--figure-layout/--reference-note/--source-part-ids/--figure-policy`。
+  - 图形型 part 的 sample/final content 只允许题号/短图注；`submit_sample`/`sample-preview`/`content_audit` 校验形态，`prompt_aspects` 不再要求写说明文字；汇总卡显示图位和布局。
+  - 新增 `screenshot_mode=ide_plus_gui`（GUI 唯一自动模式；`single_window` 只用于控制台，`overlay` 只用于程序界面+外部控制台）；`screenshot-choices` 6 项，模板含 Tkinter/turtle/GUI 等关键词时推荐 `ide_plus_gui`；`screenshot-apply --mode ide_plus_gui` 明确拒绝并指向 `ide-run-capture`。
+  - `embed-figures --map`：按 slot 题号在其中插入图片与图注，不再统一 append 到单元格末尾；返回 media SHA 与 placements。
+  - `inspect` 增加 `media_refs`（rId→word/media→SHA-256）；`embed-figures` 写入后可由 completion-check 反查。
+  - `completion-check --evidence` / `verify ... --evidence`：消费 evidence index，核对 figure_policy 形态、图数/slot、layout 与 screenshot_mode 一致、raw_ide/raw_app/composite、exit_code/observed、interactions、visual_review、cleanup、**docx 新增媒体 SHA-256/顺序与 composite 一致**、附录源码与 `source_files` 一致；1×1 PNG、裸 GUI 图、错图、复用图、图数不符、源码不一致都失败。启用截图但无 `figure_policy` 的旧档案给 `figure_policy_missing` warning（strict 失败）。
+  - `generate` 遇到图形型 part 返回 `status=needs_assets`、`ok=false`、`complete=false`，不再返回 `passed`。
+  - 新增 `tests/test_figure_evidence.py` 7 项；全套 158 项通过。
+- 配套 `ide-run-capture` 升 v0.2.0（`layout=ide_plus_gui`、run_id、visual_review、evidence bundle、DPI 内容边界检测/屏幕回退、verify 拒收局部黑边/未复核证据）。
+
 ## 0.34.0（2026-12-26）
 
 - **实验5报告问题通用化**：把“缺截图/缺流程图、append 错位、空白段、过度填充、占位句、结构错位”做成通用结构提示与完成门禁，不再是一次性修报告。

@@ -312,8 +312,10 @@ class GeneralGuardTests(unittest.TestCase):
         embed_pngs(out2, self.contract, self.parts[3]["id"], [png], out_path=out2)
         good = verify_render(self.template, out2, self.contract,
                              selected_ids=selected, content=content,
-                             settings=self.settings, strict=True)
+                             settings=self.settings, strict=False)
         self.assertTrue(good["ok"], good["errors"])
+        self.assertTrue(any(w.get("type") == "figure_policy_missing"
+                            for w in good["warnings"]))
         self.assertTrue(good["checks"]["screenshot_assets_present"])
         self.assertTrue(good["checks"]["flowchart_assets_present"])
         self.assertTrue(good["asset_checks"]["screenshot"]["targets"][0]["ok"])

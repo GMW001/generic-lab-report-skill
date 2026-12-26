@@ -3,7 +3,7 @@
 > 中文别名：**通用实验报告生成助手** / 通用实验报告生成 Skill / 通用实验报告 Skill / 实验报告生成器。
 > 仓库名：`generic-lab-report-skill`；英文别名：Generic Lab Report Skill。
 
-通用实验报告生成助手（v0.34.0 原型）：上传 Word 模板，学习版式、可填部分、字体/字号/行距和截图/流程图要求，再生成任意课程的实验报告或课程设计报告。
+通用实验报告生成助手（v0.35.0 原型）：上传 Word 模板，学习版式、可填部分、字体/字号/行距和截图/流程图要求，再生成任意课程的实验报告或课程设计报告。
 
 目标：不再绑定数据结构课程。AI 从用户上传的模板学习版式、可填部分、字体行距、截图/流程图选项和少量正式表达偏好，保存到用户本地档案；后续同一模板直接复用。学术风格固定，个人文风弱化；只在与其他人的报告比较时做防雷同检查。
 
@@ -40,6 +40,7 @@
 - 开放章节维度：`make_parts` / `add_part` 会从模板括号提示（如“包括收获、心得体会、注意事项、存在问题及解决办法、建议等”）提取 `prompt_aspects`，不把这些词强制变成小标题；
 - 内容级检查：`core/content_audit.py` 的 `audit_content` / CLI `audit-content` 会启发式检查选中内容——空内容/占位符为 error；口语词、重复句、deai 套话/点号警告、`prompt_aspects` 可能未覆盖为 warning；只提示，不代替语义判断；
 - 通用结构提示与完成门禁（0.34.0）：`core/structure_guard.py` + `inspect` 区域的 `paragraphs` / `paragraph_visuals` / `visual_count` / `structure_hints`（短小标题、连续空白占位、`suggested_write_mode=sections`、`template_supplied_candidate`）。`write_mode=sections` 按模板小标题锚点填充 `{锚点标题: 文本或行数组}` 并清除空白占位段；`make_parts`/`part-add` 自动对“多个小标题+空白行”的区域采用 sections；`append` 默认拦截（`--allow-append` 才允许），选只读 `fillable=false` 默认拦截（`--allow-readonly` 才允许）。`verify` 增加占位句（待实际运行/待插入截图/暂无截图等）、连续空白占位段、sections 锚点/顺序、模板自带内容误填、append/只读检查；给 `--draft`/`--settings` 时按目标 part 的 `visual_count` 核对截图/流程图是否真的嵌入（PNG 或 VML 都算）。新增 CLI `completion-check` 作为最终交付门禁（默认 strict；`--allow-warnings` 仅复核后使用）。`;
+- 图形槽与证据门禁（0.35.0）：新增 `content_kind=figure_slots` / `figure_policy`（`items` 题号图位、`allow_prose=false`、`layout=ide_plus_gui`、`reference` 参考样板说明、`source_part_ids` 源码绑定）。图形型 part 的 sample/final content 只写题号/短图注；`audit-content`/`submit_sample`/`sample-preview` 拒绝长描述文字，图形型 part 不再被 `prompt_aspects` 强迫写说明；`generate` 对这类 part 返回 `status=needs_assets`（不返回 `passed`）。新增 `screenshot_mode=ide_plus_gui`（GUI 唯一自动模式：PyCharm 代码+真实 GUI 窗口实拍合成；GUI 禁止 `single_window`/`overlay`）。`embed-figures` 按 slot 嵌图；`inspect` 增加 `media_refs`；`completion-check --evidence evidence/index.json` 校验 evidence raw_ide/raw_app/composite、layout、退出码、interactions、视觉复核、cleanup、**最终 docx 新增媒体的 SHA-256/数量/顺序**与附录源码 SHA/文本绑定；1×1 PNG、裸 GUI 图、错图、复用图、图数不符、源码不一致都失败。给启用截图但没有 `figure_policy` 的旧档案 `figure_policy_missing` warning（strict 失败，需补契约）。`;
 - 一键流水线：`core/pipeline.py` 的 `generate_report` / CLI `generate` 串起可选 audit + deai → render → verify → 写 `<输出名>.manifest.json`；audit 有 error 时默认在渲染前阻断（status=blocked_audit，除非 --allow-audit-errors）；verify 失败返回 verify_failed 而不是抛异常；manifest 记录完整过程；
 - 档案生命周期：`ProfileStore.get_entry` / `delete_profile`；`reopen_profile(profile_id)` 把已学档案载入草稿，修改设置/部分后可再次 sample → accept → finalize（同 id 覆写、`profile_version` 递增）；`use --profile-id` 可在多档案歧义时明确选择；
 - 档案历史与回滚：覆盖已有档案前自动把旧版本保存到 `profiles/_history/<profile_id>/vN`；`profile-history <id>` 列出历史版本，`profile-rollback <id> --to-version N` 恢复该版本并同步索引；删除档案时一并删除历史；
@@ -49,7 +50,7 @@
 - 截图基础 provider：迁入 `core/win_capture.py`，`core/screenshots.py` 支持 `list_windows`、`find_windows`、`capture_window(hwnd)`、`capture_window_by_title(unique title)`、`capture_screen`、`capture_rect`；底层截图不自动启动程序、不伪造截图；
 - 通用截图配方：`capture_recipe` / CLI `screenshot-recipe` 接收 `windows[]`（`title_contains` 或 `hwnd`、可选 `crop`、`method=auto|print|screen`，默认 auto）、`layout=horizontal|vertical|overlay`、`gap_px`、背景色；默认 auto 在 PrintWindow 结果疑似黑屏/空白时回退到 screen 抓取（临时前置窗口）；顶层 `launch[]` 可配置 `command` / `cwd` / `wait` / `new_console` / `wait_for` / `wait_timeout_s` / `sleep_s` / `terminate`，用于通用地启动任意 IDE/控制台并等待窗口；`screenshot-list` 也返回 `pid`；
 - Agent 可自适配的 UI 动作：配方新增 `actions[]` —— `focus`（按标题/hwnd 聚焦）、`hotkey`（如 `["shift","f10"]` / `"shift+f10"`，Windows `keybd_event`）、`type_text` / `paste_text`（把 Unicode 文本经剪贴板粘贴到当前焦点的 Run 控制台，`press_enter` 可补换行，用于在 IDE 内给 `input()` 喂 stdin）、`sleep`、`wait_window`、`wait_file`；用户侧 Agent 可生成自己的 PyCharm/IDE 配方，无需改核心代码。示例与适配步骤见 `adapters/README.md`、`adapters/pycharm.example.json`；**已于 PyCharm 2026.2.1 实机验证**，记录与截图见 `adapters/PYCHARM_E2E.md`、`adapters/pycharm_e2e_acceptance.png`（并修复了 150% DPI 抓屏坐标、聚焦时误还原最大化窗口、`screenshot-list` 无 `--out` 崩溃）；
-- 截图方式选择：`screenshot_mode` 设置改为 5 种（`single_window` 同软件运行截图 / `overlay` 叠窗截图 / `side_by_side` 并排截图 / `full_screen` 整屏截图 / `existing_file` 已有截图直接插入）；CLI `screenshot-choices` 输出五种选项；模板含截图要求时 `create_draft` 自动生成选择问题，**默认推荐同软件运行截图**（在代码所在的编程软件里运行，截取同一窗口的代码 + 软件自己的 Run 输出）；答案自动写入设置并进入档案 `assets_options.screenshot_mode`；`plan_assets` 在截图开启但方式未选时返回 `needs_mode`，选 `existing_file` 且无文件时返回 `needs_screenshot_file`；
+- 截图方式选择：`screenshot_mode` 现为 6 种（`single_window` 同软件运行截图（仅控制台）/ `ide_plus_gui` GUI 实拍合成 / `overlay` 叠窗截图（仅程序界面+外部控制台）/ `side_by_side` 并排截图 / `full_screen` 整屏截图 / `existing_file` 已有截图直接插入）；CLI `screenshot-choices` 输出六种选项；模板含截图要求时 `create_draft` 自动生成选择问题，控制台默认推荐同软件运行截图，模板含 Tkinter/turtle/GUI 等关键词时默认推荐 `ide_plus_gui`；答案自动写入设置并进入档案 `assets_options.screenshot_mode`；`plan_assets` 在截图开启但方式未选时返回 `needs_mode`，选 `existing_file` 且无文件时返回 `needs_screenshot_file`；
 - 同软件运行截图（默认推荐）：`screenshot_mode=single_window`，`recipe.windows` 只放 1 个编程软件窗口；`actions` 用该软件自己的运行快捷键（如 PyCharm `shift+f10`）在软件内运行代码，不再启动外部控制台/不再用叠窗或并排合成。需要 `input()` 的程序用 `type_text` / `paste_text` 向 Run 控制台输入；`type_text` 使用剪贴板 + Ctrl+V，支持中文、多行和 `press_enter`。不同 IDE 只换 recipe 里的标题与快捷键（通用 pattern，不写死 PyCharm）；PyCharm 实机流程：`focus → shift+f10 → 等提示 → alt+4 聚焦 Run → type_text → sleep → 截该窗口`；
 - 叠窗截图（仅当运行结果在独立控制台时）：`screenshot_mode=overlay`，recipe 的 `windows[0]` 是程序界面底图，`windows[1]` 是运行结果浮窗，`layout=overlay` 把结果窗口直接覆盖到底图上；默认放在右上角（`overlay_anchor` 可选 top-left/top-center/top-right/center/bottom-left/bottom-center/bottom-right，`overlay_margin` 默认 24px），可用 `overlay_position:[x,y]` 指定底图像素坐标；`screenshot-apply --mode overlay` 会把两窗 recipe 自动切到 overlay 布局；`overlay` 是合成图，运行发生在外部控制台，不是 IDE 内运行；
 - 并排截图等高适配：`side_by_side` 走 `layout=horizontal` 时，默认 `fit=height` 把较高窗口等比缩到较矮窗口的高度，避免旧版“较矮窗口下方补白底”的难看空白；`fit=crop` 改为按较矮窗口高度从顶部裁切（保持 1:1 像素、可能裁掉长代码）；`fit=none` 恢复旧行为；`fit_height` 可指定共同高度（`height` 模式可放大/缩小）。输出返回 `fit`（mode/target_height/各窗 original 与 scale/cropped_bottom）；默认 `fit=height` 不需要额外配置；
@@ -128,7 +129,14 @@ python core/cli.py verify <原模板.docx> report.docx contract_with_parts.json
 python core/cli.py verify <原模板.docx> report.docx contract_with_parts.json \
   --content content_clean.json --draft draft.json --strict
 python core/cli.py completion-check <原模板.docx> final_report.docx contract_with_parts.json \
-  --content content_clean.json --draft draft.json --out completion.json
+  --content content_clean.json --draft draft.json \
+  --evidence evidence/index.json --out completion.json
+python core/cli.py embed-figures --docx report.docx --contract contract_with_parts.json \
+  --part part_018 --map figures_map.json --out report_with_figs.docx
+python core/cli.py part-set draft.json --id part_018 \
+  --content-kind figure_slots --figure-labels "1.,2.,3.,4." \
+  --figure-layout ide_plus_gui --reference-note "参考实验1 PDF：题号+同窗截图" \
+  --source-part-ids part_014
 # 后续使用
 python core/cli.py use <模板.docx> --course 数据结构 --report-type 实验报告 \
   --only "只填第 4、6 部分"
@@ -202,9 +210,9 @@ python -m unittest discover -s tests -v
 
 `codeblocks-capture` 需要 Windows + Code::Blocks 17 + 自带 MinGW，且源码目录必须纯 ASCII；先 `codeblocks-env` 检查。不可用时必须如实提示用户，绝不伪造截图。
 
-**GUI 程序例外**：Tkinter/Qt/WinForms 等程序的实际运行结果在独立应用窗口，`single_window` 只能截到 IDE 的代码+Run 面板。应使用 `side_by_side`（IDE + 真实 GUI 窗口）、`existing_file` 或人工分窗实拍合成，并在图注/回复中写明“实拍/合成”；不能用空窗口、代码截图或文字代替 GUI 运行结果。交互控件可真实操作（如 Tab 聚焦 + Space 触发）后截图。
+**GUI 程序**：Tkinter/Qt/WinForms 等程序的实际运行结果在独立应用窗口，`single_window` 只能截到 IDE 的代码+Run 面板，`overlay` 也只定义“程序界面+外部控制台”，都不适用于 GUI。GUI 必须用 `screenshot_mode=ide_plus_gui`：由独立 [ide-run-capture](<D:/AI/DeepSeekWorkSpace/ide-run-capture/SKILL.md>)（同工作区 `ide-run-capture/`）分别采集 raw IDE 与真实 GUI 窗口，再带“实拍/合成”标注合成；不能用裸 GUI 窗口、空窗口、代码截图或文字冒充。交互控件可真实操作（如 Tab 聚焦 + Space 触发）后截图。`screenshot-apply --mode ide_plus_gui` 会明确拒绝并指向新流程。
 
-**最终门禁（0.34.0）**：`generate`/`verify` 的 `passed` 只是渲染/文本阶段；当截图或流程图设置为 `auto/on` 时，必须在真实资产嵌入后运行 `completion-check ... --content content.json --draft draft.json`（或 `--settings`）。它会核对：扩展占位句是否清零、是否有连续空白占位段、sections 锚点/顺序、append/只读误选、模板自带内容误填 warning，以及目标 part 的 `visual_count` 是否因真实 PNG/VML 资产而增加。`ok=true` 且退出码 0 才算完成；`--allow-append` / `--allow-readonly` / `--allow-warnings` 只能用于用户明确同意的例外。
+**最终门禁（0.35.0）**：`figure_slots` 的 `generate` 只返回 `needs_assets`（不是 `passed`）。必须用 `ide-run-capture` 采集 raw_ide+raw_app+composite，`bundle_evidence.py` 生成 evidence index，`embed-figures` 按 slot 嵌入，然后运行 `completion-check --evidence evidence/index.json`。它会核对：题号/图位与形态、图数、长描述文字、扩展占位句、连续空白段、sections 布局、append/只读、截图模式/证据 layout、raw evidence、退出码/interactions/visual_review、cleanup、**docx 新增媒体 SHA/顺序与 composite 一致**、附录源码与 `source_files` 一致。1×1 PNG、裸 GUI 图、错图、复用图、图数不符、源码不一致都失败。`ok=true` 且退出码 0 才算完成；`--allow-append` / `--allow-readonly` / `--allow-warnings` 只能用于用户明确同意的例外。
 
 ## 目录
 

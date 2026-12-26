@@ -5,7 +5,8 @@ from pathlib import Path
 from .image_embed import embed_pngs, png_size
 from .screenshots import capture_recipe, capture_screen
 
-SHOT_MODES = ("overlay", "single_window", "side_by_side", "full_screen", "existing_file")
+SHOT_MODES = ("ide_plus_gui", "overlay", "single_window", "side_by_side",
+              "full_screen", "existing_file")
 
 
 def apply_screenshot(docx_path, contract, part_id, mode, out_path=None,
@@ -26,6 +27,11 @@ def apply_screenshot(docx_path, contract, part_id, mode, out_path=None,
     if mode not in SHOT_MODES:
         raise ValueError("截图方式必须是 %s；当前=%r。请先让用户选择截图方式。"
                          % (" / ".join(SHOT_MODES), mode))
+    if mode == "ide_plus_gui":
+        raise ValueError(
+            "ide_plus_gui 是 GUI 实拍合成模式：请用独立 ide-run-capture skill "
+            "采集 raw_ide + raw_app + composite 并生成 evidence index，"
+            "再 embed-figures + completion-check --evidence；不能走旧的单窗/叠窗抓图。")
     images = [Path(p) for p in (images or [])]
     capture = None
     if mode == "existing_file":

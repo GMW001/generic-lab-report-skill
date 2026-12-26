@@ -55,5 +55,6 @@ def make_parts(contract, region_ids=None, labels=None, write_modes=None):
             "fillable": True,
             "write_mode": write_modes.get(rid, default_mode),
             "structure_hints": hints,
+            "content_kind": "prose",
         })
     return parts

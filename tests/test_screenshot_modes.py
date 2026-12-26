@@ -30,8 +30,8 @@ class ScreenshotModeChoiceTests(unittest.TestCase):
 
     def test_five_choices_include_same_app_default(self):
         ids = [c["id"] for c in screenshot_choices()]
-        self.assertEqual(ids, ["single_window", "overlay", "side_by_side",
-                               "full_screen", "existing_file"])
+        self.assertEqual(ids, ["single_window", "ide_plus_gui", "overlay",
+                               "side_by_side", "full_screen", "existing_file"])
         self.assertEqual(ids[0], "single_window")
         self.assertTrue(all(c["description"] for c in screenshot_choices()))
 
@@ -83,6 +83,25 @@ class ScreenshotModeChoiceTests(unittest.TestCase):
         for text in ("同软件运行截图", "IDE内运行", "in_app_run"):
             set_setting(draft, "screenshot_mode", text)
             self.assertEqual(draft["settings"]["screenshot_mode"]["value"], "single_window")
+
+    def test_gui_template_recommends_ide_plus_gui_and_accepts_alias(self):
+        from docx import Document
+        path = self.tmp / "gui_template.docx"
+        doc = Document()
+        doc.add_paragraph("使用 Tkinter 实现计算器，并提交运行结果截图。")
+        doc.save(str(path))
+        c = inspect_template(path)
+        draft = create_draft(path, "可视化程序设计", "实验报告", user="测试",
+                             region_ids=[r["id"] for r in c["regions"]])
+        question = next(q for q in pending_confirmations(draft)
+                        if q.get("target") == "screenshot_mode")
+        self.assertEqual(question["setting_value"], "ide_plus_gui")
+        answer_confirmation(draft, question["id"])
+        self.assertEqual(draft["settings"]["screenshot_mode"]["value"], "ide_plus_gui")
+        self.assertIn("GUI 实拍合成", draft["settings"]["screenshot_mode"]["display"])
+        for text in ("GUI实拍", "ide_plus_gui", "代码+GUI"):
+            set_setting(draft, "screenshot_mode", text)
+            self.assertEqual(draft["settings"]["screenshot_mode"]["value"], "ide_plus_gui")
 
     def test_in_app_run_template_is_valid_generic_recipe(self):
         path = ROOT / "adapters" / "in_app_run.template.json"
