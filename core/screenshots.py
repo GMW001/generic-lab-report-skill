@@ -312,6 +312,53 @@ def _send_hotkey(keys):
         time.sleep(0.02)
 
 
+def _set_clipboard_text(text):
+    """Put Unicode text on the Windows clipboard (stdlib ctypes only)."""
+    _require_windows()
+    user32 = ctypes.windll.user32
+    kernel32 = ctypes.windll.kernel32
+    user32.OpenClipboard.argtypes = [wintypes.HWND]
+    user32.OpenClipboard.restype = wintypes.BOOL
+    user32.EmptyClipboard.restype = wintypes.BOOL
+    user32.SetClipboardData.argtypes = [wintypes.UINT, wintypes.HANDLE]
+    user32.SetClipboardData.restype = wintypes.HANDLE
+    kernel32.GlobalAlloc.argtypes = [wintypes.UINT, ctypes.c_size_t]
+    kernel32.GlobalAlloc.restype = wintypes.HGLOBAL
+    kernel32.GlobalLock.argtypes = [wintypes.HGLOBAL]
+    kernel32.GlobalLock.restype = wintypes.LPVOID
+    kernel32.GlobalUnlock.argtypes = [wintypes.HGLOBAL]
+    kernel32.GlobalUnlock.restype = wintypes.BOOL
+    kernel32.GlobalFree.argtypes = [wintypes.HGLOBAL]
+    kernel32.GlobalFree.restype = wintypes.HGLOBAL
+    CF_UNICODETEXT = 13
+    GMEM_MOVEABLE = 0x0002
+    payload = (str(text).replace("\x00", "") + "\x00").encode("utf-16-le")
+    opened = False
+    for _ in range(20):
+        if user32.OpenClipboard(None):
+            opened = True
+            break
+        time.sleep(0.05)
+    if not opened:
+        raise RuntimeError("无法打开 Windows 剪贴板")
+    try:
+        user32.EmptyClipboard()
+        handle = kernel32.GlobalAlloc(GMEM_MOVEABLE, len(payload))
+        if not handle:
+            raise MemoryError("GlobalAlloc 失败")
+        locked = kernel32.GlobalLock(handle)
+        if not locked:
+            kernel32.GlobalFree(handle)
+            raise MemoryError("GlobalLock 失败")
+        ctypes.memmove(locked, payload, len(payload))
+        kernel32.GlobalUnlock(handle)
+        if not user32.SetClipboardData(CF_UNICODETEXT, handle):
+            kernel32.GlobalFree(handle)
+            raise RuntimeError("SetClipboardData 失败")
+    finally:
+        user32.CloseClipboard()
+
+
 def _focus_window(hwnd):
     user32 = ctypes.windll.user32
     if user32.IsIconic(int(hwnd)):
@@ -334,8 +381,10 @@ def _run_actions(recipe):
     """Run optional UI actions after launch and before capture.
 
     Supported action types: focus (title_contains/hwnd), hotkey (keys or
-    combo, optional window), sleep (seconds), wait_window (title_contains,
-    timeout_s), wait_file (path, timeout_s).
+    combo, optional window), type_text/paste_text (text/value; uses clipboard
+    then Ctrl+V into the focused control, for feeding stdin to an IDE's Run
+    console), sleep (seconds), wait_window (title_contains, timeout_s),
+    wait_file (path, timeout_s).
     """
     for i, action in enumerate(recipe.get("actions") or []):
         if not isinstance(action, dict):
@@ -354,6 +403,15 @@ def _run_actions(recipe):
                 _focus_window(_resolve_recipe_window(action))
             _send_hotkey(action.get("keys", action.get("combo")))
             time.sleep(float(action.get("after_sleep_s", 0.1)))
+        elif kind in ("type_text", "paste_text", "paste", "type", "input_text"):
+            text = action.get("text", action.get("value", ""))
+            if text is None:
+                text = ""
+            if action.get("press_enter") and not str(text).endswith("\n"):
+                text = str(text) + "\n"
+            _set_clipboard_text(text)
+            _send_hotkey(action.get("hotkey", ["ctrl", "v"]))
+            time.sleep(float(action.get("after_sleep_s", 0.2)))
         elif kind == "wait_window":
             title = action.get("title_contains") or ""
             if not title or not _wait_window(title, action.get("timeout_s", 20)):
@@ -642,16 +700,18 @@ def capture_recipe(recipe, out_path=None):
 
 
 SCREENSHOT_MODES = [
+    {"id": "single_window", "name": "同软件运行截图",
+     "description": "在代码所在的编程软件里运行代码，再截取这个软件窗口；代码和软件自己的 Run 输出在同一张图里。",
+     "use_when": "IDE 自带 Run/输出面板，且运行结果显示在同一窗口时（默认推荐）。用 recipe 的 actions 触发该软件自己的 Run，并用 type_text 向 Run 控制台输入 stdin。",
+     "next_steps": ["在 IDE 内配置解释器并确认 Run 能运行当前代码",
+                    "写 1 窗 recipe：windows 指 IDE；actions 依次 focus → 运行快捷键 → 输入（type_text）",
+                    "screenshot-apply --mode single_window --recipe ..."]},
     {"id": "overlay", "name": "叠窗截图",
      "description": "程序界面整窗作为底图，运行结果窗口浮在它上面；不拼接。",
-     "use_when": "代码和运行结果分属两个窗口，又希望保留 IDE 完整界面时（默认推荐）。",
+     "use_when": "运行结果出现在独立的控制台窗口，又想保留 IDE 完整界面时；注意叠窗是合成图，运行发生在外部窗口，不是 IDE 内运行。",
      "next_steps": ["打开/launch 程序窗口和结果窗口；先截底图窗口再截结果窗口",
                     "写 2 窗 recipe：第 1 窗是程序界面，第 2 窗是运行结果；layout=overlay",
                     "screenshot-apply --mode overlay --recipe ..."]},
-    {"id": "single_window", "name": "单窗截图",
-     "description": "代码和运行结果在同一个窗口内，直接截这个窗口。",
-     "use_when": "IDE 在同一个窗口同时显示代码和终端/运行结果时。",
-     "next_steps": ["screenshot-list 找到窗口", "写 1 窗 recipe", "screenshot-apply --mode single_window --recipe ..."]},
     {"id": "side_by_side", "name": "并排截图",
      "description": "编辑器窗口 + 控制台窗口分别截图并左右拼接；默认等高适配（较高的窗口等比缩到较矮窗口高度），不再用白底填补空白。",
      "use_when": "代码和运行结果分属两个窗口且必须左右并排时；能同窗/叠窗时优先用 single_window / overlay。",

@@ -1,5 +1,17 @@
 # 更新记录
 
+## 0.32.0（2026-12-26）
+
+- 运行截图语义修正：默认改为**同软件运行截图**（`single_window`）——在代码所在的编程软件里用该软件自己的 Run 运行，再截同一个软件窗口（代码 + 该软件 Run 输出）；不再默认用外部控制台叠窗。
+  - `screenshot-choices` 顺序/推荐改为 `single_window` 第一；显示名改为“同软件运行截图”；`overlay` 仅作为运行结果在独立控制台时的合成备选；
+  - 增加“同软件 / IDE 内运行 / in_app”等别名；
+- 通用 IDE 配方能力（不写死 PyCharm）：
+  - 新增 `actions` 类型 `type_text` / `paste_text`：纯标准库 ctypes 写入剪贴板（Unicode/中文/多行）+ Ctrl+V，输入当前焦点的 Run 控制台；`press_enter` 可补换行；
+  - 通用模式 `focus → 运行快捷键 → sleep → 聚焦 Run 面板 → type_text → sleep → 截单窗`；各 IDE 只替换 recipe 的窗口标题、运行快捷键、Run 面板聚焦键和 stdin 文本；
+  - PyCharm 2026.2.1 实机验证 `shift+f10` 在 IDE 内运行、`alt+4` 聚焦 Run、`type_text` 粘贴 stdin，并按此流程生成 `shot_ide_1..4.png`；
+  - 新增 `adapters/in_app_run.template.json` 与 `adapters/README.md` 的“同软件运行截图”章节；明确 overlay/side_by_side 不冒充 IDE 内运行；
+- 新增 `type_text` 动作单元测试与默认推荐/别名测试；
+
 ## 0.31.0（2026-12-26）
 
 - 改进并排截图（`side_by_side` / `layout=horizontal`）：

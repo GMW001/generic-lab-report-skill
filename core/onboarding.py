@@ -148,6 +148,11 @@ _SCREENSHOT_MODE_ALIASES = {
     "结果覆盖": "overlay", "运行结果在程序界面上面": "overlay",
     "程序界面上面": "overlay", "结果在上面": "overlay",
     "single_window": "single_window", "single": "single_window",
+    "同软件": "single_window", "同软件运行": "single_window",
+    "同软件运行截图": "single_window", "软件内运行": "single_window",
+    "IDE内运行": "single_window", "ide内运行": "single_window",
+    "in_app": "single_window", "in_app_run": "single_window",
+    "inapp": "single_window",
     "单窗": "single_window", "单窗口": "single_window", "单窗截图": "single_window",
     "同一个窗口": "single_window", "同窗": "single_window",
     "side_by_side": "side_by_side", "side-by-side": "side_by_side",
@@ -162,11 +167,11 @@ _SCREENSHOT_MODE_ALIASES = {
 }
 _SCREENSHOT_MODE_DISPLAY = {
     "overlay": "叠窗截图（运行结果窗口覆盖在程序界面上面，不拼接）",
-    "single_window": "单窗截图（代码和运行结果在同一窗口）",
+    "single_window": "同软件运行截图（在编程软件内运行，代码 + 软件自己的 Run 输出同窗）",
     "side_by_side": "并排截图（编辑器 + 控制台两窗口拼接）",
     "full_screen": "整屏截图",
     "existing_file": "已有截图直接插入",
-    "unset": "待选择（叠窗截图 / 单窗截图 / 并排截图 / 整屏截图 / 已有截图直接插入）",
+    "unset": "待选择（同软件运行截图 / 叠窗截图 / 并排截图 / 整屏截图 / 已有截图直接插入）",
 }
 
 
@@ -499,11 +504,11 @@ def ensure_screenshot_mode_question(draft):
             return q.get("id")
     return add_confirmation(
         draft,
-        "模板或样例提到了运行截图。请选择截图方式：叠窗截图（运行结果窗口覆盖在程序界面上面）/ 单窗截图 / 并排截图 / 整屏截图 / 已有截图直接插入。",
-        "叠窗截图（运行结果窗口覆盖在程序界面上面，不拼接）",
+        "模板或样例提到了运行截图。请选择截图方式：同软件运行截图（在编程软件内运行代码后，截同一窗口的代码 + Run 输出，默认推荐）/ 叠窗截图（外部控制台覆盖在程序界面上）/ 并排截图 / 整屏截图 / 已有截图直接插入。",
+        "同软件运行截图（在编程软件内运行代码，截同一窗口的代码 + 软件自己的 Run 输出）",
         target="screenshot_mode",
         impact="运行截图方式",
-        setting_value="overlay",
+        setting_value="single_window",
     )
 
 

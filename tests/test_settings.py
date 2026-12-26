@@ -65,8 +65,8 @@ class SettingEditTests(unittest.TestCase):
         set_setting(self.draft, "screenshot_mode", "单窗截图")
         self.assertEqual(self.draft["settings"]["screenshot_mode"]["value"], "single_window")
         self.assertEqual(self.draft["settings"]["screenshot_mode"]["display"],
-                         "单窗截图（代码和运行结果在同一窗口）")
-        self.assertIn("7. 截图方式：单窗截图", "\n".join(self.draft["summary_lines"]))
+                         "同软件运行截图（在编程软件内运行，代码 + 软件自己的 Run 输出同窗）")
+        self.assertIn("7. 截图方式：同软件运行截图", "\n".join(self.draft["summary_lines"]))
         set_setting(self.draft, "screenshot_mode", "existing")
         self.assertEqual(self.draft["settings"]["screenshot_mode"]["value"], "existing_file")
         with self.assertRaises(ValueError):

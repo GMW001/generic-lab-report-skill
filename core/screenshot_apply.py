@@ -15,7 +15,9 @@ def apply_screenshot(docx_path, contract, part_id, mode, out_path=None,
     mode is the user's screenshot_mode:
       - overlay: recipe.windows must have 2 windows; first is the program
         interface base, second is the run-result window floating on top;
-      - single_window: recipe.windows must have 1 window;
+      - single_window: recipe.windows must have 1 window — run the code inside
+        that IDE via the recipe actions (actions may use hotkey/type_text) and
+        capture the same software window containing code + its Run output;
       - side_by_side: recipe.windows must have 2 windows (editor + output);
       - full_screen: capture the primary screen;
       - existing_file: images must be the user's existing PNG path(s).
@@ -43,7 +45,7 @@ def apply_screenshot(docx_path, contract, part_id, mode, out_path=None,
                 raise ValueError("%s 需要提供 recipe JSON（windows 列表）" % mode)
             windows = recipe.get("windows") or []
             if mode == "single_window" and len(windows) != 1:
-                raise ValueError("single_window 的 recipe.windows 必须正好 1 个窗口")
+                raise ValueError("single_window 的 recipe.windows 必须正好 1 个窗口（代码所在的编程软件；Run 输出应在同一窗口内）")
             if mode == "side_by_side" and len(windows) != 2:
                 raise ValueError("side_by_side 的 recipe.windows 必须正好 2 个窗口（编辑器+输出）")
             if mode == "overlay":

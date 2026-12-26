@@ -1,4 +1,5 @@
 # -*- coding: utf-8 -*-
+import json
 import shutil
 import sys
 import unittest
@@ -27,11 +28,11 @@ class ScreenshotModeChoiceTests(unittest.TestCase):
     def tearDown(self):
         shutil.rmtree(self.tmp, ignore_errors=True)
 
-    def test_five_choices_include_overlay_default(self):
+    def test_five_choices_include_same_app_default(self):
         ids = [c["id"] for c in screenshot_choices()]
-        self.assertEqual(ids, ["overlay", "single_window", "side_by_side",
+        self.assertEqual(ids, ["single_window", "overlay", "side_by_side",
                                "full_screen", "existing_file"])
-        self.assertEqual(ids[0], "overlay")
+        self.assertEqual(ids[0], "single_window")
         self.assertTrue(all(c["description"] for c in screenshot_choices()))
 
     def test_template_with_screenshot_creates_mode_question(self):
@@ -48,10 +49,11 @@ class ScreenshotModeChoiceTests(unittest.TestCase):
         self.assertEqual(draft["settings"]["screenshot"]["value"], "auto")
         qs = pending_confirmations(draft)
         question = next(q for q in qs if q.get("target") == "screenshot_mode")
-        self.assertEqual(question["setting_value"], "overlay")
+        self.assertEqual(question["setting_value"], "single_window")
+        self.assertIn("在编程软件内运行", question["question"])
         answer_confirmation(draft, question["id"])
-        self.assertEqual(draft["settings"]["screenshot_mode"]["value"], "overlay")
-        self.assertIn("覆盖在程序界面上面", draft["settings"]["screenshot_mode"]["display"])
+        self.assertEqual(draft["settings"]["screenshot_mode"]["value"], "single_window")
+        self.assertIn("在编程软件内运行", draft["settings"]["screenshot_mode"]["display"])
 
     def test_ensure_question_when_screenshot_enabled_later(self):
         generic = ROOT / "tests" / "fixtures" / "generic_chemistry_template.docx"
@@ -66,7 +68,7 @@ class ScreenshotModeChoiceTests(unittest.TestCase):
         self.assertEqual(ensure_screenshot_mode_question(draft), qid)
         self.assertTrue(any(q["target"] == "screenshot_mode" for q in pending_confirmations(draft)))
         answer_confirmation(draft, qid)
-        self.assertEqual(draft["settings"]["screenshot_mode"]["value"], "overlay")
+        self.assertEqual(draft["settings"]["screenshot_mode"]["value"], "single_window")
         self.assertIsNone(ensure_screenshot_mode_question(draft))
 
     def test_overlay_aliases_are_accepted(self):
@@ -78,6 +80,19 @@ class ScreenshotModeChoiceTests(unittest.TestCase):
         for text in ("叠窗截图", "运行结果在程序界面上面", "overlay", "浮窗"):
             set_setting(draft, "screenshot_mode", text)
             self.assertEqual(draft["settings"]["screenshot_mode"]["value"], "overlay")
+        for text in ("同软件运行截图", "IDE内运行", "in_app_run"):
+            set_setting(draft, "screenshot_mode", text)
+            self.assertEqual(draft["settings"]["screenshot_mode"]["value"], "single_window")
+
+    def test_in_app_run_template_is_valid_generic_recipe(self):
+        path = ROOT / "adapters" / "in_app_run.template.json"
+        data = json.loads(path.read_text(encoding="utf-8"))
+        self.assertEqual([w["name"] for w in data["windows"]], ["ide"])
+        kinds = [a["type"] for a in data["actions"]]
+        self.assertIn("focus", kinds)
+        self.assertIn("hotkey", kinds)
+        self.assertIn("type_text", kinds)
+        self.assertIn("_pycharm_verified", data)
 
 
 if __name__ == "__main__":

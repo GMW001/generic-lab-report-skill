@@ -8,6 +8,7 @@ import time
 import unittest
 import uuid
 import ctypes
+from unittest.mock import patch
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -19,6 +20,7 @@ from core.screenshots import (  # noqa: E402
     _compose_overlay,
     _resize_rgb_rows,
     _focus_window,
+    _run_actions,
     capture_recipe,
     capture_window_by_title,
     is_supported,
@@ -193,6 +195,18 @@ class ScreenshotTests(unittest.TestCase):
         self.assertEqual(len(out), 6)
         self.assertTrue(all(len(r) == 24 for r in out))
         self.assertTrue(all(r == bytes([10, 20, 30]) * 8 for r in out))
+
+    def test_type_text_action_sets_clipboard_and_pastes_into_focused_control(self):
+        with patch("core.screenshots._set_clipboard_text") as set_cb, \
+                patch("core.screenshots._send_hotkey") as send:
+            _run_actions({"actions": [
+                {"type": "type_text", "text": "4\n刘雨昕 320\n"},
+                {"type": "paste_text", "text": "0", "press_enter": True},
+            ]})
+        self.assertEqual([c.args[0] for c in set_cb.call_args_list],
+                         ["4\n刘雨昕 320\n", "0\n"])
+        self.assertEqual([c.args[0] for c in send.call_args_list],
+                         [["ctrl", "v"], ["ctrl", "v"]])
 
     def test_recipe_crop_and_vertical_layout(self):
         root, top, one, two = self._two_windows()

@@ -224,7 +224,7 @@ def plan_assets(contract, settings, flowchart_spec=None, screenshots=None, targe
             mapping = screenshots or {}
             if mode in (None, "", "unset", "auto"):
                 item["status"] = "needs_mode"
-                item["message"] = "先让用户选择截图方式：叠窗截图 / 单窗截图 / 并排截图 / 整屏截图 / 已有截图直接插入"
+                item["message"] = "先让用户选择截图方式：同软件运行截图 / 叠窗截图 / 并排截图 / 整屏截图 / 已有截图直接插入"
             elif mode == "existing_file" and not mapping:
                 item["status"] = "needs_screenshot_file"
                 item["message"] = "用户选择已有截图，请提供 PNG 文件路径后用 embed-png 插入"

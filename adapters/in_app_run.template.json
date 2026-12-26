@@ -1,0 +1,41 @@
+{
+  "_comment": "通用同软件运行截图模板：让 IDE 自己的 Run 运行当前文件，只截该 IDE 窗口（single_window）。把尖括号占位符替换成你的 IDE 窗口标题和快捷键；无 stdin 输入时删掉 type_text 动作。",
+  "_pycharm_verified": {
+    "run_current_file": ["shift", "f10"],
+    "focus_run_panel": ["alt", "4"],
+    "note": "先在 PyCharm 内配置项目 Python 解释器并确认 Shift+F10 能运行；运行输出应显示在 PyCharm 自己的 Run 面板中。"
+  },
+  "windows": [
+    {
+      "name": "ide",
+      "title_contains": "<IDE 窗口标题唯一片段>",
+      "method": "auto"
+    }
+  ],
+  "actions": [
+    {
+      "type": "focus",
+      "title_contains": "<IDE 窗口标题唯一片段>"
+    },
+    {
+      "type": "hotkey",
+      "keys": ["<运行当前文件快捷键>"]
+    },
+    {
+      "type": "sleep",
+      "seconds": 2.5
+    },
+    {
+      "type": "hotkey",
+      "keys": ["<聚焦 Run / 输出面板快捷键>"]
+    },
+    {
+      "type": "type_text",
+      "text": "<stdin 文本，含换行；无输入删除此动作>"
+    },
+    {
+      "type": "sleep",
+      "seconds": 2.0
+    }
+  ]
+}
