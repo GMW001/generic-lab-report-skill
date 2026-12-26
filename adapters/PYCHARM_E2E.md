@@ -55,3 +55,18 @@
 - 验收项目与配方：`D:\AI\DeepSeekWorkSpace\pycharm_e2e_demo\`
 
 ![PyCharm 验收截图](pycharm_e2e_acceptance.png)
+
+## 附录：GUI 程序（Tkinter 等）实拍补充（2026-12-26 实验5验证）
+
+`single_window` 只适用于“代码 + Run 控制台输出同窗”的命令行程序。Tkinter/Qt/WinForms 的**真实运行结果在独立应用窗口**，不能塞进 PyCharm Run 面板；应采集「PyCharm 代码+Run 面板」和「真实 GUI 窗口」两块实拍并注明合成/实拍，禁止用空窗口、代码截图或文字描述代替运行结果。
+
+已实机验证的通用操作要点（CUA/桌面工具）：
+
+1. **不要往用户已有项目里塞文件**：新建专用 `pycharm_exp5` 项目目录并配置解释器。原生“打开文件或项目”对话框在 CUA 下焦点不稳定；优先让项目本身就是当前项目，或由用户在 PyCharm 中打开。`Ctrl+Shift+N`（Go to File）→ 输入文件名 → Down/Enter 可在当前项目中打开目标文件。
+2. **运行**：`Shift+F10`；确认 PyCharm Run 面板出现目标脚本命令。CUA 的 `appWindows`/`listApps` 可发现新出现的 `python` 应用窗口（标题如 `Canvas 图形绘制`、`Python Turtle Graphics`、`简易计算器`）。
+3. **真实交互**：Tk 按钮的 UIA `Invoke` 和坐标点击可能返回 `dispatched=true` 但界面无变化。改用真实键盘焦点：`Tab` 移动到按钮（先用一张截图确认焦点框），`Space` 触发；每次输入后看截图核实显示区/图形变化。`Alt+F4` 等窗口热键不稳定时，用无障碍根元素的 `Window.Close` 关闭 Canvas 窗口，程序才会继续进入 Turtle 等后续步骤。
+4. **退出码**：计算器点“退出”或正常关窗后，确认 PyCharm Run 面板显示“进程已结束，退出代码为 0”，再截图。
+5. **截图与合成**：分别保存 PyCharm 窗口（代码+Run 面板，不要带项目树/标题也可）与 GUI 窗口的原始捕获；用 Pillow 裁掉无关区域、并排/上下拼接，并在图上或图注写明“实拍/合成”。原始捕获保留，别只留合成图。
+6. **安全清理**：只操作自己启动的窗口/进程；不要盲发文本到编辑器（会粘进源码）；关闭后删除临时放入项目的文件与 workspace 记录；若误改用户文件，立即从备份恢复并核对哈希。
+
+当前 `screenshot-recipe` 的 `actions[]` 没有通用鼠标点击/`Tab`/`Space`，所以 GUI 交互由 Agent 用其 CUA/桌面能力真实完成；已打开的 PyCharm + GUI 窗口仍可用 `side_by_side` recipe（`windows` 只列窗口、不写 actions）抓取与合成，最后用 `completion-check --draft draft.json` 校验截图是否真的落地。

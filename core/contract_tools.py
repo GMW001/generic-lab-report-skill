@@ -2,6 +2,8 @@
 """Helpers to turn user-selected inspection regions into a first parts draft."""
 import re
 
+from .structure_guard import analyze_region_structure
+
 
 def _label_for(region):
     first = next((line.strip() for line in region.get("text", "").splitlines() if line.strip()), "")
@@ -39,6 +41,8 @@ def make_parts(contract, region_ids=None, labels=None, write_modes=None):
         if rid not in regions:
             raise ValueError("区域不存在：%s" % rid)
         region = regions[rid]
+        hints = region.get("structure_hints") or analyze_region_structure(region)
+        default_mode = hints.get("suggested_write_mode") or "replace"
         parts.append({
             "id": "part_%03d" % n,
             "display_no": n,
@@ -49,6 +53,7 @@ def make_parts(contract, region_ids=None, labels=None, write_modes=None):
             "source_region_id": rid,
             "prompt_aspects": extract_prompt_aspects(region.get("text", "")),
             "fillable": True,
-            "write_mode": write_modes.get(rid, "replace"),
+            "write_mode": write_modes.get(rid, default_mode),
+            "structure_hints": hints,
         })
     return parts

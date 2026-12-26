@@ -39,6 +39,7 @@ from core.image_embed import embed_pngs  # noqa: E402
 from core.codeblocks import check_environment, compile_and_capture  # noqa: E402
 from core.pipeline import generate_report  # noqa: E402
 from core.screenshot_apply import apply_screenshot  # noqa: E402
+from core.structure_guard import WRITE_MODES  # noqa: E402
 from core.profile_store import ProfileStore, default_profiles_root  # noqa: E402
 from core.onboarding import (  # noqa: E402
     accept_draft,
@@ -67,6 +68,16 @@ from core.onboarding import (  # noqa: E402
 
 def _read_json(path):
     return json.loads(Path(path).read_text(encoding="utf-8-sig"))
+
+
+def _load_settings_arg(draft_path=None, settings_path=None):
+    """Read settings from a draft.json (preferred) or standalone settings JSON."""
+    if draft_path:
+        draft = _read_json(draft_path)
+        return draft.get("settings") if isinstance(draft, dict) else None
+    if settings_path:
+        return _read_json(settings_path)
+    return None
 
 
 def _numbering_arg(value):
@@ -123,6 +134,10 @@ def main(argv=None):
     p.add_argument("--deai", action="store_true",
                    help="渲染前自动运行范围感知 deai 清理（跳过代码/附录部分）")
     p.add_argument("--deai-report", help="可选：--deai 的清理报告 JSON 写到此路径")
+    p.add_argument("--allow-append", action="store_true",
+                   help="明确确认后允许 write_mode=append（默认拦截，防止整块内容追加到模板末尾）")
+    p.add_argument("--allow-readonly", action="store_true",
+                   help="明确确认后允许写入 fillable=false 的只读部分")
 
     p = sub.add_parser("generate", help="一键流水线：可选 audit/deai → render → verify → manifest")
     p.add_argument("template")
@@ -136,6 +151,11 @@ def main(argv=None):
     p.add_argument("--audit", action="store_true")
     p.add_argument("--allow-audit-errors", action="store_true")
     p.add_argument("--manifest", help="可选：manifest 路径（默认 <输出名>.manifest.json）")
+    p.add_argument("--allow-append", action="store_true",
+                   help="明确确认后允许 write_mode=append")
+    p.add_argument("--allow-readonly", action="store_true",
+                   help="明确确认后允许写入 fillable=false 的只读部分")
+    p.add_argument("--strict", action="store_true", help="把警告也视为门禁失败")
 
     p = sub.add_parser("lookup", help="按模板结构指纹查已有档案")
     p.add_argument("template")
@@ -202,7 +222,7 @@ def main(argv=None):
     p.add_argument("draft")
     p.add_argument("--feedback", required=True)
 
-    p = sub.add_parser("part-list", help="列出草稿中的部分（id、display_no、label、aliases、fillable）")
+    p = sub.add_parser("part-list", help="列出草稿中的部分（id、display_no、label、aliases、fillable、write_mode、structure_hints）")
     p.add_argument("draft")
 
     p = sub.add_parser("part-set", help="修改某个部分的 label/编号/别名/是否可填等")
@@ -213,7 +233,7 @@ def main(argv=None):
     p.add_argument("--aliases", help="逗号分隔")
     p.add_argument("--fillable", choices=["true", "false"])
     p.add_argument("--role")
-    p.add_argument("--write-mode", choices=["replace", "after_first", "append"])
+    p.add_argument("--write-mode", choices=list(WRITE_MODES))
 
     p = sub.add_parser("part-add", help="从候选区域新增一个部分")
     p.add_argument("draft")
@@ -223,18 +243,38 @@ def main(argv=None):
     p.add_argument("--aliases", help="逗号分隔")
     p.add_argument("--fillable", choices=["true", "false"], default="true")
     p.add_argument("--role")
-    p.add_argument("--write-mode", choices=["replace", "after_first", "append"], default="replace")
+    p.add_argument("--write-mode", choices=list(WRITE_MODES),
+                   help="省略时按结构提示自动选择：有多个小标题+空白占位则 sections，否则 replace")
 
     p = sub.add_parser("part-remove", help="删除一个部分")
     p.add_argument("draft")
     p.add_argument("--id", required=True)
 
-    p = sub.add_parser("verify", help="验证渲染结果只改选中区域、换行合规、无占位符")
+    p = sub.add_parser("verify", help="验证渲染结果：改动范围、占位符、结构、空白段；提供 draft/settings 时核对截图/流程图资产")
     p.add_argument("template")
     p.add_argument("rendered")
     p.add_argument("contract")
     p.add_argument("--only", help="本次选中的 part id，逗号分隔；默认全部 fillable")
+    p.add_argument("--content", help="可选：content JSON；用于 sections 锚点/内容顺序核对")
+    p.add_argument("--draft", help="可选：draft.json；提供 settings 做资产完成门禁")
+    p.add_argument("--settings", help="可选：settings.json 或 assets_options；做资产完成门禁")
+    p.add_argument("--allow-append", action="store_true")
+    p.add_argument("--allow-readonly", action="store_true")
+    p.add_argument("--strict", action="store_true", help="把警告也视为失败")
     p.add_argument("--report", help="把验证报告写成 JSON 文件")
+
+    p = sub.add_parser("completion-check", help="最终完成门禁：占位句/空白段/sections/append/只读/截图与流程图是否真正落地")
+    p.add_argument("template")
+    p.add_argument("rendered")
+    p.add_argument("contract")
+    p.add_argument("--content", help="content JSON；sections 核对与缺失内容检查需要")
+    p.add_argument("--draft", help="draft.json；读取 settings 判断截图/流程图要求（与 --settings 二选一）")
+    p.add_argument("--settings", help="settings.json 或 assets_options（与 --draft 二选一）")
+    p.add_argument("--only", help="本次选中的 part id，逗号分隔；默认全部 fillable")
+    p.add_argument("--allow-append", action="store_true")
+    p.add_argument("--allow-readonly", action="store_true")
+    p.add_argument("--allow-warnings", action="store_true", help="警告不导致失败")
+    p.add_argument("--out", help="把完成门禁报告写成 JSON 文件")
 
     p = sub.add_parser("use", help="下次使用：按模板查档案、显示模板回显并生成本次填充计划")
     p.add_argument("template")
@@ -412,7 +452,9 @@ def main(argv=None):
         result = render_document(args.template, args.out, contract,
                                  contract.get("parts", []), content, selected,
                                  typography=typography,
-                                 numbering=_numbering_arg(args.numbering))
+                                 numbering=_numbering_arg(args.numbering),
+                                 allow_append=args.allow_append,
+                                 allow_readonly=args.allow_readonly)
         if deai_summary is not None:
             result["deai"] = deai_summary
         print(json.dumps(result, ensure_ascii=False, indent=2))
@@ -427,7 +469,10 @@ def main(argv=None):
                                  numbering=_numbering_arg(args.numbering),
                                  deai=args.deai, audit=args.audit,
                                  allow_audit_errors=args.allow_audit_errors,
-                                 manifest_path=args.manifest)
+                                 manifest_path=args.manifest,
+                                 allow_append=args.allow_append,
+                                 allow_readonly=args.allow_readonly,
+                                 strict=args.strict)
         print(json.dumps(result, ensure_ascii=False, indent=2))
         return 0 if result["ok"] else 1
     elif args.command == "lookup":
@@ -577,10 +622,33 @@ def main(argv=None):
     elif args.command == "verify":
         contract = _read_json(args.contract)
         selected = [x.strip() for x in args.only.split(",") if x.strip()] if args.only else None
-        result = verify_render(args.template, args.rendered, contract, selected)
+        content = _read_json(args.content) if args.content else None
+        settings = _load_settings_arg(args.draft, args.settings)
+        result = verify_render(args.template, args.rendered, contract, selected,
+                               settings=settings, content=content,
+                               allow_append=args.allow_append,
+                               allow_readonly=args.allow_readonly,
+                               strict=args.strict)
         text = json.dumps(result, ensure_ascii=False, indent=2) + "\n"
         if args.report:
             Path(args.report).write_text(text, encoding="utf-8")
+        print(text, end="")
+        return 0 if result["ok"] else 2
+    elif args.command == "completion-check":
+        if not args.draft and not args.settings:
+            ap.error("completion-check 需要 --draft 或 --settings，以便核对截图/流程图是否真正落地")
+        contract = _read_json(args.contract)
+        selected = [x.strip() for x in args.only.split(",") if x.strip()] if args.only else None
+        content = _read_json(args.content) if args.content else None
+        settings = _load_settings_arg(args.draft, args.settings)
+        result = verify_render(args.template, args.rendered, contract, selected,
+                               settings=settings, content=content,
+                               allow_append=args.allow_append,
+                               allow_readonly=args.allow_readonly,
+                               strict=not args.allow_warnings)
+        text = json.dumps(result, ensure_ascii=False, indent=2) + "\n"
+        if args.out:
+            Path(args.out).write_text(text, encoding="utf-8")
         print(text, end="")
         return 0 if result["ok"] else 2
     elif args.command == "use":

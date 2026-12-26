@@ -1,5 +1,16 @@
 # 更新记录
 
+## 0.34.0（2026-12-26）
+
+- **实验5报告问题通用化**：把“缺截图/缺流程图、append 错位、空白段、过度填充、占位句、结构错位”做成通用结构提示与完成门禁，不再是一次性修报告。
+  - `inspect` 区域新增 `paragraphs` / `paragraph_visuals` / `visual_count` / `structure_hints`（`suggested_write_mode`、`subheadings`、`max_blank_run`、`template_supplied_candidate` 等）；新增 `core/structure_guard.py` 统一结构/占位句规则。
+  - 新 `write_mode="sections"`：按模板已有小标题锚点填充 `{锚点标题: 文本或行数组}`，清除空白占位段；`make_parts`/`part-add` 对“多个短小标题+空白行”的模板自动采用 sections；支持 `word_auto` 编号与 sections 组合。
+  - `append` 默认拦截（`--allow-append` 才允许），只读 `fillable=false` 默认拦截（`--allow-readonly` 才允许）；模板自带内容候选（无空白占位）会在汇总卡提示，可 `part-set --fillable false`，填充后 `verify` 给 warning。
+  - 占位句扩展：`待实际运行`、`运行效果截图待…`、`待插入截图/流程图`、`暂无截图`等进入 audit/verify 错误；`audit-content` 支持 `required_ids`（generate 会要求所选部分全部有内容）和 sections 锚点核对。
+  - `verify` 增强：连续空白占位段、sections 锚点/顺序、append/只读误选、模板自带内容误填 warning、`strict`；提供 `--draft/--settings` 时核对截图/流程图是否真的嵌入（`visual_count` 增加；VML 流程图也计入），并检查 screenshot_mode 是否已选。
+  - 新增 CLI `completion-check`（最终完成门禁，须 `--draft` 或 `--settings`；`ok=true` 才可宣称完成）；`generate`/`verify` 新增对应参数；一键 generate 不代替最终资产门禁。
+  - 新测试 `tests/test_general_guards.py` 15 项（合成“小标题+空白占位”模板、sections、word_auto、占位句、append/只读、空白段、模板自带内容 warning、PNG/VML 资产嵌入、CLI completion-check）；全套 150 项通过。
+
 ## 0.33.2（2026-12-26）
 
 - 与数据结构实验报告旧版 Skill 建立双向入口：

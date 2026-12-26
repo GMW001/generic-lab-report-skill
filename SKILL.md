@@ -1,11 +1,11 @@
 ---
 name: lab-report-skill
-description: 通用实验报告生成助手（通用实验报告生成 Skill / Generic Lab Report Skill；仓库 generic-lab-report-skill）。第一次使用时学习用户上传的 Word 模板、可填部分、字体行距、截图/流程图选项和少量正式表达偏好；保存到本地档案，后续同一模板直接复用。支持任意课程的实验报告或课程设计，不限于数据结构。当用户要求写实验报告、课程设计报告，或上传新的报告模板时使用；数据结构实验 1–4 的旧版专用领域包见 https://github.com/GMW001/pdsu-lab-report 。这是 v0.33.2 原型：模板解析（含嵌套表格/文本框/内容控件/页眉页脚）、默认设置、字体/字号/行间距首次确认、草稿/确认/设置与部分编辑、样品预览与修订确认、保存档案、档案修改/生命周期/历史回滚、后续使用回显（每次回复强制可读参数回显：宋体/小四/固定值20磅式字体行距、档案版本与填充范围）与样式变更检测、填充计划、通用 DOCX 填充器与字体行距/Word 自动编号应用、内容级审计、渲染后验证、接入渲染的范围感知 deai、流程图渲染/嵌入与资产计划、Windows 截屏、Agent 可自适配的截图配方/截图方式选择（默认同软件运行截图：在编程软件内 Run 后截同一窗口；支持 type_text 喂 stdin；并排截图默认等高适配）/统一截图流程、PNG 嵌入与题注、Code::Blocks 自动截图适配和一键 generate 管线已实现，并用化学实验报告模板做了非数据结构端到端验证；PyCharm 2026.2.1 已完成实机验收，完整领域适配仍在开发中。
-version: "0.33.2"
+description: 通用实验报告生成助手（通用实验报告生成 Skill / Generic Lab Report Skill；仓库 generic-lab-report-skill）。第一次使用时学习用户上传的 Word 模板、可填部分、字体行距、截图/流程图选项和少量正式表达偏好；保存到本地档案，后续同一模板直接复用。支持任意课程的实验报告或课程设计，不限于数据结构。当用户要求写实验报告、课程设计报告，或上传新的报告模板时使用；数据结构实验 1–4 的旧版专用领域包见 https://github.com/GMW001/pdsu-lab-report 。这是 v0.34.0 原型：模板解析（含嵌套表格/文本框/内容控件/页眉页脚）、默认设置、字体/字号/行间距首次确认、草稿/确认/设置与部分编辑、样品预览与修订确认、保存档案、档案修改/生命周期/历史回滚、后续使用回显（每次回复强制可读参数回显：宋体/小四/固定值20磅式字体行距、档案版本与填充范围）与样式变更检测、填充计划、通用 DOCX 填充器与字体行距/Word 自动编号应用、按小标题分层填充（write_mode=sections，自动清除空白占位段）、结构提示（subheadings/blank run/模板自带内容候选）、append 与只读默认拦截、通用完成门禁（占位句/连续空白段/sections 布局/截图与流程图必须真实嵌入，completion-check）、内容级审计、渲染后验证、接入渲染的范围感知 deai、流程图渲染/嵌入与资产计划、Windows 截屏、Agent 可自适配的截图配方/截图方式选择（默认同软件运行截图：在编程软件内 Run 后截同一窗口；支持 type_text 喂 stdin；并排截图默认等高适配）/统一截图流程、PNG 嵌入与题注、Code::Blocks 自动截图适配和一键 generate 管线已实现，并用化学实验报告模板做了非数据结构端到端验证；PyCharm 2026.2.1 已完成实机验收，完整领域适配仍在开发中。
+version: "0.34.0"
 license: MIT
 ---
 
-# 通用实验报告生成助手（v0.33.2 原型）
+# 通用实验报告生成助手（v0.34.0 原型）
 
 完整设计以 `docs/通用实验报告Skill设计方案.md` 为准。该文件记录首次学习、默认优先、低置信度确认、部分填充、文字换行、代码边框、学术风格、开放章节、去 AI 痕迹和实现路线。
 
@@ -34,7 +34,7 @@ license: MIT
 ```text
 本次使用：《可视化程序设计》实验1- Python数据类型 - 学号 - 姓名
 课程/类型：可视化程序设计 / 实验报告
-档案：王稳翔/c4f09a68648647c0（档案版本 v1；技能版本 v0.33.2）
+档案：王稳翔/c4f09a68648647c0（档案版本 v1；技能版本 v0.34.0）
 填充范围：全部可填区域（fill_scope=all；8/8 部分）
 
 字体与版式：
@@ -53,7 +53,7 @@ license: MIT
 
 - 字体/字号/行距必须用可读中文词：`宋体`、`Times New Roman`、`小四（12pt）`、`固定值 20 磅`、`1.5 倍行距`、`最小值 20 磅`……；不能把 `? + ?`、`inherit_template`、`360/auto`、`12.0pt` 这类内部值当作唯一汇报。内部值只可放括号里作复核。
 - 示例仅说明格式，实际以 `parameter_report` 为准：`360/auto` 要报 **1.5 倍行距**，只有 `400/exact` 才是 **固定值 20 磅**；不要套用示例或互相混写。
-- **档案版本**取 `profile_version`（一般 `v1`），不是技能版本（如 v0.33.2），也不是建档时的 `skill_version`（如 v0.28.1）；`档案 id` 与版本都要写。
+- **档案版本**取 `profile_version`（一般 `v1`），不是技能版本（如 v0.34.0），也不是建档时的 `skill_version`（如 v0.28.1）；`档案 id` 与版本都要写。
 - 把“档案默认参数”和“本次临时参数（`--only`、临时截图 recipe 等）”分开写。临时项必须标注 **“仅本次，未写入档案”**；不要把实拍/演示 recipe 写进档案，也不要把临时参数混成档案默认。
 - 档案/草稿参数变化后重新生成 `params-report`，不要复述上一次的旧表。
 
@@ -76,6 +76,13 @@ license: MIT
    - 默认填充范围、模板检测到的字体/字号/行间距线索、截图/流程图默认、固定学术风格；
    - 低置信度且会影响结果的项目，集中列入“需确认清单”，附推荐答案，最多 3～5 项。
 4. 低置信度且会影响结果的事项用 `ask` 加入“需确认清单”。`create_draft` 会自动加入：未传 `--ids` 时的“自动选择候选部分”、截图开启时的“截图方式”、以及**每次首次学习的“字体、字号、行间距”确认题**（推荐沿用模板）；每项带推荐答案，最多保留 3～5 项。字体/字号/行间距必须让用户明确确认，不能只展示在汇总里。
+
+   **模板结构分类（先于填写，必做）**：`part-list` 与 contract 的 `structure_hints` 给出通用结构线索，不按课程名写死：
+   - `suggested_write_mode="sections"`（通常意味着多个短小标题 + 空白占位行）：`make_parts` / `part-add` 已自动设为 `write_mode=sections`；该 part 的内容必须写成 `{锚点标题: 文本或行数组}`，渲染后会清掉空白占位段并逐小标题落位；不要再把整块内容 `append` 到末尾。
+   - `template_supplied_candidate=true`（没有空白占位、像模板已给全内容）：这只是**提示，不是自动只读**；若用户没有要求改写该区域，先 `part-list` 核对后用 `part-set --id part_xxx --fillable false` 设为只读，**不要填、不要追加同义复述**。汇总卡也会显示此提示。
+   - `write_mode=append` 默认被 `render`/`generate` 拦截：整块追加会越过小标题、堆到单元格末尾，是实验5报告错位/过度填充的直接原因。需要整块追加时必须先得到用户明确同意，再加 `--allow-append`；优先用 `sections` / `after_first` / `replace`。
+   - `fillable=false` 的只读部分默认不能写；`--only` / content 也不要包含，若确需填写先 `part-set --fillable true`，或用户明确同意后加 `--allow-readonly`。
+   - 不要依赖模板“自动看起来完整”：是否有空白占位、是否有多个小标题，以 `inspect` 的 `structure_hints` 与用户确认的 `part-list` 为准。
 5. 用户不调整就按默认生成样品；用户可按汇总卡设置编号修改草稿：
 
    ```bash
@@ -93,6 +100,7 @@ license: MIT
    python core/cli.py part-list draft.json
    python core/cli.py part-set draft.json --id part_001 --label "实验方案" --display-no 4
    python core/cli.py part-set draft.json --id part_002 --fillable false
+   python core/cli.py part-set draft.json --id part_003 --write-mode sections
    python core/cli.py part-add draft.json --region-id t0_r8_c0
    python core/cli.py part-remove draft.json --id part_003
    ```
@@ -104,7 +112,7 @@ license: MIT
    python core/cli.py sample draft.json sample_content.json --note "首版样品"
    ```
 
-   样品 content 建议用 `{part_id: 文本或行数组}` 映射；然后用 `sample-preview draft.json --out sample_preview.docx` 生成真实模板预览，向用户展示预览并请用户确认“满意/需要改”。不满意时记录 `revise-sample draft.json --feedback "<具体意见>"`，再生成下一版并再次 `sample`；`revision` 会递增。用户明确接受后运行 `approve-sample draft.json`。如果 sample content 只是普通文本，仍可记录，但不能套模板预览。
+   样品 content 建议用 `{part_id: 文本或行数组}` 映射；`write_mode=sections` 的 part 用 `{锚点标题: 文本或行数组}`。然后用 `sample-preview draft.json --out sample_preview.docx` 生成真实模板预览，向用户展示预览并请用户确认“满意/需要改”。不满意时记录 `revise-sample draft.json --feedback "<具体意见>"`，再生成下一版并再次 `sample`；`revision` 会递增。用户明确接受后运行 `approve-sample draft.json`。如果 sample content 只是普通文本，仍可记录，但不能套模板预览。
 7. **样品已 approved 后**，才运行 `accept draft.json`（或 `--use-recommendations`）和 `finalize draft.json`（可加 `--profiles-root`）；之后同一模板不再重复询问。`accept` 会拒绝没有已批准样品的草稿；没有 `accepted`、仍有待确认事项或样品未批准的草稿都会被 `finalize` 拒绝。样品的修改意见会写入 `feedback.jsonl`。
 
 ## 后续生成
@@ -198,6 +206,8 @@ license: MIT
   - `side_by_side`：编辑器 + 控制台两窗口左右拼接；默认 `fit=height` 等高适配（较高窗口等比缩到较矮窗口高度，不再白底补空），可显式 `fit=crop` 或 `fit=none`；
   - `full_screen`：整屏截图；
   - `existing_file`：用户已有截图直接插入。
+
+  - **GUI 程序例外（Tkinter / Qt / WinForms 等）**：真实运行结果在独立的应用程序窗口，`single_window` 只能截到 IDE 的代码+Run 面板，**不能把 GUI 结果塞进同一 PyCharm 窗口**。此时要用 `side_by_side`（IDE 代码窗口 + 真实 GUI 窗口）、`--existing_file` 真实截图，或人工分窗实拍后合成；图注/回复里注明“实拍/合成”。不得用空窗口、代码截图或文字描述冒充 GUI 运行结果。交互按钮可用键盘焦点（如 `Tab` 聚焦 + `Space` 触发）真实操作后再截图；Canvas 关闭用窗口关闭动作（`Window.Close`），确认同一进程继续到 Turtle 等后续步骤。实机步骤与坑见 `adapters/PYCHARM_E2E.md` 附录。
 
   未选择时 `asset-plan` 返回 `needs_mode`；`existing_file` 但没给文件返回 `needs_screenshot_file`；需要抓取时返回 `needs_capture`。
 
@@ -300,6 +310,8 @@ python core/cli.py render <template.docx> contract_with_parts.json content.json 
 python core/cli.py render <template.docx> contract_with_parts.json content.json --out out.docx --numbering word_auto
 python core/cli.py render <template.docx> contract_with_parts.json content.json --out out.docx --numbering <profile>/settings.json
 python core/cli.py verify <template.docx> out.docx contract_with_parts.json
+python core/cli.py verify <template.docx> out.docx contract_with_parts.json --content content_clean.json --draft draft.json --strict
+python core/cli.py completion-check <template.docx> final_report.docx contract_with_parts.json --content content_clean.json --draft draft.json --out completion.json
 python core/cli.py use <模板.docx> --course <课程> --report-type <报告类型> [--only "第 4、6 部分"]
 python core/cli.py set-default <模板.docx> --course <课程> --report-type <报告类型> --request "第 4、6 部分"
 python core/cli.py use <模板.docx> --profile-id <profile-id>
@@ -344,9 +356,33 @@ python core/cli.py finalize draft.json
 python -m unittest discover -s tests -v
 ```
 
-`plan` 需要 `contract_with_parts.json` 里有用户确认过的 `parts`（`id`、`display_no`、`label`、`aliases`、`fillable`）；`inspect` 输出的是候选区域，不能直接当成已确认的编号表。`render` 的 `content.json` 是 `{part_id: 文本或段落数组}`；它只写选中的 part，未选中的模板内容保持原样。
+`plan` 需要 `contract_with_parts.json` 里有用户确认过的 `parts`（`id`、`display_no`、`label`、`aliases`、`fillable`、`write_mode`）；`inspect` 输出的是候选区域，不能直接当成已确认的编号表。`render` 的 `content.json` 是 `{part_id: 文本或段落数组}`；**`write_mode=sections` 的 part 是 `{锚点标题: 文本或行数组}`**（锚点必须与模板小标题逐字对应，允许尾冒号省略）；它只写选中的 part，未选中的模板内容保持原样。`--allow-append` / `--allow-readonly` 只能用于用户明确同意的例外，不能默认加上。
 
-渲染后运行 `verify`；`ok=true` 才可视为通过本阶段检查。它检查：未选区域文字未变、选中区域没有 `{{...}}` 占位符、选中区域非空、每个编号条目独立成段（段落中不能出现两个 `1. ... 2. ...` 项）；除 document.xml 外，只有所选页眉页脚、自动编号和嵌图引起的合法包内部件变化被允许，其余 zip 部件仍要求字节一致。验证失败时退出码为 2。
+渲染后运行 `verify`；`ok=true` 才可视为通过本阶段检查。它检查：未选区域文字未变、选中区域没有 `{{...}}`/`TODO`/“待实际运行…”“运行效果截图待…插入”“暂无截图/流程图”等占位句、选中区域非空、每个编号条目独立成段（段落中不能出现两个 `1. ... 2. ...` 项）；除 document.xml 外，只有所选页眉页脚、自动编号和嵌图引起的合法包内部件变化被允许，其余 zip 部件仍要求字节一致。验证失败时退出码为 2。
+
+### 最终完成门禁（每次交付前必须）
+
+`generate`/`verify` 默认不知道草稿的截图/流程图设置；**“截图=auto / 流程图=auto”是计划，不是完成**。所有资产（真实运行截图、流程图）嵌入 docx 之后，必须运行最终门禁，并带上草稿或 settings：
+
+```bash
+python core/cli.py completion-check template.docx final_report.docx contract_with_parts.json \
+  --content content_clean.json --draft draft.json --out completion_report.json
+```
+
+（没有草稿时用 `--settings <settings.json>`；`--content` 用于 sections 锚点/顺序核对与缺失内容检查。）
+若本次只填部分区域，加 `--only part_x,part_y`（默认范围是全部 fillable，缺内容会报 `missing_content`）；被设为只读的模板自带内容应保持 `fillable=false`，不要放入 `--only`。
+
+它必须 **exit 0 且 `ok=true`** 才可宣称完成；检查项与处置：
+
+- **占位句/空内容**：`待实际运行`、`运行效果截图待插入`、`待插入截图/流程图`、`暂无截图` 等 → 必须真实运行/绘制并嵌入；不能改措辞充数。
+- **截图/流程图资产**：若 settings 里对应项为 `auto/on`，会在目标 part（按标签/别名识别）的 `visual_count` 上核对是否**新增了真实的 w:drawing 图片或 w:pict VML 流程图**；`screenshot=auto` 还必须已选 `screenshot_mode`。没有新增 → error；`asset_checks` 会列出每个目标 part 的 before/after 数。
+- **连续空白占位段**（max blank run ≥ 2）→ error；`write_mode=sections` 用锚点映射并清除空白占位段；代码/源码 part 的空白行不误伤。
+- **sections 结构**：锚点必须存在且唯一，内容必须按顺序出现在对应锚点后；不符 → error。`--content` 不可省时（有 sections 时）要传。
+- **append / 只读**：出现 `write_mode=append` 或选中的 `fillable=false` part 默认直接 error；只有用户明确同意后才可加 `--allow-append` / `--allow-readonly`（并写入回复说明）。`append` 即使被允许也会给 warning。
+- **模板自带内容**：`template_supplied_candidate=true` 且被填写时给 `template_supplied_part_filled` warning；`completion-check` 默认 `strict`（warning 也会使门禁失败，`--allow-warnings` 仅在逐条复核并获用户同意后使用）。
+- **sections 模板误用其他模式**：给 `sectioned_template_mode_mismatch` warning。
+
+`generate` 的 `passed` 只代表“文本/结构渲染阶段通过”，若截图/流程图仍待生成，不得说“报告已完成”；继续做资产并用 `completion-check` 收口。`verify` 也可带 `--draft/--settings/--content` 做同一批检查，但最终交付统一用 `completion-check` 留报告。
 
 ### 待确认事项规则
 

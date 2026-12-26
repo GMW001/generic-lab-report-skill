@@ -16,7 +16,9 @@ def _now():
 
 def generate_report(template_path, contract, content, out_path, selected_ids=None,
                     typography=None, deai=False, audit=False,
-                    allow_audit_errors=False, manifest_path=None, numbering=None):
+                    allow_audit_errors=False, manifest_path=None, numbering=None,
+                    settings=None, allow_append=False, allow_readonly=False,
+                    strict=False):
     """Run the report-writing pipeline and always write a JSON manifest on return.
 
     If audit=True and the audit has errors, the DOCX is not written unless
@@ -49,7 +51,7 @@ def generate_report(template_path, contract, content, out_path, selected_ids=Non
                                  encoding="utf-8")
 
     if audit:
-        audit_report = audit_content(content, parts)
+        audit_report = audit_content(content, parts, required_ids=selected)
         report["content_audit"] = audit_report
         if not audit_report["ok"] and not allow_audit_errors:
             report["status"] = "blocked_audit"
@@ -64,9 +66,14 @@ def generate_report(template_path, contract, content, out_path, selected_ids=Non
 
     render_result = render_document(template_path, out_path, contract, parts, content,
                                     selected_ids=selected, typography=typography,
-                                    numbering=numbering)
+                                    numbering=numbering,
+                                    allow_append=allow_append,
+                                    allow_readonly=allow_readonly)
     report["render"] = render_result
-    verification = verify_render(template_path, out_path, contract, selected_ids=selected)
+    verification = verify_render(template_path, out_path, contract,
+                                 selected_ids=selected, settings=settings,
+                                 content=content, allow_append=allow_append,
+                                 allow_readonly=allow_readonly, strict=strict)
     report["verify"] = verification
     report["ok"] = verification["ok"]
     report["status"] = "passed" if verification["ok"] else "verify_failed"

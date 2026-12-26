@@ -17,6 +17,7 @@ from . import __version__
 from .contract_tools import extract_prompt_aspects, make_parts
 from .fill_planner import resolve_fill_request
 from .parameter_report import resolve_typography_hints
+from .structure_guard import WRITE_MODES, analyze_region_structure
 from .numbering import (display_for as numbering_display,
                         normalize_mode as normalize_numbering_mode)
 from .profile_store import ProfileStore, default_profiles_root
@@ -82,6 +83,21 @@ def build_summary_lines(draft):
             i, setting.get("label", key),
             display,
         ))
+    sectioned = [p for p in parts if p.get("write_mode") == "sections"]
+    if sectioned:
+        lines.append("")
+        lines.append("按小标题分层填充（write_mode=sections）：" +
+                     "、".join("%s %s" % (p.get("display_no"), p.get("label"))
+                              for p in sectioned))
+    template_supplied = [
+        p for p in parts
+        if (p.get("structure_hints") or {}).get("template_supplied_candidate")]
+    if template_supplied:
+        lines.append("")
+        lines.append("注意：以下区域没有空白占位，模板可能已给全内容；如无需填写请先 "
+                     "part-set --fillable false，不要追加同义复述：")
+        lines.append("、".join("%s %s" % (p.get("display_no"), p.get("label"))
+                              for p in template_supplied))
     pending = pending_confirmations(draft)
     if pending:
         lines.extend(["", "需你确认 %d 项：" % len(pending)])
@@ -402,8 +418,8 @@ def set_part(draft, part_id, **changes):
     if "role" in changes:
         target["role"] = changes["role"]
     if "write_mode" in changes:
-        if changes["write_mode"] not in ("replace", "after_first", "append"):
-            raise ValueError("write_mode 只能是 replace / after_first / append")
+        if changes["write_mode"] not in WRITE_MODES:
+            raise ValueError("write_mode 只能是 %s" % " / ".join(WRITE_MODES))
         target["write_mode"] = changes["write_mode"]
     if target == old:
         return target
@@ -417,7 +433,7 @@ def set_part(draft, part_id, **changes):
 
 
 def add_part(draft, region_id, label=None, display_no=None, fillable=True,
-             role=None, aliases=None, write_mode="replace"):
+             role=None, aliases=None, write_mode=None):
     """Add a part from an inspected region that is not already a part."""
     contract = draft.setdefault("contract", {})
     regions = {r["id"]: r for r in contract.get("regions", [])}
@@ -446,8 +462,11 @@ def add_part(draft, region_id, label=None, display_no=None, fillable=True,
         first = next((line.strip() for line in region.get("text", "").splitlines()
                       if line.strip()), "")
         label = first[:40] if first else "未命名部分 %s" % region_id
-    if write_mode not in ("replace", "after_first", "append"):
-        raise ValueError("write_mode 只能是 replace / after_first / append")
+    hints = region.get("structure_hints") or analyze_region_structure(region)
+    if write_mode is None:
+        write_mode = hints.get("suggested_write_mode") or "replace"
+    if write_mode not in WRITE_MODES:
+        raise ValueError("write_mode 只能是 %s" % " / ".join(WRITE_MODES))
     part = {
         "id": pid,
         "display_no": display_no,
@@ -459,6 +478,7 @@ def add_part(draft, region_id, label=None, display_no=None, fillable=True,
         "prompt_aspects": extract_prompt_aspects(region.get("text", "")),
         "fillable": _coerce_bool(fillable),
         "write_mode": write_mode,
+        "structure_hints": hints,
     }
     parts.append(part)
     draft.setdefault("part_changes", []).append({
@@ -684,10 +704,11 @@ def approve_sample(draft):
 
 
 def render_sample_preview(draft, out_path):
-    """Render draft["sample"]["content"] (part_id -> text) through the template.
+    """Render draft["sample"]["content"] (part_id -> text/lines/sections) through the template.
 
     The content must be a mapping of part ids; a plain snippet without part ids
-    cannot be placed into the DOCX by the generic renderer.
+    cannot be placed into the DOCX by the generic renderer.  Parts configured
+    with write_mode=sections take {anchor_heading: text_or_lines}.
     """
     sample = draft.get("sample")
     if not sample:

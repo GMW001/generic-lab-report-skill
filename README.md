@@ -3,7 +3,7 @@
 > 中文别名：**通用实验报告生成助手** / 通用实验报告生成 Skill / 通用实验报告 Skill / 实验报告生成器。
 > 仓库名：`generic-lab-report-skill`；英文别名：Generic Lab Report Skill。
 
-通用实验报告生成助手（v0.33.2 原型）：上传 Word 模板，学习版式、可填部分、字体/字号/行距和截图/流程图要求，再生成任意课程的实验报告或课程设计报告。
+通用实验报告生成助手（v0.34.0 原型）：上传 Word 模板，学习版式、可填部分、字体/字号/行距和截图/流程图要求，再生成任意课程的实验报告或课程设计报告。
 
 目标：不再绑定数据结构课程。AI 从用户上传的模板学习版式、可填部分、字体行距、截图/流程图选项和少量正式表达偏好，保存到用户本地档案；后续同一模板直接复用。学术风格固定，个人文风弱化；只在与其他人的报告比较时做防雷同检查。
 
@@ -39,6 +39,7 @@
 - 样品预览：`render_sample_preview(draft, out_path)` / `sample-preview` 将 `sample.content`（必须是 `{part_id: 文本或行数组}` 映射）通过同一模板和当前 typography 渲染成 `sample_preview.docx`；在 `sample` 中写入 `preview_path`、`preview_rendered_at`；
 - 开放章节维度：`make_parts` / `add_part` 会从模板括号提示（如“包括收获、心得体会、注意事项、存在问题及解决办法、建议等”）提取 `prompt_aspects`，不把这些词强制变成小标题；
 - 内容级检查：`core/content_audit.py` 的 `audit_content` / CLI `audit-content` 会启发式检查选中内容——空内容/占位符为 error；口语词、重复句、deai 套话/点号警告、`prompt_aspects` 可能未覆盖为 warning；只提示，不代替语义判断；
+- 通用结构提示与完成门禁（0.34.0）：`core/structure_guard.py` + `inspect` 区域的 `paragraphs` / `paragraph_visuals` / `visual_count` / `structure_hints`（短小标题、连续空白占位、`suggested_write_mode=sections`、`template_supplied_candidate`）。`write_mode=sections` 按模板小标题锚点填充 `{锚点标题: 文本或行数组}` 并清除空白占位段；`make_parts`/`part-add` 自动对“多个小标题+空白行”的区域采用 sections；`append` 默认拦截（`--allow-append` 才允许），选只读 `fillable=false` 默认拦截（`--allow-readonly` 才允许）。`verify` 增加占位句（待实际运行/待插入截图/暂无截图等）、连续空白占位段、sections 锚点/顺序、模板自带内容误填、append/只读检查；给 `--draft`/`--settings` 时按目标 part 的 `visual_count` 核对截图/流程图是否真的嵌入（PNG 或 VML 都算）。新增 CLI `completion-check` 作为最终交付门禁（默认 strict；`--allow-warnings` 仅复核后使用）。`;
 - 一键流水线：`core/pipeline.py` 的 `generate_report` / CLI `generate` 串起可选 audit + deai → render → verify → 写 `<输出名>.manifest.json`；audit 有 error 时默认在渲染前阻断（status=blocked_audit，除非 --allow-audit-errors）；verify 失败返回 verify_failed 而不是抛异常；manifest 记录完整过程；
 - 档案生命周期：`ProfileStore.get_entry` / `delete_profile`；`reopen_profile(profile_id)` 把已学档案载入草稿，修改设置/部分后可再次 sample → accept → finalize（同 id 覆写、`profile_version` 递增）；`use --profile-id` 可在多档案歧义时明确选择；
 - 档案历史与回滚：覆盖已有档案前自动把旧版本保存到 `profiles/_history/<profile_id>/vN`；`profile-history <id>` 列出历史版本，`profile-rollback <id> --to-version N` 恢复该版本并同步索引；删除档案时一并删除历史；
@@ -67,7 +68,7 @@
 - 可读参数回显：`core/parameter_report.py` 与 CLI `params-report --draft draft.json` / `params-report --profile <id>` 生成每次回复开头的参数块：模板名称、课程/类型、档案 id + **档案版本**（`profile_version`，不是技能版本）、填充范围（含 `fill_scope`）、可读字体字号行距（宋体、小四（12pt）、固定值 20 磅 / 1.5 倍行距等）；`use` 结果新增 `parameter_report` 与 `profile_version`。模板 `? + ?` 字体会从 styles/docDefaults 解析（如宋体 + Times New Roman）；`line_spacing_raw` 会转成“固定值 20 磅 / 1.5 倍行距”；
 - `core/contract_tools.py`：把候选区域生成待用户确认的 `parts` 草稿；
 - `core/renderer.py`：按已确认的 `parts` 和 locator 写入选中的顶层/嵌套表格单元格、正文段落、文本框、块级/内联内容控件、页眉页脚段落，保留未选区域；一般情况下只改 `word/document.xml`，选中页眉页脚时同时写回对应部件，`word_auto` 编号时新增/修改 numbering 部件；`numbering` 通过 `w:numPr` 应用；
-- `core/validators.py`：渲染后验证——未选中区域文字不变、选中区域无占位符、同一段不能挤入两个编号条目（`1. ... 2. ...`）；允许所选页眉页脚、自动编号和嵌图引起的合法部件变化，其余 zip 部件仍要求字节一致；
+- `core/validators.py` + `core/completion_checks.py`：渲染后验证——未选中区域文字不变、选中区域无扩展占位句、同一段不能挤入两个编号条目（`1. ... 2. ...`）、连续空白占位段、sections 锚点/顺序、append/只读误选、模板自带内容误填 warning；提供 settings 时核对截图/流程图 `visual_count` 是否新增（PNG/VML）与 screenshot_mode；`strict=True` 把 warning 也判失败；允许所选页眉页脚、自动编号和嵌图引起的合法部件变化，其余 zip 部件仍要求字节一致；
 - `core/usage.py`：后续使用——按模板查档案、生成“本次使用《…》…”回显、解析本次临时填充范围、更新“以后默认”填充范围并写回 `fill_scope.json`；
 - `core/deai.py`：范围感知的 AI 格式痕迹清理——移除 emoji、Markdown 残留、零宽字符、装饰符号；`·` 做上下文判断（人名/化学式保护）；“综上所述”等套话只警告不删除；**自动跳过标签为附录/源码/代码等的 part**；只清理正文内容，不改模板固定文字与代码；
 - deai 已接入渲染：`render --deai` 在写 Word 前自动清理正文（跳过代码 part），可加 `--deai-report` 保存清理报告；不再需要手动把 `deai-content` 的输出转给 `render`；
@@ -124,6 +125,10 @@ python core/cli.py finalize draft.json --profiles-root profiles
 python core/cli.py params-report --profile <profile-id>
 python core/cli.py params-report --profile <profile-id> --request "只填第 2 部分"  # 本次临时范围，不改档案
 python core/cli.py verify <原模板.docx> report.docx contract_with_parts.json
+python core/cli.py verify <原模板.docx> report.docx contract_with_parts.json \
+  --content content_clean.json --draft draft.json --strict
+python core/cli.py completion-check <原模板.docx> final_report.docx contract_with_parts.json \
+  --content content_clean.json --draft draft.json --out completion.json
 # 后续使用
 python core/cli.py use <模板.docx> --course 数据结构 --report-type 实验报告 \
   --only "只填第 4、6 部分"
@@ -196,6 +201,10 @@ python -m unittest discover -s tests -v
 `embed-png` 把 PNG 追加到 `table_cell`（含嵌套表格内层单元格）、`textbox`、`content_control` 或 `body_paragraph`；可多次 `--image`。表格/文本框/内容控件会追加独立图片段，正文段落则以内嵌图追加到该段并用同段换行放题注（这样不会改变后续段落 locator）。`--caption` 可给每张图加 `图 N  文字` 题注，`--caption-number` 可指定起始图号，省略时取文档已有“图 N”最大号+1。正文题注不是独立段落；`embed_flowchart` 仍是 table_cell 专用。
 
 `codeblocks-capture` 需要 Windows + Code::Blocks 17 + 自带 MinGW，且源码目录必须纯 ASCII；先 `codeblocks-env` 检查。不可用时必须如实提示用户，绝不伪造截图。
+
+**GUI 程序例外**：Tkinter/Qt/WinForms 等程序的实际运行结果在独立应用窗口，`single_window` 只能截到 IDE 的代码+Run 面板。应使用 `side_by_side`（IDE + 真实 GUI 窗口）、`existing_file` 或人工分窗实拍合成，并在图注/回复中写明“实拍/合成”；不能用空窗口、代码截图或文字代替 GUI 运行结果。交互控件可真实操作（如 Tab 聚焦 + Space 触发）后截图。
+
+**最终门禁（0.34.0）**：`generate`/`verify` 的 `passed` 只是渲染/文本阶段；当截图或流程图设置为 `auto/on` 时，必须在真实资产嵌入后运行 `completion-check ... --content content.json --draft draft.json`（或 `--settings`）。它会核对：扩展占位句是否清零、是否有连续空白占位段、sections 锚点/顺序、append/只读误选、模板自带内容误填 warning，以及目标 part 的 `visual_count` 是否因真实 PNG/VML 资产而增加。`ok=true` 且退出码 0 才算完成；`--allow-append` / `--allow-readonly` / `--allow-warnings` 只能用于用户明确同意的例外。
 
 ## 目录
 

@@ -17,10 +17,38 @@ from .ooxml import (W, block_content_controls, inline_content_controls,
                     paragraph_text_without_sdt, paragraph_text_without_textboxes,
                     read_document, text_with_breaks)
 from .parameter_report import read_font_defaults, resolve_typography_hints
+from .structure_guard import analyze_region_structure
 
 
 def _norm(text):
     return re.sub(r"\s+", "", text or "")
+
+
+def _visual_count(node):
+    """Count embedded pictures/objects (drawings, VML pict, OLE objects)."""
+    if node is None:
+        return 0
+    tags = {W + "drawing", W + "pict", W + "object"}
+    return sum(1 for el in node.iter() if el.tag in tags)
+
+
+def _paragraph_visuals(paragraphs):
+    return [_visual_count(p) for p in paragraphs]
+
+
+def _attach_layout(region, node=None, paragraphs=None, visuals=None):
+    """Attach paragraph layout + generic structure hints for gates."""
+    if paragraphs is None:
+        paragraphs = [str(region.get("text", ""))]
+    if visuals is None:
+        visuals = _paragraph_visuals(node.findall(W + "p")) if node is not None else []
+        if len(visuals) < len(paragraphs):
+            visuals.extend([0] * (len(paragraphs) - len(visuals)))
+    region["paragraphs"] = [str(x) for x in paragraphs]
+    region["paragraph_visuals"] = [int(x) for x in visuals[:len(paragraphs)]]
+    region["visual_count"] = _visual_count(node) if node is not None else sum(region["paragraph_visuals"])
+    region["structure_hints"] = analyze_region_structure(region)
+    return region
 
 
 def _cell_span(tc):
@@ -150,7 +178,7 @@ def _nested_regions(tc, base_id, base_locator):
                               for p in cell.findall(W + "p")]
                 text = "\n".join(x for x in paragraphs if x)
                 grid_span, vmerge = _cell_span(cell)
-                found.append({
+                region = {
                     "id": rid,
                     "type": "nested_table_cell",
                     "locator": locator,
@@ -164,7 +192,9 @@ def _nested_regions(tc, base_id, base_locator):
                     "grid_span": grid_span,
                     "vmerge": vmerge,
                     "depth": 1,
-                })
+                }
+                _attach_layout(region, cell, paragraphs)
+                found.append(region)
                 for child in _nested_regions(cell, rid, locator):
                     child = dict(child)
                     child["locator"] = dict(child["locator"])
@@ -195,7 +225,7 @@ def inspect_template(path):
             text = paragraph_text_without_objects(child)
             if not text:
                 continue
-            regions.append({
+            region = {
                 "id": "p%d" % current_para,
                 "type": "body_paragraph",
                 "locator": {"kind": "body_paragraph", "paragraph_index": current_para},
@@ -203,7 +233,9 @@ def inspect_template(path):
                 "char_count": len(text),
                 "paragraph_count": 1,
                 "table": None,
-            })
+            }
+            _attach_layout(region, child, [text], [_visual_count(child)])
+            regions.append(region)
         elif child.tag == W + "tbl":
             rows = child.findall(W + "tr")
             shapes = []
@@ -215,7 +247,7 @@ def inspect_template(path):
                                   for p in tc.findall(W + "p")]
                     text = "\n".join(x for x in paragraphs if x)
                     grid_span, vmerge = _cell_span(tc)
-                    regions.append({
+                    region = {
                         "id": "t%d_r%d_c%d" % (table_no, row_no, cell_no),
                         "type": "table_cell",
                         "locator": {"kind": "table_cell", "table": table_no,
@@ -228,7 +260,9 @@ def inspect_template(path):
                         "cell": cell_no,
                         "grid_span": grid_span,
                         "vmerge": vmerge,
-                    })
+                    }
+                    _attach_layout(region, tc, paragraphs)
+                    regions.append(region)
                     regions.extend(_nested_regions(tc, "t%d_r%d_c%d" % (
                         table_no, row_no, cell_no),
                         {"kind": "table_cell", "table": table_no,
@@ -241,7 +275,7 @@ def inspect_template(path):
         text = "\n".join(x for x in paragraphs if x)
         if not text:
             continue
-        regions.append({
+        region = {
             "id": "txbx%d" % box_no,
             "type": "textbox",
             "locator": {"kind": "textbox", "textbox": box_no},
@@ -249,7 +283,9 @@ def inspect_template(path):
             "char_count": len(text),
             "paragraph_count": len(paragraphs),
             "table": None,
-        })
+        }
+        _attach_layout(region, box, paragraphs)
+        regions.append(region)
 
     for sdt_no, sdt in enumerate(block_content_controls(root)):
         content = sdt.find(W + "sdtContent")
@@ -257,7 +293,7 @@ def inspect_template(path):
         text = "\n".join(x for x in paragraphs if x)
         if not text:
             continue
-        regions.append({
+        region = {
             "id": "sdt%d" % sdt_no,
             "type": "content_control",
             "locator": {"kind": "content_control", "sdt": sdt_no},
@@ -265,14 +301,16 @@ def inspect_template(path):
             "char_count": len(text),
             "paragraph_count": len(paragraphs),
             "table": None,
-        })
+        }
+        _attach_layout(region, content, paragraphs)
+        regions.append(region)
 
     for isdt_no, sdt in enumerate(inline_content_controls(root)):
         content = sdt.find(W + "sdtContent")
         text = text_with_breaks(content)
         if not text:
             continue
-        regions.append({
+        region = {
             "id": "isdt%d" % isdt_no,
             "type": "inline_content_control",
             "locator": {"kind": "inline_content_control", "sdt": isdt_no},
@@ -280,7 +318,9 @@ def inspect_template(path):
             "char_count": len(text),
             "paragraph_count": 1,
             "table": None,
-        })
+        }
+        _attach_layout(region, content, [text], [_visual_count(content)])
+        regions.append(region)
 
     with ZipFile(path) as zf:
         hf_names = sorted(n for n in zf.namelist()
@@ -295,7 +335,7 @@ def inspect_template(path):
                 text = paragraph_text_without_textboxes(para)
                 if not text:
                     continue
-                regions.append({
+                region = {
                     "id": "%s_p%d" % (Path(hf_name).stem, para_no),
                     "type": "header_footer_paragraph",
                     "locator": {"kind": "header_footer_paragraph", "part": hf_name,
@@ -305,7 +345,9 @@ def inspect_template(path):
                     "paragraph_count": 1,
                     "table": None,
                     "part_kind": part_kind,
-                })
+                }
+                _attach_layout(region, para, [text], [_visual_count(para)])
+                regions.append(region)
 
     hints = _typography_hints(root)
     # Add display-ready values without changing the legacy hint keys used by
@@ -338,5 +380,6 @@ def inspect_template(path):
             "模板指纹只由文字/表格结构生成，不使用文件哈希。",
             "样式指纹由字体/字号/行距线索、页面设置和样式/主题定义生成；样式变化时需确认是否更新档案。",
             "支持顶层/嵌套表格单元格、正文段落、文本框、块级内容控件和页眉页脚段落；嵌套表格外层单元格仍不能整体替换（其内层单元格可单独填）。",
+            "structure_hints 为通用启发式：suggested_write_mode=sections 表示多个短小标题+空白占位，应使用锚点映射；template_supplied_candidate 只提示模板可能已给全内容，不是自动只读，请结合用户确认后 part-set --fillable false。",
         ],
     }

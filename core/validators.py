@@ -6,6 +6,7 @@ import re
 from zipfile import ZipFile
 
 from .ooxml import W, read_document
+from .structure_guard import PLACEHOLDER_RE as _PLACEHOLDER_RE
 from .template_parser import inspect_template
 
 # A numbered item marker at the start of a line or after sentence punctuation.
@@ -14,9 +15,6 @@ _ITEM_MARKER_RE = re.compile(
     r"(?:^|(?<=[\s。；;！？!?]))(?:\(|（)?(\d{1,2})(?:\)|）|[.．、])\s*(?!\d)",
     re.MULTILINE,
 )
-_PLACEHOLDER_RE = re.compile(r"\{\{[^{}]+\}\}")
-
-
 def _locator_key(locator):
     return json.dumps(locator, sort_keys=True, ensure_ascii=False, separators=(",", ":"))
 
@@ -56,7 +54,7 @@ def _inline_number_issue(text):
     return None
 
 
-def verify_render(template_path, out_path, contract, selected_ids=None, parts=None):
+def _verify_render_base(template_path, out_path, contract, selected_ids=None, parts=None):
     """Verify that a rendered docx changed only what it was allowed to change.
 
     Returns a JSON-serializable report. Only fatal findings set ok=False;
@@ -157,3 +155,24 @@ def verify_render(template_path, out_path, contract, selected_ids=None, parts=No
         "selected_part_ids": selected,
         "numbering_issues": number_lines,
     }
+
+
+def verify_render(template_path, out_path, contract, selected_ids=None, parts=None,
+                  settings=None, content=None, allow_append=False,
+                  allow_readonly=False, strict=False):
+    """Legacy OOXML/text checks + generic completion gates.
+
+    Without ``settings``/``content`` this is backward compatible with the old
+    verify_render.  Provide ``settings`` (draft/artifacts) to require real
+    embedded screenshot/flowchart assets, and ``content`` to verify sections
+    placement.  ``strict=True`` treats warnings (e.g. filled template-supplied
+    sections) as a failed gate.
+    """
+    base = _verify_render_base(template_path, out_path, contract,
+                               selected_ids=selected_ids, parts=parts)
+    from .completion_checks import apply_completion_guards
+    return apply_completion_guards(
+        base, template_path, out_path, contract,
+        selected_ids=selected_ids, parts=parts, settings=settings,
+        content=content, allow_append=allow_append,
+        allow_readonly=allow_readonly, strict=strict)

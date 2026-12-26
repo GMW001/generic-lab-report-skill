@@ -16,6 +16,8 @@ from zipfile import ZipFile, ZIP_DEFLATED, ZipInfo
 from .ooxml import (W, block_content_controls, inline_content_controls,
                     iter_textboxes, paragraph_text)
 from .numbering import apply_numpr, normalize_mode as normalize_numbering_mode
+from .structure_guard import (WRITE_MODES, normalize_anchor,
+                              parse_section_spec, blank_paragraph_stats)
 
 XML_SPACE = "{http://www.w3.org/XML/1998/namespace}space"
 
@@ -78,6 +80,79 @@ def _split_lines(value):
     if value is None:
         return [""]
     return _split_lines(str(value))
+
+
+def _element_text(p):
+    return "".join(t.text or "" for t in p.iter(W + "t"))
+
+
+_NONBLANK_TAGS = {
+    W + "drawing", W + "pict", W + "object", W + "br", W + "fldSimple",
+    W + "instrText", W + "sym",
+}
+
+
+def _is_blank_placeholder(p):
+    """True only for a genuinely empty line; keeps images/page breaks intact."""
+    if _element_text(p).strip():
+        return False
+    return not any(el.tag in _NONBLANK_TAGS for el in p.iter())
+
+
+def _fill_sections(container, entries, typography=None):
+    """Fill a table cell / text box / block content control by its subheadings.
+
+    ``entries`` is the parsed form from ``structure_guard.parse_section_spec``:
+    [{"anchor": heading, "lines": [...], "nums": [...] or None}, ...].
+    Every anchor must already exist in the template; content lines are inserted
+    immediately after that anchor.  Blank placeholder paragraphs in the region
+    are removed so answers cannot pile up at the bottom of the cell.
+    """
+    heading_spec, body_spec = typography if typography is not None else (None, None)
+    ps = container.findall(W + "p")
+    if container.find(W + "tbl") is not None:
+        raise ValueError("sections 模式暂不支持替换含嵌套表格的单元格")
+    if not ps:
+        raise ValueError("sections 模式需要已有小标题的模板区域（当前区域没有段落）")
+    norm = [normalize_anchor(_element_text(p)) for p in ps]
+    anchor_pos = {}
+    for entry in entries:
+        hits = [i for i, text in enumerate(norm) if text == entry["anchor_norm"]]
+        if len(hits) != 1:
+            available = [t for t in norm if t][:8]
+            raise ValueError(
+                "sections 锚点%s：%r；模板现有短标题示例：%s" % (
+                    "未找到" if not hits else "出现多次", entry["anchor"],
+                    available))
+        anchor_pos[entry["anchor_norm"]] = hits[0]
+    # Keep one template blank paragraph as the body-style template.
+    blanks = [p for p in ps if _is_blank_placeholder(p)]
+    if blanks:
+        body_ppr, body_rpr = _first_ppr(blanks[0]), _first_rpr(blanks[0])
+    elif len(ps) > 1:
+        body_ppr, body_rpr = _first_ppr(ps[1]), _first_rpr(ps[1])
+    else:
+        body_ppr, body_rpr = _first_ppr(ps[0]), _first_rpr(ps[0])
+    # Remove all empty placeholder lines in this region, not only under the
+    # headings we are about to fill: a sectioned region should be clean.
+    for p in blanks:
+        container.remove(p)
+    for entry in entries:
+        anchor_el = None
+        for p in container.findall(W + "p"):
+            if normalize_anchor(_element_text(p)) == entry["anchor_norm"]:
+                anchor_el = p
+                break
+        if anchor_el is None:  # defensive: should be impossible after validation
+            raise ValueError("sections 锚点消失：%r" % entry["anchor"])
+        nums = entry.get("nums")
+        pos = list(container).index(anchor_el)
+        for i, line in enumerate(entry["lines"]):
+            p = _new_paragraph(body_ppr, body_rpr, line)
+            _apply_typography(p, body_spec)
+            if nums and i < len(nums) and nums[i]:
+                apply_numpr(p, nums[i])
+            container.insert(pos + 1 + i, p)
 
 
 def _make_text(text):
@@ -421,11 +496,16 @@ def _write_package(template_path, out_path, replacements, new_parts=None):
 
 
 def render_document(template_path, out_path, contract, parts, content, selected_ids=None,
-                    typography=None, numbering=None):
+                    typography=None, numbering=None,
+                    allow_append=False, allow_readonly=False):
     """Fill selected confirmed parts of a template.
 
     ``parts`` is the user-confirmed list. Each part has id, locator and optional
-    write_mode: replace (default) / after_first (table cell) / append.
+    write_mode: replace (default) / after_first (table cell) / sections / append.
+    ``sections`` expects content ``{anchor_heading: text_or_lines}`` and fills
+    below existing template subheadings, clearing blank placeholder paragraphs.
+    ``append`` is risky by default (can pile content at the end of a structured
+    cell), so callers must opt in with ``allow_append=True``.
     ``content`` maps part id -> string or list of strings (each line = paragraph).
     ``numbering="word_auto"`` converts explicit leading list markers (1. / 一、)
     into real Word automatic numbering (numPr + numbering.xml).
@@ -442,25 +522,84 @@ def render_document(template_path, out_path, contract, parts, content, selected_
     for pid in selected:
         if pid not in content:
             raise ValueError("选中部分缺少内容：%s" % pid)
+    for pid in selected:
+        mode = by_id[pid].get("write_mode", "replace")
+        if mode not in WRITE_MODES:
+            raise ValueError("未知写入模式：%s（允许：%s）" %
+                             (mode, " / ".join(WRITE_MODES)))
+        value = content[pid]
+        section_like = isinstance(value, dict) or (
+            isinstance(value, list) and any(isinstance(x, dict) for x in value))
+        if mode != "sections" and section_like:
+            raise ValueError(
+                "sections 形式的内容（锚点映射）只能配 write_mode=sections；"
+                "part %s 当前 write_mode=%s，请改 write_mode 或改回普通行数组。" %
+                (pid, mode))
+    readonly_selected = [pid for pid in selected
+                         if not by_id[pid].get("fillable", True)]
+    if readonly_selected and not allow_readonly:
+        raise ValueError(
+            "选中的 part 被标为只读（fillable=false），可能是模板已给全内容的区域：%s。"
+            "请勿用 --only / 填充范围把它加入；如确需填写，先 part-set --fillable true，"
+            "或显式确认 --allow-readonly。" % "、".join(readonly_selected))
+    append_selected = [pid for pid in selected
+                       if by_id[pid].get("write_mode", "replace") == "append"]
+    if append_selected and not allow_append:
+        raise ValueError(
+            "write_mode=append 默认被拦截：整块追加会越过模板小标题、落到单元格末尾，"
+            "造成标题/内容错位或过度填充。请改用 sections（模板有多个小标题）、"
+            "after_first 或 replace；如用户明确要求整块追加，请显式加 --allow-append。"
+            "涉及部分：%s" % "、".join(append_selected))
     typography = _normalize_typography(typography)
     numbering_mode = normalize_numbering_mode(numbering)
-    plans = {}
+    plans, section_plans = {}, {}
+    for pid in selected:
+        if by_id[pid].get("write_mode", "replace") == "sections":
+            entries = parse_section_spec(content[pid])
+            for entry in entries:
+                entry["nums"] = None
+            section_plans[pid] = {"entries": entries}
     if numbering_mode == "word_auto":
         from .numbering import analyze_lines
         for pid in selected:
+            if pid in section_plans:
+                entries = section_plans[pid]["entries"]
+                flat = []
+                for entry in entries:
+                    flat.extend(entry["lines"])
+                cleaned, styles = analyze_lines(flat)
+                pos = 0
+                for entry in entries:
+                    n = len(entry["lines"])
+                    entry["lines"] = cleaned[pos:pos + n]
+                    pos += n
+                section_plans[pid]["styles"] = styles
+                continue
             lines = _split_lines(content[pid])
             cleaned, styles = analyze_lines(lines)
             plans[pid] = {"lines": cleaned, "styles": styles}
     pairs = []
     if numbering_mode == "word_auto":
         for pid in selected:
-            for style in plans[pid]["styles"]:
+            styles = (section_plans[pid]["styles"]
+                      if pid in section_plans else plans[pid]["styles"])
+            for style in styles:
                 if style:
                     pairs.append((pid, style))
     num_alloc, num_changes, num_info = {}, {"replacements": {}, "new_parts": {}}, {}
     if pairs:
         from .numbering import prepare_numbering
         num_alloc, num_changes, num_info = prepare_numbering(template_path, pairs)
+    for pid, sp in section_plans.items():
+        styles = sp.get("styles")
+        if not styles:
+            continue
+        pos = 0
+        for entry in sp["entries"]:
+            n = len(entry["lines"])
+            entry["nums"] = [num_alloc.get((pid, st)) if st else None
+                             for st in styles[pos:pos + n]]
+            pos += n
 
     root, original_xml = _read_root(template_path)
     body = root.find(W + "body")
@@ -476,6 +615,29 @@ def render_document(template_path, out_path, contract, parts, content, selected_
                               for st in plan["styles"]]
         mode = part.get("write_mode", "replace")
         kind = locator.get("kind")
+        if mode == "sections":
+            entries = section_plans[pid]["entries"]
+            if kind == "table_cell":
+                _fill_sections(_find_table_cell(root, locator), entries,
+                               typography=typography)
+            elif kind == "textbox":
+                textboxes = iter_textboxes(root)
+                i = int(locator["textbox"])
+                if not (0 <= i < len(textboxes)):
+                    raise ValueError("文本框定位越界：%r" % locator)
+                _fill_sections(textboxes[i], entries, typography=typography)
+            elif kind == "content_control":
+                sdts = block_content_controls(root)
+                i = int(locator["sdt"])
+                if not (0 <= i < len(sdts)):
+                    raise ValueError("内容控件定位越界：%r" % locator)
+                content_el = sdts[i].find(W + "sdtContent")
+                _fill_sections(content_el, entries, typography=typography)
+            else:
+                raise ValueError(
+                    "write_mode=sections 只支持 table_cell / textbox / content_control；"
+                    "当前 locator kind=%r" % kind)
+            continue
         if kind == "table_cell":
             cell = _find_table_cell(root, locator)
             _fill_table_cell(cell, lines, mode, typography=typography,
@@ -530,13 +692,18 @@ def render_document(template_path, out_path, contract, parts, content, selected_
         "output": str(out_path),
         "written_part_ids": selected,
         "untouched_part_ids": [p["id"] for p in parts if p["id"] not in selected],
+        "write_modes": {pid: by_id[pid].get("write_mode", "replace")
+                        for pid in selected},
         "template": str(template_path),
         "changed_parts": sorted(replacements) + sorted(new_parts),
     }
     if numbering_mode == "word_auto":
         result["numbering"] = {
             "mode": numbering_mode,
-            "converted_lines": sum(1 for pid in selected for st in plans[pid]["styles"] if st),
+            "converted_lines": sum(
+                1 for pid in selected
+                for st in (section_plans[pid]["styles"]
+                           if pid in section_plans else plans[pid]["styles"]) if st),
             "nums": num_info.get("nums", 0),
             "existing_numbering_part": num_info.get("existing_numbering_part"),
         }

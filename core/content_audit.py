@@ -7,8 +7,10 @@ surface likely issues for the Skill/Agent to review before rendering.
 import re
 
 from .deai import clean_text
+from .structure_guard import (PLACEHOLDER_RE, normalize_anchor,
+                              parse_section_spec)
 
-_PLACEHOLDER_RE = re.compile(r"\{\{[^{}]+\}\}|\bTODO\b|待补充|待填写|请填写")
+_PLACEHOLDER_RE = PLACEHOLDER_RE
 _SENTENCE_SPLIT_RE = re.compile(r"[。！？!?；;\n]+")
 
 _COLLOQUIAL_TERMS = (
@@ -31,8 +33,13 @@ _ASPECT_SYNONYMS = {
 def _text_of(value):
     if isinstance(value, str):
         return value
+    if isinstance(value, dict):
+        if "anchor" in value or "heading" in value:
+            body = value.get("lines", value.get("content", []))
+            return _text_of(body)
+        return "\n".join(_text_of(v) for v in value.values())
     if isinstance(value, (list, tuple)):
-        return "\n".join(str(x) for x in value)
+        return "\n".join(_text_of(x) for x in value)
     return str(value)
 
 
@@ -48,13 +55,22 @@ def _aspect_covered(text, aspect):
     return False
 
 
-def audit_content(content, parts):
-    """Audit {part_id: text/list} against parts (with optional prompt_aspects)."""
+def audit_content(content, parts, required_ids=None):
+    """Audit {part_id: text/list/sections-mapping} against parts.
+
+    ``required_ids`` lets generate() require every selected part to be present;
+    the legacy two-argument call keeps checking only the keys it receives.
+    """
     by_id = {p["id"]: p for p in parts}
     unknown = [pid for pid in content if pid not in by_id]
     if unknown:
         raise ValueError("content 包含未知 part id：%s" % "、".join(unknown))
     errors, warnings = [], []
+    if required_ids is not None:
+        for pid in required_ids:
+            if pid not in content:
+                errors.append({"part_id": pid, "type": "missing_content",
+                               "message": "选中部分缺少内容（required_ids）"})
     for pid, value in content.items():
         part = by_id[pid]
         text = _text_of(value)
@@ -62,9 +78,39 @@ def audit_content(content, parts):
             errors.append({"part_id": pid, "type": "empty_content",
                            "message": "部分内容为空"})
             continue
-        if _PLACEHOLDER_RE.search(text):
+        matches = sorted(set(m.group(0) for m in _PLACEHOLDER_RE.finditer(text)))
+        if matches:
             errors.append({"part_id": pid, "type": "placeholder",
-                           "message": "仍含占位符/待补充内容"})
+                           "phrases": matches,
+                           "message": "仍含占位符/待补充内容：%s" %
+                                      "、".join(matches[:5])})
+        is_mapping = isinstance(value, dict) or (
+            isinstance(value, list) and any(isinstance(x, dict) for x in value))
+        mode = part.get("write_mode", "replace")
+        if mode == "sections":
+            if not is_mapping:
+                errors.append({"part_id": pid, "type": "sections_requires_mapping",
+                               "message": "write_mode=sections 需要 {锚点标题: 文本或行数组} 形式"})
+            else:
+                try:
+                    entries = parse_section_spec(value)
+                except ValueError as exc:
+                    errors.append({"part_id": pid, "type": "invalid_sections",
+                                   "message": str(exc)})
+                    entries = []
+                hints = part.get("structure_hints") or {}
+                known = {normalize_anchor(x) for x in hints.get("subheadings", [])}
+                if known:
+                    unknown_anchors = [e["anchor"] for e in entries
+                                       if e["anchor_norm"] not in known]
+                    if unknown_anchors:
+                        errors.append({"part_id": pid, "type": "unknown_section_anchor",
+                                       "anchors": unknown_anchors,
+                                       "message": "sections 锚点不是模板中的小标题：%s" %
+                                                  "、".join(unknown_anchors)})
+        elif is_mapping:
+            errors.append({"part_id": pid, "type": "mapping_requires_sections",
+                           "message": "锚点映射内容必须把该 part 的 write_mode 设为 sections"})
         for term in _COLLOQUIAL_TERMS:
             if term in text:
                 warnings.append({"part_id": pid, "type": "colloquial",
