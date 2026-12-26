@@ -1,8 +1,19 @@
-# 通用实验报告生成 Skill（generic-lab-report-skill）
+# 通用实验报告生成助手（Generic Lab Report Skill）
 
-通用实验报告生成 Skill 的新仓库（v0.33.0 原型）。
+> 中文别名：**通用实验报告生成助手** / 通用实验报告生成 Skill / 通用实验报告 Skill / 实验报告生成器。
+> 仓库名：`generic-lab-report-skill`；英文别名：Generic Lab Report Skill。
+
+通用实验报告生成助手（v0.33.1 原型）：上传 Word 模板，学习版式、可填部分、字体/字号/行距和截图/流程图要求，再生成任意课程的实验报告或课程设计报告。
 
 目标：不再绑定数据结构课程。AI 从用户上传的模板学习版式、可填部分、字体行距、截图/流程图选项和少量正式表达偏好，保存到用户本地档案；后续同一模板直接复用。学术风格固定，个人文风弱化；只在与其他人的报告比较时做防雷同检查。
+
+## 名称与搜索
+
+- GitHub 仓库：https://github.com/GMW001/generic-lab-report-skill
+- 常见叫法：通用实验报告生成助手、通用实验报告生成 Skill、通用实验报告 Skill、实验报告自动生成器、Word 实验报告模板生成器。
+- 搜索关键词：`通用实验报告生成助手`、`实验报告生成`、`实验报告自动生成`、`Word 实验报告模板`、`DOCX 模板学习`、`课程设计报告`、`多模板档案`、`自动编号`、`流程图`、`运行截图`、`PyCharm`、`Code::Blocks`、`AI Agent Skill`、`Python`。
+- 在 GitHub 搜不到时，请使用 owner 限定：`user:GMW001 实验报告`、`user:GMW001 通用实验报告生成助手`、`user:GMW001 lab-report`；或直接打开 GMW001 的仓库列表/本仓库链接。站内搜索对 0 星新仓库的中文短句排名不稳定。
+- 仓库 topics：`lab-report`、`experiment-report`、`report-generator`、`lab-report-generator`、`word`、`docx`、`word-template`、`docx-template`、`python`、`ai-agent`、`agent-skill`、`llm`、`automation`、`office-automation`、`pycharm`、`course-design`、`template`、`report-automation`、`agent`、`skill`。
 
 完整设计见 [docs/通用实验报告Skill设计方案.md](docs/通用实验报告Skill设计方案.md)。
 
