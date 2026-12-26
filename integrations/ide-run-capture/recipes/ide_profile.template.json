@@ -17,9 +17,11 @@
   "wait_new_window": false,
   "capture": {"ide": true, "app": true},
   "button_map": {},
+  "overlap": {"min_ratio": 0.5, "placement": "auto", "margin": 24,
+              "ignore_titles": [], "ignore_classes": []},
   "notes": [
     "open_args/run_hotkey/ide_title/app_titles 必须按该 IDE 与版本实机确认；未验证保持 verified=false。",
     "打开方式若不能用命令行，设 open_method=goto_file（仅适用于支持该交互的 IDE）或由 CUA 手动打开后在 workflow 中跳过打开。",
-    "GUI 程序必须 ide_plus_gui：raw_ide + raw_app + composite；控制台程序可用 kind=console、layout=single_window。"
+    "GUI 程序必须 ide_plus_gui：raw_ide + raw_app + 自动单帧重叠主图（程序窗口叠在 IDE 上；composite=false）；旧横向拼接会被拒收。控制台程序可用 kind=console、layout=single_window。"
   ]
 }

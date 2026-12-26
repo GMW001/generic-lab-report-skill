@@ -1,5 +1,16 @@
 # 更新记录
 
+## 0.6.0（2026-12-26）
+
+针对实验5 v0.39 的「运行截图未重叠」报告与“其他 Agent 智力不稳定、方法必须普适”的要求，把重叠从**依赖 Agent 自觉**改为**系统自动保证**：
+
+- 新增 `overlap_capture.py`：用 Win32 z-order（`GetTopWindow/GW_HWNDNEXT`）+ DWM `EXTENDED_FRAME_BOUNDS` 读取真实窗口矩形；自动 `AttachThreadInput` IDE→app 聚焦、必要时平移 app 进 IDE、用 topmost 带把 app 放到 IDE 正上方并把其他置顶窗/被切到前面的 Notepad 压到 IDE 下方；抓完恢复位置/置顶。截图前硬校验 `app_above_ide`、`overlap_ratio>=min_ratio`、`obstructions==[]`；失败抛 `OverlapError` 并写 `overlap_error_<shot>.json`，**绝不回退横向拼接**。
+- `run_and_capture` 对 GUI（`layout=ide_plus_gui`）默认要求重叠（`--allow-no-overlap` 仅供调试），自动产出 `raw_overlap_<shot>.png` + `fig_<shot>.png`（字节相同，SHA 相等）及 `composites[]`：`layout=ide_plus_gui, composite=false, single_frame=true, overlap_confirmed=true, auto_verified=true, overlap{...}, source_frame, crop, inputs`；`merge_capture_state` 合并 composites/overlap。
+- `gui-workflow` 不再自动调用 `compose_evidence` 拼接；每步使用自动重叠图；`--finalize` 由 `composites[].overlap.auto_verified` 自动写 `visual_review.overlap_confirmed`，不依赖 Agent 口头声明；`required_human_fields`/next_actions 更新。
+- `compose_evidence.py` 默认拒绝 IDE+app 横向拼接（仅 `--allow-side-by-side` 旧版/调试）；`verify.py` 拒绝 `composite=true`/旧横向图，要求每个有 app 的状态都有单帧重叠图、`single_frame/overlap_confirmed/auto_verified/app_above_ide/obstructions/ratio/source_frame SHA`；新增 `checks.overlap_single_frame_confirmed`。
+- `bundle_evidence.py` 透传 `single_frame/overlap_confirmed/overlap`；lab `evidence_gate` 同样要求单帧重叠 + `visual_review.overlap_confirmed`；旧拼接直接失败。
+- 通用性：纯窗口几何/z-order，不绑定 IDE；真实三窗口 Tk 回归（IDE/app/置顶 Notepad 遮挡）通过，证明遮挡自动归一化/单帧裁剪/校验；28 项采集器测试通过。参考 [pywinauto PR #1468](https://github.com/pywinauto/pywinauto/pull/1468)、[trycua/cua #1697](https://github.com/trycua/cua/pull/1697/commits/27a28b8d67ab5fde7697e397045e69df01861b70)、[AutoHotkeyDocs #685](https://github.com/AutoHotkey/AutoHotkeyDocs/pull/685) 的 DWM 边界/z-order/UIAccess 边界经验。
+
 ## 0.5.0（2026-12-26）
 
 按 GitHub 调研（Playwright 稳定截图、Airtest 模板等待、FlaUI/pywinauto UIA、pixelmatch、windows-capture）落地 P0 截图效率/准确率改进：

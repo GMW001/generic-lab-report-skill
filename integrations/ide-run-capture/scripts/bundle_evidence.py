@@ -115,11 +115,19 @@ def main(argv=None):
             if not comp or not comp.is_file():
                 raise FileNotFoundError("figures[%d] composite 不存在：%r" %
                                         (i, sf.get("composite")))
+            comp_rec = {}
+            for rec in (run.get("composites") or []):
+                rp = _resolve(base, rec.get("path"))
+                if rp and rp.is_file() and rp.resolve() == comp.resolve():
+                    comp_rec = rec
+                    break
             raw_ide = _pick("ide", sf.get("raw_ide"))
             raw_app = _pick("app", sf.get("raw_app"))
-            review = sf.get("visual_review") or run.get("visual_review") or {}
+            review = dict(sf.get("visual_review") or run.get("visual_review") or {})
             layout = sf.get("layout") or run.get("layout") or (
                 "ide_plus_gui" if run.get("kind") == "gui" else "single_window")
+            if comp_rec.get("single_frame") and comp_rec.get("overlap_confirmed"):
+                review.setdefault("overlap_confirmed", True)
             interactions = sf.get("interactions")
             if interactions is None:
                 interactions = run.get("interactions") or []
@@ -136,6 +144,9 @@ def main(argv=None):
                 "run_id": run_id,
                 "layout": layout,
                 "composite": _file_entry(comp, out.parent),
+                "single_frame": bool(comp_rec.get("single_frame")),
+                "overlap_confirmed": bool(comp_rec.get("overlap_confirmed")),
+                "overlap": comp_rec.get("overlap"),
                 "raw_ide": _file_entry(raw_ide, out.parent),
                 "raw_app": _file_entry(raw_app, out.parent),
                 "exit_code": exit_code,
@@ -144,9 +155,12 @@ def main(argv=None):
                 "visual_review": review,
             }
             if not review.get("reviewed") or not review.get("code_visible") \
-                    or not review.get("gui_visible"):
+                    or not review.get("gui_visible") \
+                    or (layout == "ide_plus_gui"
+                        and review.get("overlap_confirmed") is not True):
                 if not args.allow_unreviewed:
-                    errors.append("figures[%d] visual_review 未确认（需看真实截图后填写）" % i)
+                    errors.append("figures[%d] visual_review 未确认（需看真实截图后填写；"
+                                  "ide_plus_gui 还需 overlap_confirmed 单帧重叠自动校验）" % i)
             figures.append(item)
             if not cleanup:
                 cleanup = run.get("cleanup") or cap.get("cleanup") or None

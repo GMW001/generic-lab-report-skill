@@ -5,7 +5,9 @@
 Checks the things an Agent could otherwise hand-wave:
   * real raw PNGs exist, are non-trivial, and their SHA-256 matches;
   * GUI evidence includes BOTH IDE and a distinct real app window;
-  * a labelled composite exists and points back to those raw captures;
+  * GUI primary image is a single-frame overlap capture (IDE behind, app in
+    front), auto-verified from window geometry/Z-order; legacy side-by-side
+    composites are rejected for ide_plus_gui;
   * run.exit_code == 0 and was actually observed (not "process still running");
   * GUI interactions are listed, passing, and backed by existing evidence;
   * cleanup is acknowledged (temp files removed / user project restored).
@@ -128,11 +130,13 @@ def verify_manifest(manifest_path, strict=False, require_review=False):
     checks["raw_captures_present"] = bool(raw_by_role["ide"]) and (
         kind != "gui" or bool(raw_by_role["app"]))
 
-    # ---- labelled composites --------------------------------------------
+    # ---- single-frame overlap figures (legacy side-by-side rejected) -----
     composites = manifest.get("composites") or []
     composite_paths = set()
+    overlap_count = 0
+    overlap_shots = set()
     if kind == "gui" and not composites:
-        errors.append("GUI 证据缺少带标注的合成图（composites）")
+        errors.append("GUI 证据缺少单帧重叠图（ide_plus_gui 不再接受横向拼接）")
     for i, comp in enumerate(composites):
         if not isinstance(comp, dict):
             errors.append("composites[%d] 必须是对象" % i)
@@ -151,8 +155,51 @@ def verify_manifest(manifest_path, strict=False, require_review=False):
             errors.append("composites[%d] SHA-256 不一致：%s" % (i, comp.get("path")))
         if p.resolve() in all_raw_paths:
             errors.append("composites[%d] 指向了未合成的原始截图：%s" % (i, comp.get("path")))
-        if not comp.get("composite", True):
-            errors.append("composites[%d] 未标记 composite=true" % i)
+        is_overlap = (comp.get("single_frame") is True
+                      and comp.get("composite") is False)
+        if kind == "gui":
+            if not is_overlap:
+                errors.append(
+                    "composites[%d] 是横向拼接/二次合成（single_frame=%r, composite=%r），"
+                    "ide_plus_gui 只接受程序窗口叠在 IDE 上的单帧截图；"
+                    "请用 gui-workflow/run_and_capture 新流程重拍，不要用 compose_evidence "
+                    "把两张分拍图拼起来。" % (
+                        i, comp.get("single_frame"), comp.get("composite")))
+            else:
+                ov = comp.get("overlap") or {}
+                shot = comp.get("shot")
+                if comp.get("overlap_confirmed") is not True \
+                        or comp.get("auto_verified") is not True:
+                    errors.append("composites[%d] 未标记 overlap_confirmed/auto_verified=true" % i)
+                if ov.get("auto_verified") is not True or ov.get("ok") is not True:
+                    errors.append("composites[%d] overlap 自动校验未通过：%r" %
+                                  (i, ov.get("reason")))
+                if ov.get("app_above_ide") is not True:
+                    errors.append("composites[%d] 程序窗口不在 IDE 之上（app_above_ide!=true）" % i)
+                if ov.get("obstructions"):
+                    errors.append("composites[%d] 截图上仍有遮挡窗口：%s" %
+                                  (i, [x.get("title") for x in ov.get("obstructions") or []]))
+                ratio = float(ov.get("overlap_ratio") or 0.0)
+                min_ratio = float(ov.get("min_ratio") or 0.5)
+                if ratio + 1e-9 < min_ratio:
+                    errors.append("composites[%d] app∩IDE 覆盖率 %.2f < %.2f" %
+                                  (i, ratio, min_ratio))
+                sf = _resolve(base, comp.get("source_frame"))
+                if not sf or not sf.is_file():
+                    errors.append("composites[%d] 缺少 source_frame（单帧原始抓取）：%r" %
+                                  (i, comp.get("source_frame")))
+                else:
+                    sf_digest = _sha256(sf)
+                    if comp.get("source_frame_sha256") \
+                            and comp["source_frame_sha256"].lower() != sf_digest:
+                        errors.append("composites[%d] source_frame SHA 不一致" % i)
+                    if sf_digest != digest:
+                        errors.append("composites[%d] 图与 source_frame 不一致："
+                                      "单帧重叠图不得二次加工/拼接" % i)
+                if comp.get("overlap_confirmed") is True and ov.get("ok") is True:
+                    overlap_count += 1
+                    if shot:
+                        overlap_shots.add(shot)
         inputs = comp.get("inputs") or []
         if not inputs:
             errors.append("composites[%d] 未记录 inputs 来源" % i)
@@ -172,6 +219,15 @@ def verify_manifest(manifest_path, strict=False, require_review=False):
         if kind == "gui" and not {"ide", "app"} <= roles:
             errors.append("GUI 合成图必须同时包含 ide 与 app 两个实拍来源")
         composite_paths.add(p.resolve())
+    missing_overlap = []
+    if kind == "gui":
+        app_states = [st.get("shot_name") for st in (manifest.get("states") or [])
+                      if any(c.get("role") == "app" for c in (st.get("captures") or []))]
+        missing_overlap = [s for s in app_states if s not in overlap_shots]
+        if missing_overlap:
+            errors.append("以下有 app 窗口的状态缺少单帧重叠图：%s" % missing_overlap)
+    checks["overlap_single_frame_confirmed"] = (
+        bool(overlap_count) and not missing_overlap) if kind == "gui" else True
     checks["composites_present"] = bool(composites) if kind == "gui" else True
 
     # ---- run result & exit code -----------------------------------------
@@ -238,11 +294,13 @@ def verify_manifest(manifest_path, strict=False, require_review=False):
     if kind == "gui":
         review = manifest.get("visual_review") or {}
         review_ok = all(review.get(k) is True
-                        for k in ("reviewed", "code_visible", "gui_visible"))
+                        for k in ("reviewed", "code_visible", "gui_visible",
+                                  "overlap_confirmed"))
         if require_review or review:
             if not review_ok:
                 errors.append("visual_review 未完成：必须看图确认 code_visible、"
-                              "gui_visible、reviewed 均为 true")
+                              "gui_visible、reviewed 均为 true；overlap_confirmed "
+                              "由自动重叠校验写入（单帧 IDE 在底、app 在上）")
         else:
             warnings.append("未记录 visual_review（recommended: --require-review 用于最终门禁）")
 
@@ -259,6 +317,7 @@ def verify_manifest(manifest_path, strict=False, require_review=False):
             "raw_ide": len(raw_by_role["ide"]),
             "raw_app": len(raw_by_role["app"]),
             "composites": len(composites),
+            "overlap_single_frame": overlap_count,
             "interactions": len(interactions),
         },
     }

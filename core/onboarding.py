@@ -208,7 +208,7 @@ _SCREENSHOT_MODE_ALIASES = {
     "unset": "unset", "auto": "unset", "待选择": "unset",
 }
 _SCREENSHOT_MODE_DISPLAY = {
-    "ide_plus_gui": "GUI 实拍合成（PyCharm 代码+Run 面板与真实 Tk/GUI 窗口同画面，带“实拍/合成”标注）",
+    "ide_plus_gui": "GUI 单帧重叠（程序窗口直接叠在 IDE 上，同一张图看到代码/Run 面板与真实 GUI；自动置顶与重叠校验，不做横向拼接）",
     "overlay": "叠窗截图（运行结果窗口覆盖在程序界面上面，不拼接）",
     "single_window": "同软件运行截图（在编程软件内运行，代码 + 软件自己的 Run 输出同窗）",
     "side_by_side": "并排截图（编辑器 + 控制台两窗口拼接）",

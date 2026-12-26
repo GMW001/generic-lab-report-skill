@@ -22,6 +22,6 @@
   "notes": [
     "先在目标机器运行 probe_env.py --ide-exe 指向实际 pycharm64.exe 并做一次小规模冒烟；弹窗行为/快捷键可能不同。",
     "若该路径不存在，覆盖 --ide-exe 或复制并修改本文件；不要把未实机验证的适配标成 verified。",
-    "GUI 只能 ide_plus_gui：raw_ide（代码+Run）+ raw_app（真实 Tk 窗口）+ composite，不用 single_window/overlay。"
+    "GUI 只能 ide_plus_gui：raw_ide（代码+Run）+ raw_app（真实 Tk 窗口）+ 自动单帧重叠主图（程序窗口叠在 IDE 上，composite=false）；不用 single_window/overlay，也不接受横向拼接。"
   ]
 }

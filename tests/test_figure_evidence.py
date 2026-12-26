@@ -2,6 +2,7 @@
 """Figure-slot policy + evidence gate regression tests (v0.35.0)."""
 import hashlib
 import json
+import copy
 import shutil
 import struct
 import subprocess
@@ -114,6 +115,13 @@ class FigureEvidenceTests(unittest.TestCase):
                 "slot": "%d." % i, "layout": "ide_plus_gui",
                 "run_id": "run-1",
                 "composite": {"path": fig.name, "sha256": _sha(fig)},
+                "single_frame": True,
+                "overlap_confirmed": True,
+                "overlap": {
+                    "ok": True, "auto_verified": True,
+                    "app_above_ide": True, "obstructions": [],
+                    "overlap_ratio": 1.0, "min_ratio": 0.5,
+                },
                 "raw_ide": {"path": ide.name, "sha256": _sha(ide)},
                 "raw_app": {"path": app.name, "sha256": _sha(app)},
                 "exit_code": 0, "exit_code_observed": True,
@@ -123,7 +131,8 @@ class FigureEvidenceTests(unittest.TestCase):
                      "evidence": app.name},
                 ],
                 "visual_review": {"reviewed": True, "code_visible": True,
-                                  "gui_visible": True},
+                                  "gui_visible": True,
+                                  "overlap_confirmed": True},
             })
         data = {
             "schema_version": 1, "kind": "gui", "run_id": "run-1",
@@ -220,6 +229,19 @@ class FigureEvidenceTests(unittest.TestCase):
         self.assertTrue(good["ok"], good["errors"])
         self.assertTrue(good["checks"]["figure_evidence_valid"])
         self.assertTrue(good["checks"]["figure_media_matches"])
+        self.assertTrue(good["checks"]["overlap_single_frame_confirmed"])
+        # Legacy side-by-side / missing overlap MUST fail even with valid media.
+        bad_overlap = json.loads(self.evidence_data.read_text(encoding="utf-8"))
+        bad_overlap["figures"][0]["single_frame"] = False
+        bad_overlap["figures"][0]["overlap_confirmed"] = False
+        bad_overlap["figures"][0]["overlap"] = {}
+        bad_overlap["figures"][0]["visual_review"].pop("overlap_confirmed", None)
+        rep = verify_render(
+            self.template, out2, self.contract,
+            selected_ids=[p["id"] for p in self.parts], content=self.content,
+            settings=self.settings, evidence=bad_overlap)
+        self.assertFalse(rep["ok"])
+        self.assertTrue(any("单帧重叠" in e for e in rep["errors"]), rep["errors"])
         region = next(r for r in inspect_template(out2)["regions"]
                       if r["locator"] == self.results["locator"])
         self.assertEqual(len(region["media_refs"]), 2)

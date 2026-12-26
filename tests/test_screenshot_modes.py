@@ -98,7 +98,7 @@ class ScreenshotModeChoiceTests(unittest.TestCase):
         self.assertEqual(question["setting_value"], "ide_plus_gui")
         answer_confirmation(draft, question["id"])
         self.assertEqual(draft["settings"]["screenshot_mode"]["value"], "ide_plus_gui")
-        self.assertIn("GUI 实拍合成", draft["settings"]["screenshot_mode"]["display"])
+        self.assertIn("GUI 单帧重叠", draft["settings"]["screenshot_mode"]["display"])
         for text in ("GUI实拍", "ide_plus_gui", "代码+GUI"):
             set_setting(draft, "screenshot_mode", text)
             self.assertEqual(draft["settings"]["screenshot_mode"]["value"], "ide_plus_gui")

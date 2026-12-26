@@ -39,6 +39,7 @@
 | `wait_new_window` | 无固定标题时，等第一个新的非 IDE 可见窗口 |
 | `button_map` | `{按钮名: [dx,dy]}`，dx/dy 相对 app 窗口 rect 左上角的**物理像素**；每台机器/DPI/字号要校准 |
 | `verified` | 是否已在该 IDE/版本上实机走通过整个链路；未验证务必 `false` |
+| `overlap` | 可选：自动单帧重叠配置 `{min_ratio, placement, margin, ignore_titles, ignore_classes}`；默认 `min_ratio=0.5, placement=auto`，与 IDE 种类无关 |
 
 ## 三种打开方式
 
@@ -59,6 +60,7 @@
 - **权限链**：如果 IDE 是从受限 agent shell 启动的，Run 可能 `exit code 5 / Permission denied`；用 CUA `open_app` 独立桌面会话启动/重启 IDE。`probe_env.py --profile ... --python <目标解释器>` 会输出 `permission_probe`。
 - **Electron IDE（VS Code/Cursor 等）环境变量**：agent/DSH shell 可能继承 `ELECTRON_RUN_AS_NODE=1`；直接启动 Electron IDE 会被当 Node（`bad option: --reuse-window` / `Cannot find module`）。`open_file` / `gui-workflow` 的 `launch_env()` 会清除 `ELECTRON_RUN_AS_NODE / ELECTRON_NO_ASAR / VSCODE_DEV`；`probe_env` 检测到会 warning 并给 `unset_electron_node_mode`。若当前 DSH 会话的沙箱仍拒绝 Electron 子进程（例如 `mojo ... Check failed: 拒绝访问`），从桌面正常启动 VS Code 并打开项目，再运行 `gui-workflow`；不要据此声称 profile 已验证。
 - **验证边界**：`verified:true` 只代表该 profile 在对应 IDE/版本上做过实机冒烟；`verified:false` 只能 dry-run/小步骤试探，不得说已支持。
+- **GUI 重叠（ide_plus_gui）**：不再由 Agent 手工“不切窗口”保证；`overlap_capture.py` 自动按 z-order 重排 IDE→app、压住遮挡、校验覆盖率并裁单帧。profile 的 `overlap` 可调 `min_ratio` / `placement` / `margin` / `ignore_titles` / `ignore_classes`；`placement=preserve` 不移动窗口，重叠不足直接失败。全屏/第二屏/管理员 UIAccess 置顶窗可能无法重叠，会明确失败。
 
 ## 加一个新 IDE 的流程
 

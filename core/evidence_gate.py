@@ -263,6 +263,23 @@ def validate_figure_evidence(contract, parts, selected, before, after, *,
                                 prefix + ".raw_ide", errors, min_png=(200, 150))
                     _check_file(fig.get("raw_app"), evidence_base,
                                 prefix + ".raw_app", errors, min_png=(200, 150))
+                    if fig.get("single_frame") is not True or fig.get("overlap_confirmed") is not True:
+                        errors.append(
+                            "%s 不是单帧重叠图（single_frame/overlap_confirmed 缺失）；"
+                            "ide_plus_gui 不接受横向拼接/二次合成，请用 gui-workflow "
+                            "重新采集程序窗口叠在 IDE 上的单帧截图" % prefix)
+                    ov = fig.get("overlap") or {}
+                    if ov.get("auto_verified") is not True or ov.get("ok") is not True:
+                        errors.append("%s overlap 自动校验未通过：%r" %
+                                      (prefix, ov.get("reason")))
+                    if ov.get("app_above_ide") is not True:
+                        errors.append("%s 程序窗口不在 IDE 之上（app_above_ide!=true）" % prefix)
+                    if ov.get("obstructions"):
+                        errors.append("%s 截图上仍有遮挡窗口：%s" %
+                                      (prefix, [x.get("title") for x in ov.get("obstructions") or []]))
+                    if float(ov.get("overlap_ratio") or 0) < float(ov.get("min_ratio") or 0.5):
+                        errors.append("%s app∩IDE 覆盖率不足：%.2f" %
+                                      (prefix, float(ov.get("overlap_ratio") or 0)))
                 elif layout in ("single_window", "overlay", "side_by_side"):
                     _check_file(fig.get("raw_ide"), evidence_base,
                                 prefix + ".raw_ide", errors, min_png=(200, 150))
@@ -294,6 +311,9 @@ def validate_figure_evidence(contract, parts, selected, before, after, *,
                         if review.get(rk) is not True:
                             errors.append("%s visual_review.%s 必须由 Agent/人工看图确认 true" %
                                           (prefix, rk))
+                    if layout == "ide_plus_gui" and review.get("overlap_confirmed") is not True:
+                        errors.append("%s visual_review.overlap_confirmed 必须为 true"
+                                      "（自动重叠校验，不允许拼接图）" % prefix)
             if composite_hashes and len(set(composite_hashes)) != len(composite_hashes):
                 errors.append("evidence 中多个 slot 复用同一张 composite：禁止一图多用")
             details.setdefault("expected_hashes", {})[pid] = composite_hashes
@@ -379,7 +399,11 @@ def validate_figure_evidence(contract, parts, selected, before, after, *,
         details["media"] = media_details
     evidence_tokens = ("figure_policy", "evidence", "figures[", "raw_ide",
                        "raw_app", "composite", "source_files", "附录源码",
-                       "visual_review", "exit_code", "interactions", "cleanup")
+                       "visual_review", "exit_code", "interactions", "cleanup",
+                       "overlap", "单帧重叠", "app∩IDE")
+    checks["overlap_single_frame_confirmed"] = not any(
+        any(tok in e for tok in ("overlap", "单帧重叠", "app∩IDE",
+                                 "app_above_ide", "遮挡窗口")) for e in errors)
     checks["figure_evidence_valid"] = not any(
         any(tok in e for tok in evidence_tokens) for e in errors)
     return {"ok": not errors, "errors": errors, "warnings": warnings,

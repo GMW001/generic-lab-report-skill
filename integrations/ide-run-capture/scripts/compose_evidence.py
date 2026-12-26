@@ -1,6 +1,11 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""Compose raw IDE + real GUI window captures into a labelled evidence image.
+"""Legacy labelled panel composer (retained for console/overlay/debug only).
+
+For ``ide_plus_gui`` this script must NOT be used as a silent side-by-side
+fallback: pass ``--allow-side-by-side`` only for legacy/debug, and evidence
+gates will reject it for GUI.  New GUI evidence comes from the automatic
+single-frame overlap capture in ``run_and_capture.py`` / ``gui-workflow.py``.
 
 Inputs remain untouched.  The output PNG and a sidecar JSON record the source
 hashes, crops, labels, dimensions and whether each panel came from a raw
@@ -95,6 +100,9 @@ def main(argv=None):
     ap.add_argument("--out", required=True, help="合成图输出 PNG")
     ap.add_argument("--manifest", help="可选：run.json；追加 composites 记录")
     ap.add_argument("--out-json", help="sidecar JSON 路径（默认 <out>.json）")
+    ap.add_argument("--allow-side-by-side", action="store_true",
+                    help="旧版/调试：显式允许把 IDE+app 两张分拍拼成 horizontal；"
+                         "ide_plus_gui 门禁不接受这种图，推荐自动单帧重叠采集")
     args = ap.parse_args(argv)
 
     if Image is None:
@@ -104,6 +112,12 @@ def main(argv=None):
     try:
         if not args.ide_image and not args.app_image:
             raise ValueError("至少提供 --ide-image 或 --app-image")
+        if args.ide_image and args.app_image and not args.allow_side_by_side:
+            raise ValueError(
+                "ide_plus_gui 不再默认横向拼接：请用 gui-workflow / run_and_capture "
+                "自动抓取『程序窗口叠在 IDE 上』的单帧重叠图；此脚本仅用于非 GUI 的"
+                "旧版/调试合成，确实需要拼接请显式加 --allow-side-by-side。"
+                "（旧横向拼接图不会被 verify/completion-check 接受）")
         inputs = []
         for role, path, crop, height, label in (
                 ("ide", args.ide_image, args.ide_crop, args.ide_height, args.ide_label),

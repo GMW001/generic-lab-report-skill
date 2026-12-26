@@ -1,3 +1,3 @@
-"""Generic lab-report skill core (v0.39.1 alpha)."""
+"""Generic lab-report skill core (v0.40.0 alpha)."""
 
-__version__ = "0.39.1"
+__version__ = "0.40.0"

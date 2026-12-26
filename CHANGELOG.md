@@ -1,5 +1,14 @@
 # 更新记录
 
+## 0.40.0（2026-12-26）
+
+按《实验5-运行截图未重叠原因与解决报告》修复“截图未重叠”根因；针对其他 Agent 不稳定、必须普适的问题，把重叠从**依赖 Agent 自觉不切窗**改为**系统自动保证**（内置 `ide-run-capture` v0.6.0）：
+
+- **自动单帧重叠采集**：`run_and_capture` 每个有 app 的状态自动调用 `overlap_capture.py`：读真实 Win32 z-order、DWM 可见边界；AttachThreadInput 聚焦 IDE→app，必要时平移 app 进 IDE、用 topmost 带把 app 放在 IDE 正上方并把 Notepad/置顶弹窗等遮挡压到 IDE 下方；截图前校验 `app_above_ide / overlap_ratio>=min_ratio / obstructions=[]`；失败直接报错不继续。生成整屏裁剪的 `raw_overlap_<shot>.png` 与 `fig_<shot>.png`（字节/SHA 相同，`composite=false, single_frame=true, overlap_confirmed=true`）；抓后恢复位置/置顶。
+- **门禁不再放行横向拼接**：`compose_evidence.py` 默认拒绝 IDE+app 拼接（仅 `--allow-side-by-side` 旧版/调试）；`verify` 拒绝 `composite=true`/旧横向图，要求每个有 app 的状态都有合格单帧重叠图、`overlap_confirmed` 自动写入 `visual_review`；`bundle_evidence` 透传 overlap 字段；`core/evidence_gate` 校验 `single_frame/overlap_confirmed/auto_verified/app_above_ide/obstructions/ratio`，`completion-check --evidence` 不再接受旧拼接图。
+- **通用性验证**：用真实三窗口（IDE/app/置顶遮挡窗）自动重叠回归通过——遮挡自动归一、抓 IDE+app 同帧、无拼接无桌面背景；纯窗口几何/z-order，不绑定 PyCharm/Tk。参考 pywinauto PR #1468、trycua/cua #1697（DWM 边界）、AutoHotkeyDocs #685（UIAccess 置顶边界）经验；全屏/第二屏/管理员置顶窗可能无法重叠，明确失败不伪造。
+- 报告测试 163 项、内置采集器测试 28 项通过；`ide_plus_gui` 的说明从“实拍合成”改为“单帧重叠（程序窗口叠在 IDE 上）”。
+
 ## 0.39.1（2026-12-26）
 
 - **修复通用截图主路径的真实 DPI 黑边 bug**：本机 150% 缩放 + Tk 窗口实测，`core/screenshots.py` 的 `capture_window`/`capture_recipe` 之前只在 PrintWindow 全黑时回退；局部 DPI 裁剪（内容只在左上角、右/下黑边，覆盖率 0.42）被当作正常截图交付且无 warning。

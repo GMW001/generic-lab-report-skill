@@ -30,6 +30,7 @@ from open_file import (  # noqa: E402
 from next_actions import actions_for_error  # noqa: E402
 import ide_profile  # noqa: E402
 import image_diff  # noqa: E402
+import overlap_capture  # noqa: E402
 
 
 def _sha256_file(path):
@@ -64,6 +65,12 @@ def merge_capture_state(existing_run, result, capture_path=None):
         if key not in seen:
             existing_run.setdefault("captures", []).append(cap)
             seen.add(key)
+    comp_seen = {c.get("path") for c in existing_run.get("composites", [])}
+    for comp in result.get("composites", []):
+        if comp.get("path") not in comp_seen:
+            existing_run.setdefault("composites", []).append(comp)
+            comp_seen.add(comp.get("path"))
+    first_comp = (result.get("composites") or [{}])[0]
     existing_run.setdefault("states", []).append({
         "shot_name": result.get("shot_name"),
         "recorded_at": result.get("recorded_at"),
@@ -73,11 +80,17 @@ def merge_capture_state(existing_run, result, capture_path=None):
         "sha_unchanged_from_prev_shot": result.get("sha_unchanged_from_prev_shot"),
         "change_detection": result.get("change_detection"),
         "stability": result.get("stability"),
+        "overlap": result.get("overlap"),
+        "overlap_confirmed": result.get("overlap_confirmed"),
+        "composite": first_comp.get("path"),
     })
     existing_run["sha_unchanged_from_prev_shot"] = result.get(
         "sha_unchanged_from_prev_shot")
     existing_run["change_detection"] = result.get("change_detection")
     existing_run["stability"] = result.get("stability")
+    existing_run["overlap"] = result.get("overlap")
+    existing_run["overlap_confirmed"] = bool(
+        existing_run.get("overlap_confirmed") or result.get("overlap_confirmed"))
     if capture_path:
         existing_run.setdefault("capture_files", []).append(Path(capture_path).name)
     return existing_run
@@ -138,6 +151,14 @@ def main(argv=None):
     ap.add_argument("--diff-max-pixels", type=int, default=0)
     ap.add_argument("--diff-max-ratio", type=float, default=0.0)
     ap.add_argument("--diff-out", help="把 before/after 差异图写到该 PNG")
+    ap.add_argument("--allow-no-overlap", action="store_true",
+                    help="GUI 也允许没有单帧重叠证据（仅旧流程/调试；ide_plus_gui 验收不接受）")
+    ap.add_argument("--overlap-min-ratio", type=float, default=None,
+                    help="app 面积中必须落在 IDE 内的比例（默认 0.5）")
+    ap.add_argument("--overlap-placement", default=None,
+                    choices=["auto", "preserve", "center", "top-left", "bottom-right"])
+    ap.add_argument("--overlap-ignore-title", action="append", default=[])
+    ap.add_argument("--overlap-ignore-class", action="append", default=[])
     ap.add_argument("--app-title", action="append", help="期望的独立 GUI 窗口标题片段（可重复）")
     ap.add_argument("--wait-new-window", action="store_true",
                     help="没有指定 app-title 时，等待运行后新出现的非 IDE 窗口")
@@ -184,6 +205,18 @@ def main(argv=None):
         run_id = existing_run.get("run_id") or (
             datetime.datetime.now().strftime("%Y%m%d-%H%M%S") + "-" + uuid.uuid4().hex[:6])
         layout = recipe.get("layout") or ("ide_plus_gui" if kind == "gui" else "single_window")
+        overlap_cfg = dict(recipe.get("overlap") or {})
+        if args.overlap_min_ratio is not None:
+            overlap_cfg["min_ratio"] = args.overlap_min_ratio
+        if args.overlap_placement is not None:
+            overlap_cfg["placement"] = args.overlap_placement
+        overlap_cfg["ignore_titles"] = (
+            list(overlap_cfg.get("ignore_titles") or []) + list(args.overlap_ignore_title))
+        overlap_cfg["ignore_classes"] = (
+            list(overlap_cfg.get("ignore_classes") or []) + list(args.overlap_ignore_class))
+        require_overlap = bool(
+            kind == "gui" and layout == "ide_plus_gui"
+            and not args.allow_no_overlap)
         plan = {
             "kind": kind, "project": recipe_project, "ide_title_hints": ide_title_hints,
             "ide_label": ide_label,
@@ -200,6 +233,8 @@ def main(argv=None):
             "diff_threshold": args.diff_threshold,
             "diff_max_pixels": args.diff_max_pixels,
             "diff_max_ratio": args.diff_max_ratio,
+            "require_overlap": require_overlap,
+            "overlap": overlap_cfg,
         }
         if args.dry_run:
             print(json.dumps({"dry_run": True, "plan": plan}, ensure_ascii=False, indent=2))
@@ -418,6 +453,89 @@ def main(argv=None):
                 source_files.append({"path": str(src.resolve()),
                                      "sha256": _sha256_file(src)})
 
+        # Automatic single-frame overlap capture (generic Windows geometry +
+        # Z-order; independent of the Agent remembering not to switch windows).
+        overlap_public = None
+        composites_out = []
+        if require_overlap and app is not None and capture_app \
+                and not args.no_app_capture:
+            try:
+                ov = overlap_capture.capture_overlap(
+                    ide_hwnd, int(app["hwnd"]), out_dir, args.shot_name,
+                    config=overlap_cfg)
+                inputs = []
+                for cap in captures:
+                    if cap.get("role") in ("ide", "app"):
+                        inputs.append({
+                            "role": cap["role"], "path": cap["path"],
+                            "sha256": cap.get("sha256"),
+                            "label": ("IDE 代码+运行面板（实拍）"
+                                      if cap["role"] == "ide"
+                                      else "真实 GUI 运行窗口（实拍）")})
+                comp_record = {
+                    "path": ov["figure_path"],
+                    "sha256": ov["figure_sha256"],
+                    "width": ov["width"], "height": ov["height"],
+                    "layout": layout,
+                    "composite": False,
+                    "single_frame": True,
+                    "overlap_confirmed": True,
+                    "auto_verified": True,
+                    "overlap": ov["overlap"],
+                    "crop": ov["crop"],
+                    "source_frame": ov["source_frame"],
+                    "source_frame_sha256": ov["source_frame_sha256"],
+                    "inputs": inputs,
+                    "shot": args.shot_name,
+                    "note": ("单帧整屏抓取后按 IDE 窗口可见范围裁剪；"
+                             "程序窗口叠在 IDE 之上；不是横向拼接、不是二次合成。"),
+                }
+                composites_out.append(comp_record)
+                overlap_public = {
+                    "ok": True, "auto_verified": True, "single_frame": True,
+                    "confirmed": True, "figure": ov["figure_path"],
+                    "source_frame": ov["source_frame"],
+                    "crop": ov["crop"],
+                    "overlap_ratio": ov["overlap"].get("overlap_ratio"),
+                    "app_above_ide": ov["overlap"].get("app_above_ide"),
+                    "obstructions": ov["overlap"].get("obstructions", []),
+                    "moved": ov.get("moved"),
+                    "band_used": ov.get("band_used"),
+                }
+            except Exception as exc:
+                detail = getattr(exc, "detail", {}) or {}
+                err = {
+                    "ok": False,
+                    "error_code": "overlap_capture_failed",
+                    "error": "自动单帧重叠截图失败：%s" % exc,
+                    "overlap_detail": detail,
+                    "shot_name": args.shot_name,
+                    "captures": captures,
+                    "ide": {k: ide.get(k) for k in ("hwnd", "title", "rect")},
+                    "app": {k: app.get(k) for k in ("hwnd", "title", "rect")},
+                    "next_actions": [
+                        {"action": "fix_overlap_capture",
+                         "hint": "不要继续写报告。看 overlap_detail：若 overlap_ratio 低，"
+                                 "把程序窗口保持在 IDE 上（工具默认自动移入）；若 obstruction，"
+                                 "关闭/最小化无关窗口后重试，或 profile.overlap.placement="
+                                 "\"auto\"；最小化/全屏/第二屏窗口可能无法重叠。"
+                                 "禁止用横向拼接冒充 ide_plus_gui。"},
+                        {"action": "retry_overlap_only",
+                         "hint": "修正窗口后重跑 gui-workflow；工具会自动重做 z-order "
+                                 "（IDE 在后、app 在前）并再截单帧。"},
+                    ],
+                }
+                (out_dir / ("overlap_error_%s.json" % args.shot_name)).write_text(
+                    json.dumps(err, ensure_ascii=False, indent=2) + "\n",
+                    encoding="utf-8")
+                print(json.dumps(err, ensure_ascii=False, indent=2), file=sys.stderr)
+                return 2
+        elif kind == "gui" and app is not None and capture_app \
+                and args.allow_no_overlap:
+            overlap_public = {"ok": False, "auto_verified": False,
+                              "single_frame": False, "confirmed": False,
+                              "reason": "allow_no_overlap"}
+
         result = {
             "schema_version": 1,
             "tool": "ide-run-capture/run_and_capture.py",
@@ -437,7 +555,7 @@ def main(argv=None):
             "run": run_meta,
             "captures": captures,
             "source_files": source_files,
-            "composites": [],
+            "composites": composites_out,
             "interactions": [],
             "cleanup": {},
             "capture_ok": True,
@@ -447,6 +565,8 @@ def main(argv=None):
             "sha_unchanged_from_prev_shot": unchanged,
             "change_detection": change_detection,
             "stability": stability,
+            "overlap": overlap_public,
+            "overlap_confirmed": bool(composites_out),
         }
         if args.capture_only:
             effective_changed = None
@@ -493,19 +613,22 @@ def main(argv=None):
                 "app": result.get("app"),
                 "ide": result.get("ide"),
                 "sha_unchanged_from_prev_shot": None,
+                "overlap": result.get("overlap"),
+                "overlap_confirmed": result.get("overlap_confirmed"),
+                "composite": (composites_out[0]["path"] if composites_out else None),
             }]
             result["required_human_fields"] = [
                 "run.exit_code（看 raw_ide_final_exit 的 Run 面板，不猜）",
                 "run.exit_code_observed=true",
                 "interactions[]（step/expected/actual/pass/evidence）",
-                "visual_review（reviewed/code_visible/gui_visible）",
+                "visual_review（reviewed/code_visible/gui_visible；overlap_confirmed 由自动重叠校验写入）",
                 "cleanup（temp_files_removed/user_files_restored）",
             ]
             result["next_actions"] = [
                 {"action": "interact_and_capture",
                  "hint": "用 CUA/鼠标完成真实 GUI 操作；每次状态变化后执行 "
                          "run_and_capture.py --capture-only --app-title ... --shot-name <state>；"
-                         "SHA 不变即交互未生效。"},
+                         "工具会自动重排 z-order 并抓单帧重叠图；ROI diff 未变化即交互未生效。"},
                 {"action": "close_and_capture_exit",
                  "hint": "close_window.py 关闭 GUI 窗口；再用 --capture-only --no-app-capture "
                          "--shot-name final_exit 抓 %s Run 面板退出码。" % ide_label},

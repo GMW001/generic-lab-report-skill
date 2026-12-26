@@ -351,6 +351,8 @@ def run_workflow(args):
         new_apps = [c for c in (cdata or {}).get("captures", [])
                     if c.get("role") == "app"]
         ev = new_apps[-1].get("path") if new_apps else None
+        overlap_comp = ((cdata or {}).get("composites") or [{}])[0]
+        overlap_fig = overlap_comp.get("path")
         if ev:
             app_image = ev
         change_method = cd.get("method") or "sha256"
@@ -366,6 +368,7 @@ def run_workflow(args):
                 % (change_method, diff_meta.get("roi"))),
             "pass": bool(changed or not expect),
             "evidence": ev,
+            "figure": overlap_fig,
             "sha_changed": sha_changed,
             "changed": changed,
             "change_detection": cd,
@@ -435,12 +438,12 @@ def run_workflow(args):
     run["required_human_fields"] = [
         "run.exit_code（查看 raw_ide_final_exit.png 的 Run 面板；不猜）",
         "run.exit_code_observed=true",
-        "visual_review（reviewed/code_visible/gui_visible）",
+        "visual_review（reviewed/code_visible/gui_visible；overlap_confirmed 由自动重叠校验写入）",
         "cleanup（temp_files_removed/user_files_restored）",
     ]
     run["next_actions"] = [
         {"action": "visual_review",
-         "hint": "打开 raw_ide_final_exit.png、各 raw_app_*.png 与合成图核对真实结果；"
+         "hint": "打开 fig_*.png（单帧重叠：程序窗口叠在 IDE 上）与 raw_ide_final_exit.png 核对真实结果；"
                  "确认无误后运行 --finalize（见下）。"},
         {"action": "finalize",
          "hint": "python scripts/gui-workflow.py --finalize --out-dir <out-dir> "
@@ -451,48 +454,40 @@ def run_workflow(args):
     ]
     _write_run(out_dir, run)
 
-    # 6. Auto-compose states that have ide+app raw captures (optional; crops
-    #    omitted by default; user can recompose with explicit crops).
+    # 6. Single-frame overlap figures are created by run_and_capture; never
+    #    fall back to horizontal side-by-side composition for ide_plus_gui.
+    #    Map each state to its overlap figure and expose diagnostics.
     composed = []
-    composite_by_shot = {}
-    if not args.no_compose:
-        for st in run.get("states", []):
-            caps = {c.get("role"): c for c in st.get("captures", [])}
-            if "ide" not in caps or "app" not in caps:
-                continue
-            if st.get("composite"):
-                composed.append(st["composite"])
-                continue
-            out = out_dir / ("fig_%s.png" % st.get("shot_name", "state"))
-            cargs = [
-                "--ide-image", caps["ide"]["path"],
-                "--app-image", caps["app"]["path"],
-                "--out", out, "--manifest", out_dir / "run.json",
-            ]
-            if args.ide_crop:
-                cargs += ["--ide-crop", args.ide_crop]
-            if args.app_crop:
-                cargs += ["--app-crop", args.app_crop]
-            c_rc, cdata, _co, _ce = _call("compose_evidence.py", cargs)
-            if c_rc == 0 and cdata:
-                st["composite"] = cdata.get("path") or str(out)
-                composite_by_shot[st.get("shot_name")] = st["composite"]
-                composed.append(st["composite"])
-            else:
-                warnings.append("auto-compose %s 失败：%s" % (st.get("shot_name"), _ce[-300:]))
-        run = _run_json(out_dir) or run
-        for st in run.get("states", []):
-            if st.get("shot_name") in composite_by_shot:
-                st["composite"] = composite_by_shot[st.get("shot_name")]
-        run["workflow"] = run.get("workflow", {})
-        run["workflow"]["auto_composed"] = composed
-        run["workflow"]["warnings"] = warnings
-        _write_run(out_dir, run)
+    by_shot = {}
+    for comp in run.get("composites", []):
+        if comp.get("single_frame") and comp.get("overlap_confirmed"):
+            by_shot[comp.get("shot")] = comp
+    for st in run.get("states", []):
+        comp = by_shot.get(st.get("shot_name"))
+        if comp:
+            st["composite"] = comp.get("path")
+            st["overlap"] = comp.get("overlap")
+            st["overlap_confirmed"] = True
+            composed.append(comp.get("path"))
+        caps = {c.get("role") for c in st.get("captures", [])}
+        if "app" in caps and not comp:
+            warnings.append("状态 %r 缺少单帧重叠图；ide_plus_gui 不允许横向拼接"
+                            % st.get("shot_name"))
+    run["workflow"] = run.get("workflow", {})
+    run["workflow"]["overlap_figures"] = composed
+    run["workflow"]["auto_composed"] = []
+    run["workflow"]["warnings"] = warnings
+    run["overlap_confirmed"] = bool(
+        composed and all(c.get("overlap_confirmed") for c in run.get("composites", [])
+                         if c.get("single_frame")))
+    _write_run(out_dir, run)
 
     return 0, {
         "ok": True, "status": "needs_review", "run_json": str(out_dir / "run.json"),
         "states": [s.get("shot_name") for s in run.get("states", [])],
-        "composites": composed, "interactions": auto_interactions,
+        "overlap_figures": composed, "composites": composed,
+        "overlap_confirmed": run.get("overlap_confirmed"),
+        "interactions": auto_interactions,
         "warnings": warnings,
         "next_actions": run.get("next_actions", []),
     }
@@ -514,6 +509,19 @@ def finalize(args):
         "code_visible": bool(args.code_visible),
         "gui_visible": bool(args.gui_visible),
     }
+    overlap_comps = [c for c in run.get("composites", [])
+                     if c.get("single_frame") is True
+                     and c.get("overlap_confirmed") is True
+                     and (c.get("overlap") or {}).get("auto_verified") is True
+                     and (c.get("overlap") or {}).get("ok") is True]
+    app_states = [st for st in run.get("states", [])
+                  if any(c.get("role") == "app" for c in st.get("captures", []))]
+    overlap_shots = {c.get("shot") for c in overlap_comps}
+    overlap_auto = bool(overlap_comps) and all(
+        st.get("shot_name") in overlap_shots for st in app_states)
+    run["visual_review"]["overlap_confirmed"] = bool(overlap_auto)
+    run["visual_review"]["overlap_auto_verified"] = bool(overlap_auto)
+    run["overlap_confirmed"] = bool(overlap_auto)
     run["cleanup"] = {
         "temp_files_removed": bool(args.cleanup_ok),
         "user_files_restored": bool(args.cleanup_ok),

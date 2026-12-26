@@ -6,6 +6,7 @@ from pathlib import Path
 import shutil
 import subprocess
 import sys
+import time
 import unittest
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -21,6 +22,7 @@ import ide_profile  # noqa: E402
 import image_diff  # noqa: E402
 import template_match  # noqa: E402
 import target_locator  # noqa: E402
+import overlap_capture  # noqa: E402
 
 try:
     from PIL import Image
@@ -90,9 +92,11 @@ class ComposeAndVerifyTests(unittest.TestCase):
         self.ide = self.tmp / "raw_ide.png"
         self.app = self.tmp / "raw_app.png"
         self.ide2 = self.tmp / "raw_app_after.png"
+        self.overlap = self.tmp / "fig_calc.png"
         _make_image(self.ide, 900, 600, 10)
         _make_image(self.app, 460, 300, 80)
         _make_image(self.ide2, 460, 300, 150)
+        _make_image(self.overlap, 900, 600, 200)
         self.src = self.tmp / "demo.py"
         self.src.write_text("print('demo')\n", encoding="utf-8")
 
@@ -105,7 +109,7 @@ class ComposeAndVerifyTests(unittest.TestCase):
                 "--app-image", str(app or self.app),
                 "--ide-crop", "0,0,900,600",
                 "--ide-height", "450", "--app-height", "300",
-                "--out", str(out)]
+                "--out", str(out), "--allow-side-by-side"]
         if manifest:
             args += ["--manifest", str(manifest)]
         r = subprocess.run(args, capture_output=True, text=True, encoding="utf-8",
@@ -116,6 +120,7 @@ class ComposeAndVerifyTests(unittest.TestCase):
     def _manifest(self, with_composite=True):
         manifest = {
             "schema_version": 1, "kind": "gui", "shot_name": "calc",
+            "layout": "ide_plus_gui",
             "run": {"hotkey": ["shift", "f10"], "started_at": "2026-12-26T18:00:00+08:00",
                     "capture_only": False, "exit_code": 0, "exit_code_observed": True},
             "captures": [
@@ -123,6 +128,14 @@ class ComposeAndVerifyTests(unittest.TestCase):
                 {"role": "app", "path": self.app.name, "sha256": _sha(self.app)},
             ],
             "composites": [],
+            "states": [{
+                "shot_name": "calc",
+                "captures": [
+                    {"role": "ide", "path": self.ide.name, "sha256": _sha(self.ide)},
+                    {"role": "app", "path": self.app.name, "sha256": _sha(self.app)},
+                ],
+            }],
+            "overlap_confirmed": True,
             "interactions": [
                 {"step": "Tab + Space 点击 3 + 5", "expected": "显示 3 + 5 = 8",
                  "actual": "显示 3 + 5 = 8", "pass": True,
@@ -135,10 +148,39 @@ class ComposeAndVerifyTests(unittest.TestCase):
             "source_files": [{"path": str(self.src), "sha256": _sha(self.src)}],
         }
         mp = self.tmp / "run.json"
-        mp.write_text(json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8")
         if with_composite:
-            out = self.tmp / "fig_calc.png"
-            self._compose(out, manifest=mp)
+            from PIL import Image
+            # raw_overlap is the untouched single frame; fig is a byte copy
+            # (crop of the same screen frame).  No panel composition.
+            raw_overlap = self.tmp / "raw_overlap_calc.png"
+            Image.open(self.overlap).save(raw_overlap, "PNG")
+            self.overlap.write_bytes(raw_overlap.read_bytes())
+            overlap_meta = {
+                "ok": True, "auto_verified": True, "single_frame": True,
+                "app_above_ide": True, "obstructions": [], "reason": "ok",
+                "overlap_ratio": 1.0, "min_ratio": 0.5,
+                "crop": [0, 0, 900, 600],
+                "ide_rect": [0, 0, 900, 600],
+                "app_rect": [200, 150, 660, 450],
+            }
+            manifest["composites"] = [{
+                "path": self.overlap.name, "sha256": _sha(self.overlap),
+                "width": 900, "height": 600,
+                "layout": "ide_plus_gui", "composite": False,
+                "single_frame": True, "overlap_confirmed": True,
+                "auto_verified": True, "overlap": overlap_meta,
+                "crop": [0, 0, 900, 600],
+                "source_frame": raw_overlap.name,
+                "source_frame_sha256": _sha(raw_overlap),
+                "shot": "calc",
+                "inputs": [
+                    {"role": "ide", "path": self.ide.name, "sha256": _sha(self.ide),
+                     "label": "IDE 代码+运行面板（实拍）"},
+                    {"role": "app", "path": self.app.name, "sha256": _sha(self.app),
+                     "label": "真实 GUI 运行窗口（实拍）"},
+                ],
+            }]
+        mp.write_text(json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8")
         return mp
 
     def test_compose_keeps_raw_and_records_hashes(self):
@@ -162,6 +204,7 @@ class ComposeAndVerifyTests(unittest.TestCase):
         self.assertTrue(report["ok"], report["errors"])
         self.assertTrue(report["checks"]["raw_captures_present"])
         self.assertTrue(report["checks"]["composites_present"])
+        self.assertTrue(report["checks"]["overlap_single_frame_confirmed"])
         self.assertTrue(report["checks"]["exit_code_zero_and_observed"])
         self.assertTrue(report["checks"]["gui_interactions_verified"])
         self.assertTrue(report["checks"]["cleanup_acknowledged"])
@@ -207,7 +250,40 @@ class ComposeAndVerifyTests(unittest.TestCase):
         mp = self._manifest(with_composite=False)
         report = verify.verify_manifest(mp)
         self.assertFalse(report["ok"])
-        self.assertTrue(any("合成图" in e for e in report["errors"]))
+        self.assertTrue(any("单帧重叠" in e for e in report["errors"]))
+
+    def test_verify_rejects_legacy_side_by_side_and_compose_requires_explicit_flag(self):
+        # default compose must refuse to silently create horizontal panels
+        r = subprocess.run(
+            [sys.executable, str(SCRIPTS / "compose_evidence.py"),
+             "--ide-image", str(self.ide), "--app-image", str(self.app),
+             "--out", str(self.tmp / "legacy.png")],
+            capture_output=True, text=True, encoding="utf-8", errors="replace")
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("不再默认横向拼接", r.stderr)
+        # explicit legacy output is still rejected by the GUI verifier
+        mp = self._manifest()
+        m = json.loads(mp.read_text(encoding="utf-8"))
+        rec = self._compose(self.tmp / "legacy.png")
+        m["composites"] = [rec]
+        mp.write_text(json.dumps(m, ensure_ascii=False), encoding="utf-8")
+        report = verify.verify_manifest(mp)
+        self.assertFalse(report["ok"])
+        self.assertTrue(any("横向拼接" in e or "单帧" in e for e in report["errors"]))
+
+    def test_verify_rejects_obstructed_or_unconfirmed_overlap(self):
+        mp = self._manifest()
+        m = json.loads(mp.read_text(encoding="utf-8"))
+        m["composites"][0]["overlap"]["obstructions"] = [
+            {"hwnd": 9, "title": "Notepad", "class_name": "Notepad"}
+        ]
+        m["composites"][0]["overlap"]["overlap_ratio"] = 0.2
+        mp.write_text(json.dumps(m, ensure_ascii=False), encoding="utf-8")
+        report = verify.verify_manifest(mp)
+        self.assertFalse(report["ok"])
+        joined = "\n".join(report["errors"])
+        self.assertIn("遮挡窗口", joined)
+        self.assertIn("覆盖率", joined)
 
     def test_verify_cli_exit_codes(self):
         good = self._manifest()
@@ -240,6 +316,8 @@ class ComposeAndVerifyTests(unittest.TestCase):
         self.assertEqual(m["run"]["exit_code"], 0)
         self.assertTrue(m["run"]["exit_code_observed"])
         self.assertTrue(m["visual_review"]["reviewed"])
+        self.assertTrue(m["visual_review"]["overlap_confirmed"])
+        self.assertEqual(m["overlap_confirmed"], True)
         self.assertTrue(m["cleanup"]["temp_files_removed"])
 
 
@@ -254,6 +332,13 @@ class BundleEvidenceTests(unittest.TestCase):
         _make_image(self.evidence / "raw_ide.png", 800, 500, 20)
         _make_image(self.evidence / "raw_app.png", 460, 300, 80)
         _make_image(self.evidence / "fig.png", 900, 500, 140)
+        shutil.copyfile(self.evidence / "fig.png", self.evidence / "raw_overlap.png")
+        overlap_meta = {
+            "ok": True, "auto_verified": True, "single_frame": True,
+            "app_above_ide": True, "obstructions": [], "reason": "ok",
+            "overlap_ratio": 1.0, "min_ratio": 0.5,
+            "crop": [0, 0, 900, 500],
+        }
         self.run = {
             "schema_version": 1, "kind": "gui", "run_id": "run-1",
             "layout": "ide_plus_gui", "run": {
@@ -264,12 +349,32 @@ class BundleEvidenceTests(unittest.TestCase):
                 {"role": "ide", "path": str(self.evidence / "raw_ide.png")},
                 {"role": "app", "path": str(self.evidence / "raw_app.png")},
             ],
+            "composites": [{
+                "path": str(self.evidence / "fig.png"),
+                "sha256": _sha(self.evidence / "fig.png"),
+                "layout": "ide_plus_gui", "composite": False,
+                "single_frame": True, "overlap_confirmed": True,
+                "auto_verified": True, "overlap": overlap_meta,
+                "source_frame": "raw_overlap.png",
+                "source_frame_sha256": _sha(self.evidence / "raw_overlap.png"),
+                "shot": "calc",
+                "inputs": [
+                    {"role": "ide", "path": "raw_ide.png", "label": "IDE（实拍）"},
+                    {"role": "app", "path": "raw_app.png", "label": "GUI（实拍）"},
+                ],
+            }],
+            "states": [{
+                "shot_name": "calc",
+                "captures": [{"role": "ide", "path": "raw_ide.png"},
+                             {"role": "app", "path": "raw_app.png"}],
+            }],
+            "overlap_confirmed": True,
             "interactions": [
                 {"step": "Tab+Space", "pass": True,
                  "evidence": str(self.evidence / "raw_app.png")},
             ],
             "visual_review": {"reviewed": True, "code_visible": True,
-                              "gui_visible": True},
+                              "gui_visible": True, "overlap_confirmed": True},
             "cleanup": {"temp_files_removed": True, "user_files_restored": True},
             "source_files": [],
         }
@@ -299,6 +404,8 @@ class BundleEvidenceTests(unittest.TestCase):
         self.assertEqual(idx["schema_version"], 2)
         self.assertEqual(idx["figures"][0]["slot"], "1.")
         self.assertEqual(idx["figures"][0]["layout"], "ide_plus_gui")
+        self.assertTrue(idx["figures"][0]["single_frame"])
+        self.assertTrue(idx["figures"][0]["overlap_confirmed"])
         composite = (out.parent / idx["figures"][0]["composite"]["path"]).resolve()
         self.assertTrue(composite.is_file())
         # unreviewed run must not be silently bundled for final delivery
@@ -538,6 +645,89 @@ class TargetLocatorTests(unittest.TestCase):
         self.assertEqual(res["method"], "uia")
         self.assertEqual((res["x"], res["y"]), (1150, 575))
         self.assertEqual(res["detail"]["automation_id"], "btnCalc")
+
+
+class OverlapCaptureTests(unittest.TestCase):
+    def test_geometry_requires_app_above_ide_and_no_obstruction(self):
+        ide = {"hwnd": 1, "title": "IDE", "class_name": "TkTopLevel",
+               "rect": [0, 0, 900, 600], "topmost": False}
+        app = {"hwnd": 2, "title": "App", "class_name": "TkTopLevel",
+               "rect": [150, 100, 550, 400], "topmost": False}
+        blocker = {"hwnd": 3, "title": "Notepad", "class_name": "Notepad",
+                   "rect": [100, 80, 700, 500], "topmost": False}
+        blocked = overlap_capture.evaluate_overlap(1, 2, windows=[blocker, app, ide])
+        self.assertFalse(blocked["ok"])
+        self.assertIn("obstruction", blocked["reason"])
+        self.assertEqual([x["title"] for x in blocked["obstructions"]], ["Notepad"])
+        ok = overlap_capture.evaluate_overlap(1, 2, windows=[app, ide])
+        self.assertTrue(ok["ok"], ok)
+        self.assertEqual(ok["overlap_ratio"], 1.0)
+        self.assertEqual(ok["crop"], [0, 0, 900, 600])  # xywh, not ltrb
+        below = overlap_capture.evaluate_overlap(1, 2, windows=[ide, app])
+        self.assertFalse(below["ok"])
+        self.assertIn("app_not_above_ide", below["reason"])
+        # app moved mostly outside IDE → union crop and low ratio
+        outside_app = dict(app, rect=[700, 450, 1100, 750])
+        low = overlap_capture.evaluate_overlap(1, 2, windows=[outside_app, ide])
+        self.assertFalse(low["ok"])
+        self.assertIn("overlap_ratio_too_low", low["reason"])
+        self.assertEqual(low["crop"], [0, 0, 1100, 750])
+
+    def test_live_single_frame_overlap_normalizes_topmost_blocker(self):
+        import tkinter as tk
+        import uuid
+        suffix = uuid.uuid4().hex[:8]
+        root = tk.Tk()
+        root.title("overlap-ide-" + suffix)
+        root.geometry("760x520+80+90")
+        root.configure(bg="#1e293b")
+        tk.Label(root, text="IDE CODE AREA", fg="white", bg="#1e293b",
+                 font=("Consolas", 20)).pack(pady=60)
+        app = tk.Toplevel(root)
+        app.title("overlap-app-" + suffix)
+        app.geometry("360x260+230+170")
+        app.configure(bg="#e2e8f0")
+        tk.Label(app, text="3 + 5 = 8", fg="#166534", bg="#e2e8f0",
+                 font=("Microsoft YaHei", 20)).pack(expand=True)
+        blocker = tk.Toplevel(root)
+        blocker.title("overlap-blocker-" + suffix)
+        blocker.geometry("520x300+300+210")
+        blocker.configure(bg="#f5deb3")
+        tk.Label(blocker, text="OTHER WINDOW", bg="#f5deb3").pack(expand=True)
+        blocker.attributes("-topmost", True)
+        blocker.lift()
+        blocker.focus_force()
+        try:
+            root.update()
+            time.sleep(0.5)
+            root.update()
+            wins = win_ui.list_windows()
+            ide_w = [w for w in wins if w["title"] == root.title()][0]
+            app_w = [w for w in wins if w["title"] == app.title()][0]
+            before = overlap_capture.evaluate_overlap(ide_w["hwnd"], app_w["hwnd"])
+            self.assertFalse(before["ok"])
+            out_dir = ROOT / "tests" / "_overlap_tmp"
+            shutil.rmtree(out_dir, ignore_errors=True)
+            out_dir.mkdir()
+            try:
+                res = overlap_capture.capture_overlap(
+                    ide_w["hwnd"], app_w["hwnd"], out_dir, "live")
+                self.assertTrue(res["ok"], res)
+                ov = res["overlap"]
+                self.assertTrue(ov["auto_verified"])
+                self.assertTrue(ov["app_above_ide"])
+                self.assertEqual(ov["obstructions"], [])
+                self.assertGreaterEqual(ov["overlap_ratio"], 0.5)
+                self.assertTrue(Path(res["figure_path"]).is_file())
+                self.assertEqual(res["figure_sha256"], res["source_frame_sha256"])
+                self.assertEqual(_sha(res["figure_path"]), _sha(res["source_frame"]))
+                self.assertTrue(Path(res["source_frame"]).is_file())
+                self.assertGreaterEqual(res["width"], 300)
+                self.assertGreaterEqual(res["height"], 200)
+            finally:
+                shutil.rmtree(out_dir, ignore_errors=True)
+        finally:
+            root.destroy()
 
 
 class ProbeAndPlanTests(unittest.TestCase):
