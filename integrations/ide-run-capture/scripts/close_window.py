@@ -20,7 +20,7 @@ def main(argv=None):
     ap.add_argument("--hwnd", type=int)
     ap.add_argument("--title", help="标题包含片段；必须唯一，或配合 --first")
     ap.add_argument("--first", action="store_true", help="标题多匹配时取面积最大的窗口")
-    ap.add_argument("--allow-ide", action="store_true", help="允许关闭 PyCharm 主窗口")
+    ap.add_argument("--allow-ide", action="store_true", help="允许关闭 IDE 主窗口")
     ap.add_argument("--allow-empty-title", action="store_true")
     ap.add_argument("--list", action="store_true", help="列出可见窗口后退出")
     ap.add_argument("--timeout", type=float, default=5.0)
@@ -51,9 +51,10 @@ def main(argv=None):
                      "；".join("%s=%s" % (m["hwnd"], m["title"]) for m in matches)))
             win = max(matches, key=lambda w: max(1, w["width"]) * max(1, w["height"]))
         title = (win.get("title") or "").lower()
-        if "pycharm" in title and not args.allow_ide:
+        ide_titles = ("pycharm", "visual studio code", "clion", "dev-c++", "devcpp")
+        if any(t in title for t in ide_titles) and not args.allow_ide:
             raise PermissionError(
-                "目标窗口标题包含 PyCharm；默认拒绝关闭 IDE。确认要关闭时加 --allow-ide。")
+                "目标窗口标题疑似 IDE；默认拒绝关闭 IDE。确认要关闭时加 --allow-ide。")
         if not win.get("title") and not args.allow_empty_title and args.hwnd is None:
             raise ValueError("窗口标题为空；请用 --hwnd --allow-empty-title")
         result = win_ui.close_window(win["hwnd"], timeout=args.timeout)

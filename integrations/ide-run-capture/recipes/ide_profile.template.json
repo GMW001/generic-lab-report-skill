@@ -1,0 +1,25 @@
+{
+  "name": "<ide_kind>_<console_or_gui>",
+  "kind": "gui",
+  "layout": "ide_plus_gui",
+  "ide_kind": "<pycharm|vscode|clion|...>",
+  "ide_label": "<显示名>",
+  "verified": false,
+  "verified_on": "<未实机验证时写 NOT YET VERIFIED>",
+  "ide_exe": "<绝对路径或 PATH 中的启动器>",
+  "open_method": "launch_args",
+  "open_args": ["<IDE 打开项目/文件的参数模板，使用 {project} {file}>"],
+  "ide_title": ["{project_name}", "<IDE 窗口标题片段>"],
+  "run_hotkey": ["<run 快捷键，如 ctrl f5>"],
+  "wait_after_run_s": 2.5,
+  "settle_s": 1.0,
+  "app_titles": ["<GUI 运行窗口标题片段；未知则留空并设 wait_new_window=true>"],
+  "wait_new_window": false,
+  "capture": {"ide": true, "app": true},
+  "button_map": {},
+  "notes": [
+    "open_args/run_hotkey/ide_title/app_titles 必须按该 IDE 与版本实机确认；未验证保持 verified=false。",
+    "打开方式若不能用命令行，设 open_method=goto_file（仅适用于支持该交互的 IDE）或由 CUA 手动打开后在 workflow 中跳过打开。",
+    "GUI 程序必须 ide_plus_gui：raw_ide + raw_app + composite；控制台程序可用 kind=console、layout=single_window。"
+  ]
+}

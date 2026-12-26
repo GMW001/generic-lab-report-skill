@@ -1,6 +1,6 @@
-# ide-run-capture
+# ide-run-capture（v0.4.0）
 
-独立通用 skill：**在 Windows/PyCharm 中真实运行程序并采集可核查的实拍证据**。它把「CUA 窗口操作 + 可复用 recipe + 外部校验」沉淀为可复用流程，不依赖报告模板，也不把课程/实验章节写死。
+独立通用 skill：**在 Windows 的任意 IDE 中真实运行程序并采集可核查的实拍证据**。它把「CUA 窗口操作 + 可复用 IDE profile/recipe + 外部校验」沉淀为可复用流程，不依赖报告模板，也不把课程/实验章节写死。**PyCharm 是已验证的一个 profile，不是唯一支持对象**；VS Code 等通过 profile 接入（示例 `verified:false`）。
 
 ## 解决什么问题
 
@@ -24,9 +24,10 @@
 | `scripts/gui-workflow.py` | 单命令 GUI 证据编排：预检→开文件→Run→鼠标点击→补截→关窗→final_exit→自动合并/合成→停在人工复核 |
 | `scripts/focus_window.py` | AttachThreadInput 恢复/聚焦（最小化窗口、CUA 焦点循环） |
 | `scripts/next_actions.py` | 失败 → 结构化 `next_actions` 决策树 |
+| `scripts/ide_profile.py` | IDE profile：占位符、窗口匹配、`open_args` 命令、profile 校验 |
 | `scripts/win_ui.py`, `scripts/win_capture.py` | 纯 ctypes Win32 辅助（窗口枚举、焦点、键盘、剪贴板、DPI 抓屏） |
-| `recipes/` | PyCharm console / Tk GUI 两类可复用配方；另附 2023.2.1 路径示例（未实机验证） |
-| `references/pycharm_windows.md` | 实机经验、已知坑、边界 |
+| `recipes/` | PyCharm console/Tk GUI（已验证）、PyCharm 2023.2.1 示例、**VS Code 示例**、通用 profile 模板 |
+| `references/` | `ide_profile.md`（通用 IDE 接入方法）、`pycharm_windows.md`（PyCharm 实机经验） |
 | `examples/` | 控制台/Tk 演示程序与 evidence manifest 示例 |
 | `tests/` | 合成图/manifest/verify 的自动化测试（不需要打开 IDE） |
 
@@ -42,6 +43,7 @@ python scripts/probe_env.py --project "D:\AI\ide-run-capture-demo" `
 # 1) 一条命令：开文件→Run→按按钮→每一步截图→关窗→抓退出码→自动合成
 python scripts/gui-workflow.py --project "D:\AI\ide-run-capture-demo" `
   --file demo_tk_calculator.py --out-dir evidence\calculator `
+  --profile recipes\pycharm_tk_gui.json `
   --python "D:\python\python.exe" `
   --app-title "IDE Capture Demo" `
   --interactions examples\calculator_interactions.example.json `
@@ -53,6 +55,8 @@ python scripts/gui-workflow.py --finalize --out-dir evidence\calculator `
 ```
 
 `button_map` 是 `{按钮名:[dx,dy]}`，dx/dy 为相对 **app 窗口 rect 左上角的物理像素**；不同窗口/DPI/字体必须重校准。`--interactions` 每步 `{shot,label,clicks:[按钮名或绝对坐标],expected,expect_change}`。SHA 不变会立即停下并给校准下一步，不假装成功。`--finalize` 的 exit_code/可见/清理字段必须由 Agent 看真实截图后如实传入（脚本不 OCR）。
+
+**换 IDE = 换 `--profile`**：复制 `recipes/ide_profile.template.json` 填 `ide_exe/open_args/ide_title/run_hotkey/app_titles`；`references/ide_profile.md` 有 VS Code/CLion 等接入说明。`gui-workflow` 不再有 PyCharm 默认 profile，必须显式传 `--profile`/`--recipe`。用 `--dry-run` 先看计划；`verified:false` 的 profile 先做小步冒烟。
 
 ### 手动分步（CUA 主路径/排障）
 
@@ -108,7 +112,7 @@ python -m unittest discover -s tests -v
 
 ### 当前验证状态
 
-- **离线测试**：`tests/` 16 项通过（合成图、SHA、manifest 通过/拒绝分支、probe_env、recipe dry-run、hotkey 解析、DPI 局部黑边 bbox 检测、evidence bundle/review 门禁、next_actions、gui-workflow dry-run/finalize、click 解析、状态自动合并）。
+- **离线测试**：`tests/` 17 项通过（合成图、SHA、manifest 通过/拒绝分支、probe_env、recipe dry-run、hotkey 解析、DPI 局部黑边 bbox 检测、evidence bundle/review 门禁、next_actions、gui-workflow dry-run/finalize、click 解析、状态自动合并、profile 通用性）。
 - **真实操作经验**：来自 2026-12-26 的 PyCharm 2026.2.1 / Tk 8.6 实机实验（CUA 窗口操作 + Tab/Space + Window.Close + 实拍 + 退出码 + 清理），细节见 `references/pycharm_windows.md`。
 - **本轮整理为独立包时没有重新启动 PyCharm 跑脚本实机端到端**（遵循 CUA 优先，不在无人授权时用脚本发 UI 输入）；`open_file.py` / `run_and_capture.py` 的按键路径属于按已验证 CUA 步骤实现的 Win32 后备，**首次在目标机器使用前请做一次小规模冒烟并核对原始截图**。`compose_evidence.py` / `verify.py` / `probe_env.py` / `--dry-run` 已离线验证。
 

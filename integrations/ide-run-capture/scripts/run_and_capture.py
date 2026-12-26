@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""Run the current file in PyCharm and capture raw evidence windows.
+"""Run the current file in the configured IDE and capture raw evidence windows.
 
-What it can do automatically (PyCharm 2026.2.1 verified shortcuts):
+What it can do automatically (driven by an IDE profile/recipe):
   * launch/attach to a dedicated project window;
   * open a file via Go to File (safe popup detection);
   * send Shift+F10, wait for a real app window (Tkinter etc.), capture raw PNGs;
@@ -23,9 +23,11 @@ import uuid
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import win_ui  # noqa: E402
 from open_file import (  # noqa: E402
-    _area, _default_ide_exe, launch_project, locate_ide, open_file_via_goto,
+    _area, _default_ide_exe, launch_project, open_file_via_cli,
+    open_file_via_goto,
 )
 from next_actions import actions_for_error  # noqa: E402
+import ide_profile  # noqa: E402
 
 
 def _sha256_file(path):
@@ -75,14 +77,6 @@ def merge_capture_state(existing_run, result, capture_path=None):
     return existing_run
 
 
-def _resolve_term(value, project):
-    if not value:
-        return None
-    if project:
-        value = value.replace("<PROJECT>", Path(project).name)
-    return value
-
-
 def _find_app_window(app_titles, before_hwnds, ide_hwnd, new_window=False):
     """Find a visible non-IDE app window matching title list or newly appeared."""
     wins = win_ui.list_windows()
@@ -93,8 +87,7 @@ def _find_app_window(app_titles, before_hwnds, ide_hwnd, new_window=False):
             if any(t.lower() in w["title"].lower() for t in app_titles):
                 return w
         elif new_window and int(w["hwnd"]) not in before_hwnds:
-            if "pycharm" not in w["title"].lower():
-                return w
+            return w
     return None
 
 
@@ -108,11 +101,11 @@ def _capture(role, hwnd, out_dir, shot_name):
 
 def main(argv=None):
     ap = argparse.ArgumentParser(
-        description="PyCharm 运行 + 原始窗口截图（Windows 实机辅助；GUI 交互仍需 CUA）")
+        description="IDE profile 驱动运行 + 原始窗口截图（Windows 实机辅助；GUI 交互仍需 CUA）")
     ap.add_argument("--recipe", help="recipes/*.json")
     ap.add_argument("--project", help="专用项目目录（建议绝对路径）")
     ap.add_argument("--ide-title", help="主窗口标题片段；默认用项目目录名")
-    ap.add_argument("--ide-exe", help="PyCharm 可执行文件（--launch 时使用）")
+    ap.add_argument("--ide-exe", help="IDE 可执行文件（profile.ide_exe 的覆盖；--launch 时使用）")
     ap.add_argument("--file", help="要打开的 .py 文件名")
     ap.add_argument("--out-dir", required=True, help="证据目录（raw PNG / run.json）")
     ap.add_argument("--shot-name", default="run", help="截图/证据短名，如 canvas")
@@ -126,7 +119,7 @@ def main(argv=None):
     ap.add_argument("--wait-new-window", action="store_true",
                     help="没有指定 app-title 时，等待运行后新出现的非 IDE 窗口")
     ap.add_argument("--capture-only", action="store_true",
-                    help="不运行：只截当前 PyCharm/指定 app 窗口（用于交互后的后续状态）")
+                    help="不运行：只截当前 IDE/指定 app 窗口（用于交互后的后续状态）")
     ap.add_argument("--no-ide-capture", action="store_true")
     ap.add_argument("--no-app-capture", action="store_true")
     ap.add_argument("--dry-run", action="store_true", help="只打印计划，不发送任何输入")
@@ -136,7 +129,9 @@ def main(argv=None):
         recipe = _load_recipe(args.recipe)
         kind = recipe.get("kind") or ("gui" if recipe.get("app_titles") else "console")
         recipe_project = args.project
-        ide_title = _resolve_term(args.ide_title or recipe.get("ide_title"), recipe_project)
+        ide_label = str(recipe.get("ide_label") or recipe.get("ide_kind") or "IDE")
+        ide_title_hints = ide_profile.title_hints(
+            recipe, recipe_project, args.file, override=args.ide_title)
         app_titles = (args.app_title if args.app_title is not None
                       else [str(x) for x in recipe.get("app_titles", [])])
         wait_new_window = bool(args.wait_new_window or recipe.get("wait_new_window"))
@@ -144,7 +139,11 @@ def main(argv=None):
                       else float(recipe.get("wait_after_run_s", 3.0)))
         settle = (args.settle if args.settle is not None
                   else float(recipe.get("settle_s", 0.8)))
-        run_hotkey = args.run_hotkey or recipe.get("run_hotkey") or ["shift", "f10"]
+        run_hotkey = args.run_hotkey or recipe.get("run_hotkey")
+        if not run_hotkey:
+            raise ValueError(
+                "profile/recipe 缺少 run_hotkey：必须声明如何在该 IDE 里 Run 当前文件"
+                "（PyCharm 示例 [\"shift\",\"f10\"]；VS Code 示例 [\"ctrl\",\"f5\"]）")
         capture_cfg = recipe.get("capture") or {}
         capture_ide = (not args.no_ide_capture) and capture_cfg.get("ide", True)
         capture_app = (not args.no_app_capture) and capture_cfg.get("app", kind == "gui")
@@ -163,7 +162,8 @@ def main(argv=None):
             datetime.datetime.now().strftime("%Y%m%d-%H%M%S") + "-" + uuid.uuid4().hex[:6])
         layout = recipe.get("layout") or ("ide_plus_gui" if kind == "gui" else "single_window")
         plan = {
-            "kind": kind, "project": recipe_project, "ide_title": ide_title,
+            "kind": kind, "project": recipe_project, "ide_title_hints": ide_title_hints,
+            "ide_label": ide_label,
             "file": args.file, "open_file": open_file,
             "run_hotkey": run_hotkey, "app_titles": app_titles,
             "wait_new_window": wait_new_window,
@@ -178,19 +178,27 @@ def main(argv=None):
             raise FileNotFoundError("项目目录不存在：%s" % args.project)
         ide = None
         try:
-            ide = locate_ide(ide_title, args.project)
+            ide = ide_profile.find_ide_window(recipe, args.project, args.file,
+                                              override=args.ide_title)
         except LookupError:
             if not args.launch:
                 raise
         if ide is None:
             exe = args.ide_exe or recipe.get("ide_exe") or _default_ide_exe()
-            launched = launch_project(exe, args.project, ide_title)
+            launched = launch_project(exe, args.project,
+                                      (ide_title_hints or [Path(args.project).name])[0])
             ide = max(launched["windows"], key=_area)
         ide_hwnd = int(ide["hwnd"])
 
         open_info = None
         if open_file:
-            open_info = open_file_via_goto(ide, args.file)
+            if ide_profile.open_method(recipe) == "goto_file":
+                open_info = open_file_via_goto(ide, args.file)
+            else:
+                exe = args.ide_exe or recipe.get("ide_exe") or _default_ide_exe()
+                open_info = open_file_via_cli(
+                    exe, args.project, args.file, profile=recipe,
+                    timeout=min(30.0, max(10.0, args.wait_app_timeout)))
             refreshed = win_ui.get_window(ide_hwnd)
             if refreshed:
                 ide = refreshed
@@ -208,7 +216,7 @@ def main(argv=None):
         }
         if not args.capture_only:
             if not win_ui.focus_window(ide_hwnd):
-                raise RuntimeError("无法聚焦 PyCharm（可能锁屏/权限不同）；未发送运行热键")
+                raise RuntimeError("无法聚焦 IDE（可能锁屏/权限不同）；未发送运行热键")
             win_ui.send_hotkey(run_hotkey)
             want_app = bool(app_titles) or wait_new_window or kind == "gui"
             if want_app and not args.no_app_capture:
@@ -237,9 +245,10 @@ def main(argv=None):
                         "captures": diagnostic,
                         "next_actions": [
                             {"action": "check_run_panel",
-                             "hint": "先看 PyCharm Run 面板：若 exit code 5 / Permission denied / "
+                             "hint": "先看 %s Run 面板：若 exit code 5 / Permission denied / "
                                      "无输出，是受限工具链启动 IDE 的权限链问题；用 CUA open_app "
-                                     "在独立桌面会话重启 PyCharm，不要从受限 agent shell 启动。"},
+                                     "在独立桌面会话重启 IDE，不要从受限 agent shell 启动。"
+                                     % ide_label},
                             {"action": "focus_restore",
                              "hint": "窗口可能最小化/失焦：python scripts/focus_window.py --list；"
                                      "再用 focus_window.py --hwnd <hwnd>。CUA 看不到最小化窗口时"
@@ -374,7 +383,7 @@ def main(argv=None):
                          "SHA 不变即交互未生效。"},
                 {"action": "close_and_capture_exit",
                  "hint": "close_window.py 关闭 GUI 窗口；再用 --capture-only --no-app-capture "
-                         "--shot-name final_exit 抓 PyCharm Run 面板退出码。"},
+                         "--shot-name final_exit 抓 %s Run 面板退出码。" % ide_label},
                 {"action": "fill_human_fields",
                  "hint": "看真实截图后补 run.json 的 exit_code/observed、interactions、"
                          "visual_review、cleanup；其余 metadata 已自动填好，严禁编造。"},

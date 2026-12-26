@@ -17,6 +17,7 @@ import verify  # noqa: E402
 import next_actions  # noqa: E402
 import workflow_utils  # noqa: E402
 import run_and_capture  # noqa: E402
+import ide_profile  # noqa: E402
 
 try:
     from PIL import Image
@@ -399,6 +400,7 @@ class ProbeAndPlanTests(unittest.TestCase):
         r = subprocess.run(
             [sys.executable, str(SCRIPTS / "gui-workflow.py"),
              "--project", str(self.project), "--file", "demo.py",
+             "--profile", str(ROOT / "recipes" / "pycharm_tk_gui.json"),
              "--out-dir", str(self.tmp / "workflow_out"),
              "--interactions", str(inter), "--button-map", str(buttons),
              "--dry-run"],
@@ -413,6 +415,30 @@ class ProbeAndPlanTests(unittest.TestCase):
             (130, 240))
         self.assertEqual(workflow_utils.resolve_click([375, 480], [100, 200, 900, 700], {}),
                          (375, 480))
+
+    def test_profiles_are_generic_not_pycharm_only(self):
+        project = str(self.project)
+        file = "demo.py"
+        pycharm = ide_profile.load(ROOT / "recipes" / "pycharm_tk_gui.json")
+        vscode = ide_profile.load(ROOT / "recipes" / "vscode_python_gui.example.json")
+        self.assertEqual(pycharm["ide_kind"], "pycharm")
+        self.assertEqual(vscode["ide_kind"], "vscode")
+        pcmd = ide_profile.build_open_command(pycharm, "pycharm64.exe", project, file)
+        self.assertEqual(pcmd, ["pycharm64.exe", project,
+                                str(Path(project) / file)])
+        vcmd = ide_profile.build_open_command(vscode, "code.cmd", project, file)
+        self.assertEqual(vcmd, ["code.cmd", "--reuse-window",
+                                str(Path(project) / file)])
+        hints = ide_profile.title_hints(vscode, project, file)
+        self.assertIn("Visual Studio Code", hints)
+        self.assertIn(Path(project).name, hints)
+        errors, warnings = ide_profile.validate_profile(vscode)
+        self.assertEqual(errors, [])
+        self.assertTrue(any("尚未实机" in w for w in warnings))
+        # unknown non-PyCharm profile without open_args must not silently use PyCharm args
+        with self.assertRaises(ValueError):
+            ide_profile.build_open_command(
+                {"ide_kind": "clion", "name": "clion"}, "clion64.exe", project, file)
 
 
 if __name__ == "__main__":

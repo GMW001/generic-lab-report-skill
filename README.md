@@ -3,7 +3,7 @@
 > 中文别名：**通用实验报告生成助手** / 通用实验报告生成 Skill / 通用实验报告 Skill / 实验报告生成器。
 > 仓库名：`generic-lab-report-skill`；英文别名：Generic Lab Report Skill。
 
-通用实验报告生成助手（v0.37.0 原型）：上传 Word 模板，学习版式、可填部分、字体/字号/行距和截图/流程图要求，再生成任意课程的实验报告或课程设计报告。
+通用实验报告生成助手（v0.38.0 原型）：上传 Word 模板，学习版式、可填部分、字体/字号/行距和截图/流程图要求，再生成任意课程的实验报告或课程设计报告。
 
 目标：不再绑定数据结构课程。AI 从用户上传的模板学习版式、可填部分、字体行距、截图/流程图选项和少量正式表达偏好，保存到用户本地档案；后续同一模板直接复用。学术风格固定，个人文风弱化；只在与其他人的报告比较时做防雷同检查。
 
@@ -42,6 +42,7 @@
 - 通用结构提示与完成门禁（0.34.0）：`core/structure_guard.py` + `inspect` 区域的 `paragraphs` / `paragraph_visuals` / `visual_count` / `structure_hints`（短小标题、连续空白占位、`suggested_write_mode=sections`、`template_supplied_candidate`）。`write_mode=sections` 按模板小标题锚点填充 `{锚点标题: 文本或行数组}` 并清除空白占位段；`make_parts`/`part-add` 自动对“多个小标题+空白行”的区域采用 sections；`append` 默认拦截（`--allow-append` 才允许），选只读 `fillable=false` 默认拦截（`--allow-readonly` 才允许）。`verify` 增加占位句（待实际运行/待插入截图/暂无截图等）、连续空白占位段、sections 锚点/顺序、模板自带内容误填、append/只读检查；给 `--draft`/`--settings` 时按目标 part 的 `visual_count` 核对截图/流程图是否真的嵌入（PNG 或 VML 都算）。新增 CLI `completion-check` 作为最终交付门禁（默认 strict；`--allow-warnings` 仅复核后使用）。`;
 - 图形槽与证据门禁（0.35.0）：新增 `content_kind=figure_slots` / `figure_policy`（`items` 题号图位、`allow_prose=false`、`layout=ide_plus_gui`、`reference` 参考样板说明、`source_part_ids` 源码绑定）。图形型 part 的 sample/final content 只写题号/短图注；`audit-content`/`submit_sample`/`sample-preview` 拒绝长描述文字，图形型 part 不再被 `prompt_aspects` 强迫写说明；`generate` 对这类 part 返回 `status=needs_assets`（不返回 `passed`）。新增 `screenshot_mode=ide_plus_gui`（GUI 唯一自动模式：PyCharm 代码+真实 GUI 窗口实拍合成；GUI 禁止 `single_window`/`overlay`）。`embed-figures` 按 slot 嵌图；`inspect` 增加 `media_refs`；`completion-check --evidence evidence/index.json` 校验 evidence raw_ide/raw_app/composite、layout、退出码、interactions、视觉复核、cleanup、**最终 docx 新增媒体的 SHA-256/数量/顺序**与附录源码 SHA/文本绑定；1×1 PNG、裸 GUI 图、错图、复用图、图数不符、源码不一致都失败。给启用截图但没有 `figure_policy` 的旧档案 `figure_policy_missing` warning（strict 失败，需补契约）。`;
 - 执行效率优化（0.37.0）：内置 `ide-run-capture` v0.3.0 新增 `gui-workflow.py` 单命令编排（权限链预检→已有 IDE→`pycharm64.exe <project> <file>`→Run→`button_map` 鼠标点击→逐步截图 SHA 比对→关窗→final_exit→自动合并 states/合成/交互→人工 `--finalize`）；新增 `focus_window.py`（AttachThreadInput 恢复聚焦）、`next_actions.py`（权限/焦点/弹窗/无窗口/DPI/SHA 未变/证据缺口的结构化下一步）；`probe_env` 增加 `permission_probe`；`run_and_capture --capture-only` 自动合并回 `run.json`。报告 `completion-check`/`verify` 也返回 `next_actions`。
+- 通用 IDE 接入（0.38.0）：`gui-workflow` / `open_file` / `run_and_capture` / `probe_env` 改为 **IDE profile 驱动**（`ide_exe`、`open_args`、`ide_title`、`run_hotkey`、`app_titles`、`button_map`、`verified`）；PyCharm 2026.2.1 是已验证 profile，换 IDE 只需换 `--profile`；VS Code 示例与通用模板随包，`verified:false` 须先冒烟。报告 `figure_policy` / `ide_plus_gui` / evidence 门禁与 IDE 种类无关。
 - 一键流水线：`core/pipeline.py` 的 `generate_report` / CLI `generate` 串起可选 audit + deai → render → verify → 写 `<输出名>.manifest.json`；audit 有 error 时默认在渲染前阻断（status=blocked_audit，除非 --allow-audit-errors）；verify 失败返回 verify_failed 而不是抛异常；manifest 记录完整过程；
 - 档案生命周期：`ProfileStore.get_entry` / `delete_profile`；`reopen_profile(profile_id)` 把已学档案载入草稿，修改设置/部分后可再次 sample → accept → finalize（同 id 覆写、`profile_version` 递增）；`use --profile-id` 可在多档案歧义时明确选择；
 - 档案历史与回滚：覆盖已有档案前自动把旧版本保存到 `profiles/_history/<profile_id>/vN`；`profile-history <id>` 列出历史版本，`profile-rollback <id> --to-version N` 恢复该版本并同步索引；删除档案时一并删除历史；
@@ -219,6 +220,7 @@ python -m unittest discover -s tests -v
 python integrations/ide-run-capture/scripts/probe_env.py --project <专用项目目录> --python <python.exe>
 python integrations/ide-run-capture/scripts/gui-workflow.py --project <专用项目目录> \
   --file <目标.py> --out-dir evidence/gui --python <python.exe> \
+  --profile integrations/ide-run-capture/recipes/pycharm_tk_gui.json \
   --app-title <GUI窗口标题> --interactions evidence/gui/interactions.json \
   --button-map evidence/gui/buttons.json
 python integrations/ide-run-capture/scripts/gui-workflow.py --finalize \
@@ -229,7 +231,7 @@ python integrations/ide-run-capture/scripts/run_and_capture.py --project <专用
 python integrations/ide-run-capture/scripts/bundle_evidence.py --spec evidence/report_spec.json --out evidence/index.json
 ```
 
-`gui-workflow.py` 是 v0.3.0 的单命令编排（预检权限链→开文件→Run→按按钮→逐状态截图 SHA 对比→关窗→final_exit→自动合并/合成→人工 finalize）；`button_map` 必须按当前窗口/DPI 校准。失败会输出结构化 `next_actions`（权限链、焦点、弹窗、无窗口、SHA 未变、缺字段等）。
+`gui-workflow.py` 是 v0.3.0 引入、v0.4.0 profile 化的单命令编排（预检权限链→开文件→Run→按按钮→逐状态截图 SHA 对比→关窗→final_exit→自动合并/合成→人工 finalize）；**换 IDE 只换 `--profile`**（字段见 `integrations/ide-run-capture/references/ide_profile.md`；PyCharm 2026.2.1 已验证，VS Code/2023.2.1 为 `verified:false` 示例）。`button_map` 必须按当前窗口/DPI 校准。失败会输出结构化 `next_actions`（权限链、焦点、弹窗、无窗口、SHA 未变、缺字段等）。
 
 **最终门禁（0.35.0）**：`figure_slots` 的 `generate` 只返回 `needs_assets`（不是 `passed`）。必须用 `ide-run-capture` 采集 raw_ide+raw_app+composite，`bundle_evidence.py` 生成 evidence index，`embed-figures` 按 slot 嵌入，然后运行 `completion-check --evidence evidence/index.json`。它会核对：题号/图位与形态、图数、长描述文字、扩展占位句、连续空白段、sections 布局、append/只读、截图模式/证据 layout、raw evidence、退出码/interactions/visual_review、cleanup、**docx 新增媒体 SHA/顺序与 composite 一致**、附录源码与 `source_files` 一致。1×1 PNG、裸 GUI 图、错图、复用图、图数不符、源码不一致都失败。`ok=true` 且退出码 0 才算完成；`--allow-append` / `--allow-readonly` / `--allow-warnings` 只能用于用户明确同意的例外。
 

@@ -1,0 +1,27 @@
+{
+  "name": "vscode_python_gui_example",
+  "kind": "gui",
+  "layout": "ide_plus_gui",
+  "ide_kind": "vscode",
+  "ide_label": "VS Code",
+  "verified": false,
+  "verified_on": "示例，未实机验证；仅供通用 profile 模板参考",
+  "description": "VS Code 的 GUI 证据采集 profile 示例；需先用 --ide-exe/--dry-run/单步冒烟确认。",
+  "ide_exe": "code.cmd",
+  "open_method": "launch_args",
+  "open_args": ["--reuse-window", "{file}"],
+  "ide_title": ["{project_name}", "Visual Studio Code"],
+  "run_hotkey": ["ctrl", "f5"],
+  "wait_after_run_s": 2.5,
+  "settle_s": 1.0,
+  "wait_new_window": true,
+  "app_titles": [],
+  "capture": {"ide": true, "app": true},
+  "button_map": {},
+  "notes": [
+    "VS Code 的 Python 运行快捷键/是否复用窗口取决于版本与 keymap，必须实机确认；未确认前不要标 verified。",
+    "Windows 上 code.cmd 是启动器；若现有 VS Code 窗口不在同一桌面会话，--reuse-window 可能新开窗口。",
+    "未指定 app_titles 时 workflow 用 wait_new_window 找第一个新非 IDE 窗口；若误匹配桌面弹窗，请填真实 GUI 标题。",
+    "GUI 结果在独立窗口时仍需 raw_ide（代码+终/运行面板）+ raw_app（真实 GUI）合成 ide_plus_gui，不是 single_window。"
+  ]
+}

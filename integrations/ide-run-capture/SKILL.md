@@ -1,7 +1,7 @@
 ---
 name: ide-run-capture
-description: 在 Windows/PyCharm 中真实 Run 程序并采集可核查的实拍证据：CUA 窗口操作、专用项目、Go to File、Shift+F10、Tkinter 等 GUI 窗口真实交互（Tab+Space / Window.Close）、原始截图、带“实拍”标注的合成图、退出码与按钮级回归、SHA-256 manifest 校验。用于需要证明“代码确实在 IDE 里跑过、GUI 真的操作过”，或需要 IDE 运行截图、程序运行证据、PyCharm 自动化配方时；不用于伪造/占位/仅静态代码截图。
-version: "0.3.0"
+description: 在 Windows 的任意 IDE/编辑器中真实 Run 程序并采集可核查的实拍证据（IDE profile 驱动；PyCharm 2026.2.1 已实机验证，VS Code 等提供未验证 profile 示例）：开项目/文件、Run 快捷键、窗口匹配、鼠标/键盘交互、Tkinter 等 GUI 窗口真实操作、原始截图、带“实拍/合成”标注的合成图、退出码与按钮级回归、SHA-256 manifest 校验。用于需要证明“代码确实在 IDE 里跑过、GUI 真的操作过”或 IDE 运行截图/程序运行证据时；不用于伪造/占位/仅静态代码截图。
+version: "0.4.0"
 license: MIT
 ---
 
@@ -9,7 +9,7 @@ license: MIT
 
 **定位**：独立于报告生成/排版 skill 的通用「运行—观察—实拍—校验」能力。输入是 **IDE + 专用项目目录 + 目标文件 + 程序类型（console / GUI）**；输出是原始窗口截图、带标注合成图、`run.json` 与 `verify.py` 报告。
 
-已验证环境：Windows 11、PyCharm **2026.2.1**、Python 3.10.20 / Tk 8.6。其他 IDE/版本只按通用规则迁移，未实机验证前不得声称已通过。
+已验证环境：Windows 11、PyCharm **2026.2.1**、Python 3.10.20 / Tk 8.6。**PyCharm 只是一个 profile**：任意 IDE 都通过 IDE profile 接入（`ide_exe` / `open_args` / `ide_title` / `run_hotkey` / `app_titles` / `button_map`）；VS Code 等示例配方是 `verified:false`，未实机验证前不得声称已通过。完整字段见 `references/ide_profile.md`。
 
 > **CUA 优先 / 权限边界**：在带 computer-use/CUA 的运行环境（如 DeepSeek Harness）中，**所有 UI 观察、聚焦、按键与截图都按 computer-use 规则走 CUA**；不要用本 skill 的 Win32 脚本去绕过 `systemInput=false`、`sessionLocked`、权限拒绝或用户拒绝。脚本用于没有 CUA 的本地自动化、或用户明确允许你在本机运行脚本的场景；使用前确认桌面已解锁、脚本与 IDE 同权限，并告知用户。CUA 报 `systemInput` 不可用时，不要改用脚本偷偷发系统输入。
 
@@ -62,13 +62,14 @@ ide-run-capture/
 
 ---
 
-## 最快路径（v0.3.0，推荐先试）
+## 最快路径（v0.4.0，profile 驱动，任意 IDE）
 
-如果 PyCharm 已有一个打开着专用项目的窗口（**不要从受限 agent shell 启动，否则可能 exit code 5**），用 `gui-workflow.py` 把记录里 15 次手工命令压成一条：
+如果 IDE 已有一个打开着专用项目的窗口（**不要从受限 agent shell 启动，否则可能 exit code 5**），用 `gui-workflow.py` + IDE profile 把记录里 15 次手工命令压成一条：
 
 ```bash
 python scripts/gui-workflow.py --project "D:\AI\ide-run-capture-demo" \
   --file demo_tk_calculator.py --out-dir evidence\calculator \
+  --profile recipes\pycharm_tk_gui.json \
   --python "D:\python\python.exe" --app-title "IDE Capture Demo" \
   --interactions examples\calculator_interactions.example.json \
   --button-map evidence\calculator\buttons.json
@@ -78,11 +79,13 @@ python scripts/gui-workflow.py --finalize --out-dir evidence\calculator \
   --exit-code 0 --code-visible --gui-visible --cleanup-ok
 ```
 
+**换 IDE 只换 profile**（或改命令行的 `--ide-exe/--app-title/--button-map`）：复制 `recipes/ide_profile.template.json`，填写 `ide_kind / ide_exe / open_args / ide_title / run_hotkey / app_titles / button_map`。示例：`recipes/vscode_python_gui.example.json`（`verified:false`，先 `--dry-run` 与单步冒烟）。`--profile` 必填；不再内置 PyCharm 默认值。
+
 它内置：
 
 - `permission_probe` 预检（`python -V`）→ 若受限，直接提示 CUA `open_app` 独立桌面会话重启 IDE；
 - 确认已有 IDE 窗口才继续；默认不从 shell 启动；
-- `pycharm64.exe <project> <file>` 直接开文件（绕开 2023.2.1 Go to File 浮层检测失效）；
+- profile 的 `open_args` 直接开项目/文件（PyCharm 示例 `pycharm64.exe <project> <file>`；绕开 2023.2.1 Go to File 浮层检测失效；VS Code 示例 `--reuse-window {file}`）；
 - `AttachThreadInput` 聚焦（修复最小化窗口 CUA 不可见/焦点循环）；
 - 真实鼠标点击 `button_map`（相对 app 窗口 rect 的物理像素偏移）；每步后截图并比较 SHA，**SHA 不变立即停下**、输出校准 next_actions；
 - 自动把 `capture_*` 合并进 `run.json`、自动合成有 ide+app 的状态、自动填 `states/composites/interactions`；
@@ -90,7 +93,7 @@ python scripts/gui-workflow.py --finalize --out-dir evidence\calculator \
 
 `button_map` 是 `{按钮名:[dx,dy]}`，dx/dy 相对 **app 窗口 rect 左上角**的物理像素；不同窗口/DPI/字号要重校准。`interactions` 每步 `{shot,label,clicks:[按钮名或绝对坐标],expected,expect_change,sleep}`。`expect_change` 默认 true；如果点击不该改变画面，可设 false。脚本不会猜按钮坐标，也不会在 SHA 未变时假装成功。
 
-需要 CUA 做特殊交互或 `gui-workflow` 不适用的窗口时序时，再走下面的手动分步；`gui-workflow --dry-run` 可只看计划。`exit code 5 / Permission denied` 时先看 `probe_env` 的 `permission_probe`，再用 CUA `open_app` 独立桌面会话重启 PyCharm。
+需要 CUA 做特殊交互或 `gui-workflow` 不适用的窗口时序时，再走下面的手动分步；`gui-workflow --dry-run` 可只看计划。`exit code 5 / Permission denied` 时先看 `probe_env` 的 `permission_probe`，再用 CUA `open_app` 独立桌面会话重启 IDE。`gui-workflow` / `run_and_capture` / `open_file` / `probe_env` 都支持 `--profile`（profile 字段与各 IDE 接入步骤见 `references/ide_profile.md`）。
 
 ---
 

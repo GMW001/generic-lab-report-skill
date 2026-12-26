@@ -26,16 +26,17 @@ def actions_for_error(message, stage=""):
             or "exit code 5" in low or "exit code 5" in msg):
         out.append(_act(
             "relaunch_ide_via_cua",
-            "PyCharm 由受限工具链启动时，Run 子进程可能 Permission denied/exit code 5 "
-            "（无窗口、无输出）。请用 CUA open_app 在独立桌面会话启动 PyCharm，"
+            "IDE 由受限工具链启动时，Run 子进程可能 Permission denied/exit code 5 "
+            "（无窗口、无输出）。请用 CUA open_app 在独立桌面会话启动 IDE，"
             "不要从 agent shell 启动；详见 probe_env.py 的 permission_probe。"))
     if ("go to file" in low or "弹窗" in msg or "popup" in low
             or "open_file" in low):
         out.append(_act(
             "open_file_cli",
-            "2023.2.1 的 Go to File 浮层可能枚举不到；改用 "
-            "`python scripts/open_file.py --method cli --project <项目> --file <文件> --ide-exe <pycharm64.exe>`，"
-            "它运行 pycharm64.exe <project> <file> 并按窗口标题确认。"))
+            "若 Go to File 浮层枚举不到（PyCharm 2023.2.1 曾出现），改用 IDE profile 的 "
+            "open_args：`python scripts/open_file.py --profile <profile.json> --method cli "
+            "--project <项目> --file <文件>`（PyCharm 例：直接 pycharm64.exe <project> <file>）。"
+            "若 profile 没有 open_args，由 CUA 手动打开文件后继续。"))
     if ("foreground" in low or "foreground" in msg or "聚焦" in msg
             or "focus" in low or "minimized" in low or "最小化" in msg):
         out.append(_act(
@@ -46,7 +47,7 @@ def actions_for_error(message, stage=""):
             or "没有匹配的 app" in msg or "gui window" in low):
         out.append(_act(
             "check_run_panel",
-            "看 PyCharm Run 面板：若 exit code 5/Permission denied，按权限链处理；"
+            "看 IDE 的 Run/输出面板：若 exit code 5/Permission denied，按权限链处理；"
             "若正常退出但没有窗口，确认 app-title 是否匹配真实窗口标题，"
             "或加 --wait-new-window。"))
         out.append(_act(
@@ -71,7 +72,7 @@ def actions_for_error(message, stage=""):
             or "exit_code" in low or "exit_code_observed" in low):
         out.append(_act(
             "fill_human_fields",
-            "从真实截图/Run 面板补 run.json：exit_code+exit_code_observed、"
+            "从真实截图/IDE 输出面板补 run.json：exit_code+exit_code_observed、"
             "interactions（pass/actual/evidence）、visual_review（reviewed/code_visible/"
             "gui_visible）、cleanup；全部实测后才能 true，不能猜或编造。"))
     if ("evidence" in low or "completion-check" in low or "media" in low):
@@ -94,6 +95,6 @@ def actions_for_error(message, stage=""):
 def actions_for_capture_count(missing_roles=None):
     return [_act(
         "check_gui_capture",
-        "GUI 证据需要 raw_ide（代码+Run 面板）与 raw_app（真实 GUI 窗口）两种 capture；"
+        "GUI 证据需要 raw_ide（代码+IDE 输出面板）与 raw_app（真实 GUI 窗口）两种 capture；"
         "当前缺：%s。请在有窗口时先完成一次 run_and_capture，再补截。" %
         ("、".join(missing_roles or []) or "?"))]

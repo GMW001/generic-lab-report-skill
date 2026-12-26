@@ -5,7 +5,8 @@
 It removes the 15-command manual chain from the 2026-12-26 execution log:
   - preflight Python permission chain (avoid exit code 5);
   - require an existing IDE window (do NOT launch from a restricted shell);
-  - open project+file via `pycharm64.exe <project> <file>`;
+  - open project+file via the profile's `open_args` (PyCharm example:
+    `pycharm64.exe <project> <file>`);
   - run_and_capture initial state;
   - execute mouse clicks via a button_map (relative to app window physical rect),
     capturing after every step and comparing SHA;
@@ -33,12 +34,11 @@ import time
 ROOT = Path(__file__).resolve().parent
 sys.path.insert(0, str(ROOT))
 import win_ui  # noqa: E402
-from open_file import _default_ide_exe, locate_ide, open_file_via_cli  # noqa: E402
+from open_file import _default_ide_exe, open_file_via_cli  # noqa: E402
 from probe_env import _probe_permission  # noqa: E402
 from next_actions import actions_for_error  # noqa: E402
 from workflow_utils import resolve_click as _resolve_click  # noqa: E402
-
-DEFAULT_RECIPE = ROOT.parent / "recipes" / "pycharm_tk_gui.json"
+import ide_profile  # noqa: E402
 
 
 def _json_arg(value, label):
@@ -105,7 +105,14 @@ def _preflight_python(exe):
 
 
 def run_workflow(args):
-    recipe = _json_arg(args.recipe or str(DEFAULT_RECIPE), "--recipe") or {}
+    profile_path = args.profile or args.recipe
+    recipe = ide_profile.load(profile_path)
+    perr, pwar = ide_profile.validate_profile(recipe)
+    if perr:
+        return 2, {"ok": False, "error_code": "invalid_profile",
+                   "error": "IDE profile 无效：" + "；".join(perr),
+                   "next_actions": actions_for_error("; ".join(perr))}
+    ide_label = str(recipe.get("ide_label") or recipe.get("ide_kind") or "IDE")
     app_titles = args.app_title if args.app_title is not None else [
         str(x) for x in recipe.get("app_titles", [])]
     button_map = dict(recipe.get("button_map") or {})
@@ -120,13 +127,20 @@ def run_workflow(args):
     out_dir = Path(args.out_dir).resolve()
     out_dir.mkdir(parents=True, exist_ok=True)
     project = Path(args.project).resolve()
-    ide_exe = args.ide_exe or recipe.get("ide_exe") or _default_ide_exe()
-    ide_title = args.ide_title or project.name
+    ide_exe = args.ide_exe or recipe.get("ide_exe")
+    if not ide_exe and str(recipe.get("ide_kind", "")).lower() == "pycharm":
+        ide_exe = _default_ide_exe()
+    ide_title = args.ide_title
     plan = {
         "project": str(project), "file": args.file, "ide_exe": ide_exe,
-        "ide_title": ide_title, "app_titles": app_titles,
+        "ide_kind": recipe.get("ide_kind"), "ide_label": ide_label,
+        "ide_title_hints": ide_profile.title_hints(recipe, project, args.file,
+                                                   override=args.ide_title),
+        "app_titles": app_titles,
         "interactions": interactions, "button_map": button_map,
         "out_dir": str(out_dir),
+        "profile_verified": recipe.get("verified") is True,
+        "profile_warnings": pwar,
     }
     if args.dry_run:
         return 0, {"ok": True, "dry_run": True, "plan": plan}
@@ -139,35 +153,43 @@ def run_workflow(args):
             "error": "当前工具链启动 python -V 失败：%s" % probe.get("output"),
             "next_actions": [
                 {"action": "relaunch_ide_via_cua",
-                 "hint": "用 CUA open_app 从独立桌面会话启动/重启 PyCharm；"
-                         "不要从受限 agent shell 启动，否则 Run 可能 exit code 5 无输出。"},
-                {"action": "view_idea_log", "hint": "PyCharm idea.log 若出现 "
-                 "`python.exe -V → Permission denied` 即权限链问题。"},
+                 "hint": "用 CUA open_app 从独立桌面会话启动/重启 %s；"
+                         "不要从受限 agent shell 启动，否则 Run 可能 exit code 5 无输出。"
+                         % ide_label},
+                {"action": "view_ide_log",
+                 "hint": "查看 %s 日志/控制台：若出现 `python.exe -V → Permission denied` "
+                         "即权限链问题。" % ide_label},
             ],
         }
     try:
-        ide = locate_ide(ide_title, project)
+        ide = ide_profile.find_ide_window(recipe, project, args.file,
+                                          override=args.ide_title)
     except LookupError as exc:
         return 2, {
             "ok": False, "error_code": "ide_window_missing",
             "error": str(exc),
             "next_actions": [
                 {"action": "open_ide_via_cua",
-                 "hint": "用 CUA open_app 在独立桌面会话打开 PyCharm 和专用项目 %s；"
+                 "hint": "用 CUA open_app 在独立桌面会话打开 %s 和专用项目 %s；"
                          "如果从当前 shell 启动，可能继承受限令牌导致 Run exit code 5。"
-                         % project},
+                         % (ide_label, project)},
                 {"action": "retry_after_ide_open",
                  "hint": "IDE 窗口出现、项目已打开后重跑 gui-workflow；不需要 --launch。"},
             ],
         }
     if not ide_exe or not Path(ide_exe).is_file():
         return 2, {"ok": False, "error_code": "ide_exe_missing",
-                   "error": "找不到 PyCharm exe：%r；请传 --ide-exe" % ide_exe,
+                   "error": "找不到 IDE exe：%r；请传 --ide-exe 或修正 profile.ide_exe" % ide_exe,
                    "next_actions": actions_for_error("ide exe missing")}
 
     # 2. open project+file directly (verified faster than Go to File on 2023.2.1)
     try:
-        opened = open_file_via_cli(ide_exe, project, args.file, timeout=args.open_timeout)
+        if ide_profile.open_method(recipe) == "goto_file":
+            from open_file import open_file_via_goto
+            opened = open_file_via_goto(ide, args.file)
+        else:
+            opened = open_file_via_cli(ide_exe, project, args.file,
+                                       timeout=args.open_timeout, profile=recipe)
     except Exception as exc:
         return 2, {"ok": False, "error_code": "open_file_failed",
                    "error": str(exc), "next_actions": actions_for_error(exc)}
@@ -177,7 +199,7 @@ def run_workflow(args):
     init_args = [
         "--project", project, "--file", args.file,
         "--out-dir", out_dir, "--shot-name", args.shot_name,
-        "--recipe", args.recipe or str(DEFAULT_RECIPE),
+        "--recipe", profile_path,
         "--no-open-file", "--ide-exe", ide_exe,
         "--wait-app-timeout", args.wait_app_timeout,
     ]
@@ -195,7 +217,12 @@ def run_workflow(args):
             "run_json": str(out_dir / "run.json"),
         }
     run = _run_json(out_dir) or data
-    app = _app_window(app_titles)
+    app = _app_window(app_titles) if app_titles else None
+    if app is None:
+        app = run.get("app")
+    if app and not app_titles:
+        app_titles = [app.get("title") or ""]
+        app_titles = [x for x in app_titles if x]
     if app is None:
         return 2, {"ok": False, "error_code": "app_window_not_found",
                    "error": "初始运行后找不到 app 窗口：%s" % app_titles,
@@ -225,13 +252,13 @@ def run_workflow(args):
         time.sleep(float(step.get("sleep", args.settle)))
         cap_args = [
             "--project", project, "--file", args.file,
-            "--out-dir", out_dir, "--recipe", args.recipe or str(DEFAULT_RECIPE),
+            "--out-dir", out_dir, "--recipe", profile_path,
             "--capture-only", "--shot-name", shot,
             "--ide-exe", ide_exe, "--wait-app-timeout", args.wait_app_timeout,
         ]
         if args.ide_title:
             cap_args += ["--ide-title", args.ide_title]
-        if args.app_title is not None:
+        if app_titles:
             for t in app_titles:
                 cap_args += ["--app-title", t]
         rc, cdata, _out2, err2 = _call("run_and_capture.py", cap_args)
@@ -291,7 +318,7 @@ def run_workflow(args):
     else:
         cap_args = [
             "--project", project, "--file", args.file,
-            "--out-dir", out_dir, "--recipe", args.recipe or str(DEFAULT_RECIPE),
+            "--out-dir", out_dir, "--recipe", profile_path,
             "--capture-only", "--no-app-capture", "--shot-name", "final_exit",
             "--ide-exe", ide_exe,
         ]
@@ -430,7 +457,8 @@ def main(argv=None):
     ap.add_argument("--project")
     ap.add_argument("--file")
     ap.add_argument("--out-dir", required=True)
-    ap.add_argument("--recipe")
+    ap.add_argument("--profile", help="IDE profile JSON（通用；任意 IDE）")
+    ap.add_argument("--recipe", help="--profile 的别名（兼容旧参数）")
     ap.add_argument("--ide-exe")
     ap.add_argument("--ide-title")
     ap.add_argument("--python", help="目标解释器；用于 permission -V 预检")
@@ -458,6 +486,9 @@ def main(argv=None):
         else:
             if not args.project or not args.file:
                 ap.error("运行模式需要 --project 和 --file")
+            if not (args.profile or args.recipe):
+                ap.error("运行模式需要 --profile <IDE profile JSON>（任意 IDE）；"
+                         "PyCharm 示例：recipes/pycharm_tk_gui.json")
             rc, result = run_workflow(args)
         print(json.dumps(result, ensure_ascii=False, indent=2))
         return rc

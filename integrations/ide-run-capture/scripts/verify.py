@@ -4,7 +4,7 @@
 
 Checks the things an Agent could otherwise hand-wave:
   * real raw PNGs exist, are non-trivial, and their SHA-256 matches;
-  * GUI evidence includes BOTH PyCharm and a distinct real app window;
+  * GUI evidence includes BOTH IDE and a distinct real app window;
   * a labelled composite exists and points back to those raw captures;
   * run.exit_code == 0 and was actually observed (not "process still running");
   * GUI interactions are listed, passing, and backed by existing evidence;
@@ -115,7 +115,7 @@ def verify_manifest(manifest_path, strict=False, require_review=False):
         raw_hashes[digest] = raw_hashes.get(digest, 0) + 1
 
     if not raw_by_role["ide"]:
-        errors.append("缺少 PyCharm/IDE 原始截图（role=ide）")
+        errors.append("缺少 IDE 原始截图（role=ide）")
     if kind == "gui" and not raw_by_role["app"]:
         errors.append("GUI 证据缺少真实应用窗口原始截图（role=app）")
     if kind == "gui" and raw_by_role["ide"] and raw_by_role["app"]:

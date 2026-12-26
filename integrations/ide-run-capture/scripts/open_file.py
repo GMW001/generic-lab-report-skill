@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""Open a specific file in a running PyCharm (or launch a dedicated project).
+"""Open a specific file in a running IDE (or launch a dedicated project).
 
-Uses the real keyboard sequence verified on PyCharm 2026.2.1:
+Default keyboard sequence (PyCharm 2026.2.1 verified; other IDEs use --profile):
   Ctrl+Shift+N → wait for a separate Go-to-File popup → paste filename →
   Down → Enter → verify the main window title contains the filename.
 
@@ -19,6 +19,7 @@ import time
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import win_ui  # noqa: E402
+import ide_profile  # noqa: E402
 
 
 def _area(w):
@@ -31,7 +32,7 @@ def locate_ide(ide_title=None, project=None):
     if not term and project:
         term = Path(project).name
     if not term:
-        raise ValueError("需要 --ide-title 或 --project 才能定位 PyCharm 主窗口")
+        raise ValueError("需要 --ide-title 或 --project 才能定位 IDE 主窗口")
     wins = [w for w in win_ui.list_windows() if term.lower() in w["title"].lower()]
     if not wins:
         raise LookupError(
@@ -40,9 +41,9 @@ def locate_ide(ide_title=None, project=None):
 
 
 def launch_project(ide_exe, project, term=None, timeout=60.0):
-    """Launch PyCharm with a specific project directory and wait for its window."""
+    """Launch the IDE with a specific project directory and wait for its window."""
     if not ide_exe or not Path(ide_exe).is_file():
-        raise FileNotFoundError("找不到 PyCharm 可执行文件；请传 --ide-exe")
+        raise FileNotFoundError("找不到 IDE 可执行文件；请传 --ide-exe")
     project = str(Path(project).resolve())
     if not Path(project).is_dir():
         raise FileNotFoundError("项目目录不存在：%s" % project)
@@ -51,35 +52,45 @@ def launch_project(ide_exe, project, term=None, timeout=60.0):
     wins = win_ui.wait_for_window(term, timeout=timeout)
     if not wins:
         raise RuntimeError(
-            "已启动进程 pid=%s，但 %.0fs 内没有出现标题包含 %r 的 PyCharm 窗口。"
+            "已启动进程 pid=%s，但 %.0fs 内没有出现标题包含 %r 的 IDE 窗口。"
             "请检查是否有 Trust 对话框、启动残留或改用 Agent 手动打开专用项目。" %
             (proc.pid, timeout, term))
     return {"pid": proc.pid, "windows": wins}
 
 
-def open_file_via_cli(ide_exe, project, filename, timeout=25.0):
-    """Open project+file directly: ``pycharm64.exe <project> <file>``.
+def open_file_via_cli(ide_exe, project, filename, timeout=25.0,
+                      open_args=None, profile=None):
+    """Open project+file directly using profile.open_args (PyCharm example:
+    ``pycharm64.exe <project> <file>``).
 
     Verified faster on PyCharm Community 2023.2.1 where Go-to-File overlay
     detection is unreliable.  It also works with an already-running instance
     (JetBrains forwards the command to the existing instance).
     """
     if not ide_exe or not Path(ide_exe).is_file():
-        raise FileNotFoundError("找不到 PyCharm 可执行文件；请传 --ide-exe")
+        raise FileNotFoundError("找不到 IDE 可执行文件；请传 --ide-exe")
     project_path = Path(project).resolve()
     if not project_path.is_dir():
         raise FileNotFoundError("项目目录不存在：%s" % project)
     file_path = project_path / filename
     if not file_path.is_file():
         raise FileNotFoundError("目标文件不存在：%s" % file_path)
-    proc = subprocess.Popen([str(ide_exe), str(project_path), str(file_path)],
+    if profile is not None:
+        command = ide_profile.build_open_command(profile, ide_exe, project_path,
+                                                 file_path)
+    elif open_args is not None:
+        command = [str(ide_exe)] + [
+            ide_profile.expand(a, project_path, file_path) for a in open_args]
+    else:
+        command = [str(ide_exe), str(project_path), str(file_path)]
+    proc = subprocess.Popen(command,
                             cwd=str(project_path))
     opened = win_ui.wait_for_condition(
         lambda: next((w for w in win_ui.find_windows(filename)), None), timeout=timeout)
     if not opened:
         raise RuntimeError(
             "已用命令行打开项目+文件（pid=%s），但 %.0fs 内主窗口标题没有出现 %r。"
-            "请查看 PyCharm 是否被 Trust 对话框/已有实例/权限问题阻塞。" %
+            "请查看 IDE 是否被 Trust 对话框/已有实例/权限问题阻塞。" %
             (proc.pid, timeout, filename))
     return {
         "opened": True, "file": filename, "method": "cli",
@@ -105,7 +116,7 @@ def _default_ide_exe():
 
 def open_file_via_goto(ide_window, filename, popup_timeout=4.0,
                        open_timeout=12.0, down_presses=1):
-    """Open ``filename`` in the already focused PyCharm main window."""
+    """Open ``filename`` via the IDE's Go-to-File shortcut (PyCharm specific)."""
     ide_hwnd = int(ide_window["hwnd"])
     before_title = ide_window.get("title", "")
     if not win_ui.focus_window(ide_hwnd):
@@ -153,6 +164,7 @@ def open_file_via_goto(ide_window, filename, popup_timeout=4.0,
 def main(argv=None):
     ap = argparse.ArgumentParser(description="在 PyCharm 中通过 Ctrl+Shift+N 打开指定文件")
     ap.add_argument("--ide-title", help="PyCharm 主窗口标题片段；--project 时默认用项目目录名")
+    ap.add_argument("--profile", help="IDE profile JSON（通用；任意 IDE）")
     ap.add_argument("--project", help="专用项目目录")
     ap.add_argument("--file", required=True, help="要打开的文件名（建议唯一文件名）")
     ap.add_argument("--ide-exe", help="PyCharm 可执行文件（--launch 时使用）")
@@ -174,23 +186,40 @@ def main(argv=None):
     try:
         if args.project and not Path(args.project).is_dir():
             raise FileNotFoundError("项目目录不存在：%s" % args.project)
+        profile = ide_profile.load(args.profile) if args.profile else None
+        if profile:
+            perr, pwar = ide_profile.validate_profile(profile)
+            if perr:
+                raise ValueError("IDE profile 无效：" + "；".join(perr))
         method = args.method
-        exe = args.ide_exe or _default_ide_exe()
+        exe = args.ide_exe or (profile.get("ide_exe") if profile else None) or _default_ide_exe()
         if method == "auto":
-            method = "cli" if (args.project and exe) else "goto"
+            if profile and ide_profile.open_method(profile) == "goto_file":
+                method = "goto"
+            else:
+                method = "cli" if (args.project and exe) else "goto"
         if method == "cli":
             if args.no_activate:
-                ide = locate_ide(args.ide_title, args.project)
+                ide = (ide_profile.find_ide_window(profile, args.project, args.file,
+                                                   override=args.ide_title)
+                       if profile else locate_ide(args.ide_title, args.project))
                 result = {"ide": {k: ide.get(k) for k in ("hwnd", "title", "pid", "rect")},
                           "file": args.file, "opened": False,
                           "no_activate": True, "method": "cli"}
             else:
-                result = open_file_via_cli(exe, args.project, args.file,
-                                           timeout=args.open_timeout)
+                result = open_file_via_cli(
+                    exe, args.project, args.file, timeout=args.open_timeout,
+                    open_args=(profile.get("open_args") if profile else None),
+                    profile=profile)
                 result["no_activate"] = False
         else:
             try:
-                ide = locate_ide(args.ide_title, args.project)
+                if profile:
+                    ide = ide_profile.find_ide_window(
+                        profile, args.project, args.file,
+                        override=args.ide_title)
+                else:
+                    ide = locate_ide(args.ide_title, args.project)
             except LookupError:
                 if not args.launch:
                     raise

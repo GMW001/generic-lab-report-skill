@@ -1,5 +1,16 @@
 # 更新记录
 
+## 0.4.0（2026-12-26）
+
+- **通用 IDE profile 化**：新增 `ide_profile.py`；`gui-workflow` / `open_file` / `run_and_capture` / `probe_env` 的 IDE 启动参数、窗口匹配、Run 快捷键、窗口标题全部来自 profile：
+  - `ide_exe`、`open_method`（`launch_args` / `goto_file`）、`open_args`（`{project}` `{project_name}` `{file}` `{file_name}` 占位符）、`ide_title`、`run_hotkey`、`app_titles`、`wait_new_window`、`button_map`、`verified`；
+  - `gui-workflow` 不再有 PyCharm 默认 recipe，必须显式 `--profile`/`--recipe`；`open_file --profile`、`probe_env --profile` 同样通用；
+  - 非 PyCharm profile 缺少 `open_args` 会报错，不会静默套用 PyCharm 的 `<project> <file>` 参数；`verified:false` 给 warning。
+- 新增 `references/ide_profile.md`：字段表、三种打开方式、加新 IDE 的 7 步流程、当前配方验证矩阵；
+- 新增 `recipes/vscode_python_gui.example.json`（`verified:false`）与 `recipes/ide_profile.template.json`；PyCharm recipes 补 `ide_kind/ide_label/open_args/verified`。
+- 默认合成标签从“PyCharm”改为通用“IDE：代码 + 运行面板（实拍）”；`verify` / `close_window` / `next_actions` / `open_file` 文案改为 IDE 通用（PyCharm 仅作已验证示例）。
+- 离线测试 17 项通过（新增 PyCharm/VS Code profile 构建与校验）。
+
 ## 0.3.0（2026-12-26）
 
 基于实验5 v0.36 实机执行记录（30 min，其中 15 min 是失败重试/诊断）做效率优化：

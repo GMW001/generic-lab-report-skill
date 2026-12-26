@@ -102,11 +102,12 @@ python core/cli.py completion-check template.docx report_with_figs.docx contract
 
 > GUI 实拍采集与合成使用内置 `integrations/ide-run-capture` 子 skill（也可单独使用）；PyCharm 2023.2.1 仅提供未验证配方示例，须先 probe/冒烟。
 
-推荐先跑 v0.3.0 单命令编排（已有 PyCharm 窗口、按钮坐标已校准后）：
+推荐先跑单命令编排（IDE profile 驱动；任意 IDE；需已有 IDE 窗口、按钮坐标已校准；PyCharm 仅是已验证 profile）：
 
 ```bash
 python integrations/ide-run-capture/scripts/gui-workflow.py --project <项目> \
   --file <目标.py> --out-dir evidence/gui --python <python.exe> \
+  --profile integrations/ide-run-capture/recipes/pycharm_tk_gui.json \
   --app-title "<GUI窗口标题>" --interactions evidence/gui/interactions.json \
   --button-map evidence/gui/buttons.json
 python integrations/ide-run-capture/scripts/gui-workflow.py --finalize \

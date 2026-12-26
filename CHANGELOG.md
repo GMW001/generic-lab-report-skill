@@ -1,5 +1,13 @@
 # 更新记录
 
+## 0.38.0（2026-12-26）
+
+- **通用 IDE 接入**：内置 `ide-run-capture` 升 v0.4.0，新增 `ide_profile.py`；`gui-workflow` / `open_file` / `run_and_capture` / `probe_env` 的 IDE 可执行文件、打开参数、窗口匹配、Run 快捷键、app 窗口、按钮映射全部由 IDE profile 驱动。**PyCharm 只是已验证 profile，不是唯一支持对象**；VS Code 示例 `verified:false` 和通用模板随包提供。
+- `gui-workflow` 不再有 PyCharm 默认 recipe，必须显式 `--profile`（`--recipe` 兼容）；非 PyCharm profile 缺 `open_args` 会明确报错，不会静默套 PyCharm 参数；`verified:false` 给 warning。
+- 新增 `integrations/ide-run-capture/references/ide_profile.md`（字段表、三类打开方式、7 步接入新 IDE、验证矩阵）；`recipes/vscode_python_gui.example.json`、`ide_profile.template.json`；PyCharm recipes 补 `ide_kind/ide_label/open_args/verified`。
+- 通用文案修正：默认合成标签 `IDE：代码 + 运行面板（实拍）`；verify/close_window/next_actions/open_file 从 PyCharm 口径改为 IDE 通用口径（PyCharm 仅示例/已验证项）。
+- 报告 `figure_policy` / `ide_plus_gui` / evidence 门禁不依赖 IDE 种类；换 IDE 只需换 profile。报告测试 162 项、内置采集器测试 17 项通过。
+
 ## 0.37.0（2026-12-26）
 
 按 v0.36 实验5实机执行记录（30 min，其中 15 min 失败重试/诊断）做效率优化，内置采集器升 `ide-run-capture` v0.3.0：

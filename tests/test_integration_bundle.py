@@ -13,13 +13,16 @@ class IntegrationBundleTests(unittest.TestCase):
                     "scripts/probe_env.py", "scripts/run_and_capture.py",
                     "scripts/bundle_evidence.py", "scripts/verify.py",
                     "scripts/gui-workflow.py", "scripts/focus_window.py",
-                    "scripts/next_actions.py",
+                    "scripts/next_actions.py", "scripts/ide_profile.py",
                     "recipes/pycharm_tk_gui.json",
                     "recipes/pycharm_console.json",
+                    "recipes/vscode_python_gui.example.json",
+                    "recipes/ide_profile.template.json",
+                    "references/ide_profile.md",
                     "tests/test_ide_run_capture.py"):
             self.assertTrue((base / rel).is_file(), rel)
         self.assertEqual((base / "VERSION").read_text(encoding="ascii").strip(),
-                         "0.3.0")
+                         "0.4.0")
 
     def test_report_docs_use_bundled_relative_path_not_local_absolute_path(self):
         for rel in ("SKILL.md", "README.md", "docs/figure_evidence.md"):

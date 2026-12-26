@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""Probe the local Windows/PyCharm/Python/Tk environment for ide-run-capture.
+"""Probe the local Windows/IDE/Python/Tk environment for ide-run-capture.
 
 This does NOT touch the UI or send input.  Run it first, then in the Agent call
 ``cua.getCapabilities()`` separately (a CLI script cannot read CUA capabilities).
@@ -22,6 +22,7 @@ except Exception:
 
     def list_windows(title_contains=None, visible_only=True, include_empty=False):
         return []
+import ide_profile  # noqa: E402
 
 
 def _ide_candidates():
@@ -43,6 +44,8 @@ def _ide_candidates():
         if base:
             add(Path(base) / "JetBrains" / "PyCharm" / "bin" / "pycharm64.exe")
             add(Path(base) / "Programs" / "PyCharm" / "bin" / "pycharm64.exe")
+            add(Path(base) / "Programs" / "Microsoft VS Code" / "Code.exe")
+            add(Path(base) / "Microsoft VS Code" / "Code.exe")
     # Common custom install locations seen on Windows lab machines.
     import glob
     for pattern in (
@@ -51,6 +54,12 @@ def _ide_candidates():
         r"C:\Program Files\JetBrains\PyCharm*\bin\pycharm64.exe",
         r"C:\Program Files (x86)\JetBrains\PyCharm*\bin\pycharm64.exe",
         r"D:\Program Files\JetBrains\PyCharm*\bin\pycharm64.exe",
+        r"C:\Program Files\Microsoft VS Code\Code.exe",
+        r"C:\Program Files (x86)\Microsoft VS Code\Code.exe",
+        r"D:\Microsoft VS Code\Code.exe",
+        r"C:\Program Files\JetBrains\CLion*\bin\clion64.exe",
+        r"C:\Program Files (x86)\Dev-Cpp\devcpp.exe",
+        r"D:\Dev-Cpp\devcpp.exe",
     ):
         for hit in glob.glob(pattern):
             add(hit)
@@ -63,6 +72,15 @@ def _which_pycharm():
         if hit:
             return hit
     return None
+
+
+def _which_other_ides():
+    out = []
+    for name in ("code", "code.cmd", "clion64", "clion", "devcpp", "devcpp.exe"):
+        hit = shutil.which(name)
+        if hit and hit not in out:
+            out.append(hit)
+    return out
 
 
 def _probe_python(exe):
@@ -174,7 +192,7 @@ def _project_info(path):
     except OSError as exc:
         rec["warnings"].append("遍历项目失败：%s" % exc)
     if not rec["has_idea"]:
-        rec["warnings"].append("尚无 .idea；首次用 PyCharm 打开项目会生成它")
+            rec["warnings"].append("尚无 .idea；首次用 IDE 打开项目会生成它")
     if not rec["py_files"]:
         rec["warnings"].append("项目内没有 .py 文件")
     return rec
@@ -182,7 +200,8 @@ def _project_info(path):
 
 def main(argv=None):
     ap = argparse.ArgumentParser(description="ide-run-capture 环境探测（只读）")
-    ap.add_argument("--ide-exe", help="PyCharm 可执行文件路径；省略则尝试常见位置")
+    ap.add_argument("--ide-exe", help="IDE 可执行文件路径；省略则按 profile/常见位置探测")
+    ap.add_argument("--profile", help="IDE profile JSON（任意 IDE；PyCharm/VS Code 等）")
     ap.add_argument("--project", help="专用项目目录")
     ap.add_argument("--python", action="append", help="目标 Python 解释器（可重复）")
     ap.add_argument("--out", help="把 JSON 写入文件")
@@ -190,32 +209,61 @@ def main(argv=None):
 
     errors, warnings = [], []
     ide = {"found": False, "path": None, "candidates": [],
-           "source": None, "running_windows": []}
+           "source": None, "running_windows": [], "kind": None, "label": None,
+           "profile": args.profile}
+    profile = None
+    if args.profile:
+        try:
+            profile = ide_profile.load(args.profile)
+            perr, pwar = ide_profile.validate_profile(profile)
+            errors.extend(perr)
+            warnings.extend(pwar)
+            ide["kind"] = profile.get("ide_kind")
+            ide["label"] = profile.get("ide_label") or profile.get("ide_kind")
+        except Exception as exc:
+            errors.append("IDE profile 读取失败：%s" % exc)
+    profile_exe = profile.get("ide_exe") if profile else None
     if args.ide_exe:
         explicit = Path(args.ide_exe)
         if not explicit.is_file():
-            errors.append("指定的 PyCharm 可执行文件不存在：%s" % args.ide_exe)
+            errors.append("指定的 IDE 可执行文件不存在：%s" % args.ide_exe)
         else:
             ide.update({"found": True, "path": str(explicit.resolve()),
                         "candidates": [str(explicit.resolve())],
                         "source": "argument"})
+    elif profile_exe:
+        explicit = Path(profile_exe)
+        if not explicit.is_file():
+            errors.append("profile.ide_exe 不存在：%s" % profile_exe)
+        else:
+            ide.update({"found": True, "path": str(explicit.resolve()),
+                        "candidates": [str(explicit.resolve())],
+                        "source": "profile"})
     else:
         candidates = _ide_candidates()
         which = _which_pycharm()
         if which and Path(which) not in candidates:
             candidates.append(Path(which))
+        for hit in _which_other_ides():
+            if Path(hit) not in candidates:
+                candidates.append(Path(hit))
         ide["candidates"] = [str(x) for x in candidates]
         hit = next((x for x in candidates if x.is_file()), None)
         if hit:
             ide.update({"found": True, "path": str(hit.resolve()),
                         "source": "discovered"})
         else:
-            warnings.append("未自动找到 PyCharm；请传 --ide-exe 或设置 PYCHARM_EXE")
+            warnings.append("未自动找到 IDE；请传 --ide-exe / --profile，或设置 IDE_EXE")
 
     try:
+        if profile:
+            terms = ide_profile.title_hints(profile, args.project)
+        else:
+            terms = ["pycharm", "visual studio code", "clion", "dev-c++", "devcpp"]
         ide_windows = [w for w in list_windows(visible_only=True)
-                       if "pycharm" in (w.get("title") or "").lower()
-                       or "pycharm" in (w.get("class_name") or "").lower()]
+                       if any(t.lower() in (w.get("title") or "").lower()
+                              or t.lower() in (w.get("class_name") or "").lower()
+                              for t in terms)]
         ide["running_windows"] = [
             {k: w[k] for k in ("hwnd", "title", "pid", "class_name", "rect")}
             for w in ide_windows
@@ -233,7 +281,7 @@ def main(argv=None):
                 (tk_ok[0]["path"] if tk_ok else None))
     permission_probe = _probe_permission(probe_py)
     if not permission_probe["ok"]:
-        warnings.append("当前工具链启动 python -V 失败；PyCharm 子进程可能同样受限"
+        warnings.append("当前工具链启动 python -V 失败；IDE 子进程可能同样受限"
                         "（历史表现：Run exit code 5、无输出）。")
 
     project = _project_info(args.project)
@@ -261,7 +309,7 @@ def main(argv=None):
         "next_actions": (
             [{"action": "relaunch_ide_via_cua",
               "hint": "当前工具链启动 python 子进程失败：请用 CUA open_app 在独立桌面会话"
-                      "重启 PyCharm，不要从受限 agent shell 启动；否则 Run 可能 exit 5 无输出。"}]
+                      "重启 IDE，不要从受限 agent shell 启动；否则 Run 可能 exit 5 无输出。"}]
             if not permission_probe["ok"] else []),
     }
     text = json.dumps(rec, ensure_ascii=False, indent=2)

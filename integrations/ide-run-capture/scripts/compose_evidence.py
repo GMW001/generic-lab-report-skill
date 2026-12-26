@@ -80,9 +80,9 @@ def _panel(img, label, font, label_h=44, pad=14, border="#111827"):
 
 def main(argv=None):
     ap = argparse.ArgumentParser(description="裁剪/并排/标注 IDE 与真实 GUI 窗口证据图")
-    ap.add_argument("--ide-image", help="PyCharm 原始窗口截图")
+    ap.add_argument("--ide-image", help="IDE 原始窗口截图（代码+运行面板）")
     ap.add_argument("--app-image", help="真实 GUI 窗口原始截图")
-    ap.add_argument("--ide-label", default="PyCharm：代码 + Run 面板（实拍）")
+    ap.add_argument("--ide-label", default="IDE：代码 + 运行面板（实拍）")
     ap.add_argument("--app-label", default="真实 GUI 运行窗口（实拍）")
     ap.add_argument("--ide-crop", help="x,y,w,h；裁掉无关区域")
     ap.add_argument("--app-crop", help="x,y,w,h")
