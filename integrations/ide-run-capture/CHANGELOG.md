@@ -1,5 +1,11 @@
 # 更新记录
 
+## 0.4.1（2026-12-26）
+
+- **Electron IDE 启动环境修复（VS Code 本机冒烟发现）**：DSH/agent shell 可能带有 `ELECTRON_RUN_AS_NODE=1`；VS Code/Cursor 等继承后会以 Node 启动（`bad option: --reuse-window` / `Cannot find module`）。`ide_profile.launch_env()` 在启动 GUI IDE 前清除 `ELECTRON_RUN_AS_NODE / ELECTRON_NO_ASAR / VSCODE_DEV`，`open_file` 的 launch/CLI 打开路径均使用；`probe_env` 会检测并 warning + `unset_electron_node_mode`。
+- `probe_env --profile` 不再对非 PyCharm 项目输出 `.idea` 警告；`probe_env` 的 `next_actions` 拆出构建，兼容 ELECTRON 模式提示。
+- 离线测试 18 项通过（新增 `launch_env` 清除 Electron Node 模式测试）；VS Code 本机冒烟：真实 `Code.exe` 路径/版本 1.127.0、Python 扩展、profile probe/dry-run 通过；当前 DSH 会话内启动 Electron 仍受 `mojo ... Check failed: 拒绝访问` 环境限制，`vscode_python_gui.example.json` 保持 `verified:false`，待桌面手动启动 VS Code 后继续。
+
 ## 0.4.0（2026-12-26）
 
 - **通用 IDE profile 化**：新增 `ide_profile.py`；`gui-workflow` / `open_file` / `run_and_capture` / `probe_env` 的 IDE 启动参数、窗口匹配、Run 快捷键、窗口标题全部来自 profile：

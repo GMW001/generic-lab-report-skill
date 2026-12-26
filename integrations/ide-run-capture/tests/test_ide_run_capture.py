@@ -440,6 +440,16 @@ class ProbeAndPlanTests(unittest.TestCase):
             ide_profile.build_open_command(
                 {"ide_kind": "clion", "name": "clion"}, "clion64.exe", project, file)
 
+    def test_launch_env_strips_electron_node_mode(self):
+        import os
+        env = ide_profile.launch_env({
+            "ELECTRON_RUN_AS_NODE": "1", "PATH": os.environ.get("PATH", ""),
+            "VSCODE_DEV": "1",
+        })
+        self.assertNotIn("ELECTRON_RUN_AS_NODE", env)
+        self.assertNotIn("VSCODE_DEV", env)
+        self.assertIn("PATH", env)
+
 
 if __name__ == "__main__":
     unittest.main()

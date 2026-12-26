@@ -1,4 +1,4 @@
-# ide-run-capture（v0.4.0）
+# ide-run-capture（v0.4.1）
 
 独立通用 skill：**在 Windows 的任意 IDE 中真实运行程序并采集可核查的实拍证据**。它把「CUA 窗口操作 + 可复用 IDE profile/recipe + 外部校验」沉淀为可复用流程，不依赖报告模板，也不把课程/实验章节写死。**PyCharm 是已验证的一个 profile，不是唯一支持对象**；VS Code 等通过 profile 接入（示例 `verified:false`）。
 
@@ -58,6 +58,8 @@ python scripts/gui-workflow.py --finalize --out-dir evidence\calculator `
 
 **换 IDE = 换 `--profile`**：复制 `recipes/ide_profile.template.json` 填 `ide_exe/open_args/ide_title/run_hotkey/app_titles`；`references/ide_profile.md` 有 VS Code/CLion 等接入说明。`gui-workflow` 不再有 PyCharm 默认 profile，必须显式传 `--profile`/`--recipe`。用 `--dry-run` 先看计划；`verified:false` 的 profile 先做小步冒烟。
 
+> **VS Code 本机冒烟（2026-12-26，v0.4.1）**：真实路径 `D:\C\Microsoft VS Code\Code.exe`（1.127.0）、Python 扩展与 Python 3.13 均确认；profile `probe_env`/`--dry-run` 通过。发现 DSH shell 继承 `ELECTRON_RUN_AS_NODE=1` 会让 Electron IDE 变成 Node（已由 `launch_env` 清除）。当前 DSH 会话内启动 Electron 仍报 `mojo ... 拒绝访问`，需要从桌面正常启动 VS Code 并打开专用项目后继续；`recipes/vscode_python_gui.example.json` 因此仍是 `verified:false`。
+
 ### 手动分步（CUA 主路径/排障）
 
 ```powershell
@@ -112,7 +114,7 @@ python -m unittest discover -s tests -v
 
 ### 当前验证状态
 
-- **离线测试**：`tests/` 17 项通过（合成图、SHA、manifest 通过/拒绝分支、probe_env、recipe dry-run、hotkey 解析、DPI 局部黑边 bbox 检测、evidence bundle/review 门禁、next_actions、gui-workflow dry-run/finalize、click 解析、状态自动合并、profile 通用性）。
+- **离线测试**：`tests/` 18 项通过（合成图、SHA、manifest 通过/拒绝分支、probe_env、recipe dry-run、hotkey 解析、DPI 局部黑边 bbox 检测、evidence bundle/review 门禁、next_actions、gui-workflow dry-run/finalize、click 解析、状态自动合并、profile 通用性、Electron 环境清理）。
 - **真实操作经验**：来自 2026-12-26 的 PyCharm 2026.2.1 / Tk 8.6 实机实验（CUA 窗口操作 + Tab/Space + Window.Close + 实拍 + 退出码 + 清理），细节见 `references/pycharm_windows.md`。
 - **本轮整理为独立包时没有重新启动 PyCharm 跑脚本实机端到端**（遵循 CUA 优先，不在无人授权时用脚本发 UI 输入）；`open_file.py` / `run_and_capture.py` 的按键路径属于按已验证 CUA 步骤实现的 Win32 后备，**首次在目标机器使用前请做一次小规模冒烟并核对原始截图**。`compose_evidence.py` / `verify.py` / `probe_env.py` / `--dry-run` 已离线验证。
 

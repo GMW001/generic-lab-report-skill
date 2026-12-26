@@ -48,7 +48,8 @@ def launch_project(ide_exe, project, term=None, timeout=60.0):
     if not Path(project).is_dir():
         raise FileNotFoundError("项目目录不存在：%s" % project)
     term = term or Path(project).name
-    proc = subprocess.Popen([str(ide_exe), project], cwd=project)
+    proc = subprocess.Popen([str(ide_exe), project], cwd=project,
+                            env=ide_profile.launch_env())
     wins = win_ui.wait_for_window(term, timeout=timeout)
     if not wins:
         raise RuntimeError(
@@ -83,8 +84,8 @@ def open_file_via_cli(ide_exe, project, filename, timeout=25.0,
             ide_profile.expand(a, project_path, file_path) for a in open_args]
     else:
         command = [str(ide_exe), str(project_path), str(file_path)]
-    proc = subprocess.Popen(command,
-                            cwd=str(project_path))
+    proc = subprocess.Popen(command, cwd=str(project_path),
+                            env=ide_profile.launch_env())
     opened = win_ui.wait_for_condition(
         lambda: next((w for w in win_ui.find_windows(filename)), None), timeout=timeout)
     if not opened:

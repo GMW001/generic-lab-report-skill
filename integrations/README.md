@@ -1,6 +1,6 @@
 # 内置子 skill
 
-## `ide-run-capture`（v0.4.0）
+## `ide-run-capture`（v0.4.1）
 
 GUI 程序（Tkinter/Qt/WinForms 等）的真实运行与可核查实拍采集器，随 `lab-report-skill` 一起分发；仍可单独复制/安装使用。
 
@@ -12,7 +12,7 @@ GUI 程序（Tkinter/Qt/WinForms 等）的真实运行与可核查实拍采集�
   2. 报告 `figure_policy.layout=ide_plus_gui` + `embed-figures` 按 slot 嵌图；
   3. 报告 `completion-check --evidence evidence/index.json` 核对媒体 SHA、图数/顺序、layout、源码绑定。
 
-来源：同工作区独立 `ide-run-capture/` 仓库（v0.4.0）；两边保持同步。独立仓库未建远端时，这个内置副本就是报告分发包中的随包版本。
+来源：同工作区独立 `ide-run-capture/` 仓库（v0.4.1）；两边保持同步。独立仓库未建远端时，这个内置副本就是报告分发包中的随包版本。
 
 **通用接入**：换 IDE 只换 `--profile`（`ide_exe`、`open_args`、`ide_title`、`run_hotkey`、`app_titles`、`button_map`、`verified`）；字段与步骤见 `ide-run-capture/references/ide_profile.md`。报告层（figure_policy/evidence）不依赖 IDE 种类。
 

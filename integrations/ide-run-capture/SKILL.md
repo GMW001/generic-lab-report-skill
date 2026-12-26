@@ -1,7 +1,7 @@
 ---
 name: ide-run-capture
 description: 在 Windows 的任意 IDE/编辑器中真实 Run 程序并采集可核查的实拍证据（IDE profile 驱动；PyCharm 2026.2.1 已实机验证，VS Code 等提供未验证 profile 示例）：开项目/文件、Run 快捷键、窗口匹配、鼠标/键盘交互、Tkinter 等 GUI 窗口真实操作、原始截图、带“实拍/合成”标注的合成图、退出码与按钮级回归、SHA-256 manifest 校验。用于需要证明“代码确实在 IDE 里跑过、GUI 真的操作过”或 IDE 运行截图/程序运行证据时；不用于伪造/占位/仅静态代码截图。
-version: "0.4.0"
+version: "0.4.1"
 license: MIT
 ---
 
@@ -10,6 +10,8 @@ license: MIT
 **定位**：独立于报告生成/排版 skill 的通用「运行—观察—实拍—校验」能力。输入是 **IDE + 专用项目目录 + 目标文件 + 程序类型（console / GUI）**；输出是原始窗口截图、带标注合成图、`run.json` 与 `verify.py` 报告。
 
 已验证环境：Windows 11、PyCharm **2026.2.1**、Python 3.10.20 / Tk 8.6。**PyCharm 只是一个 profile**：任意 IDE 都通过 IDE profile 接入（`ide_exe` / `open_args` / `ide_title` / `run_hotkey` / `app_titles` / `button_map`）；VS Code 等示例配方是 `verified:false`，未实机验证前不得声称已通过。完整字段见 `references/ide_profile.md`。
+
+> **Electron IDE（VS Code/Cursor 等）**：agent/DSH shell 可能带 `ELECTRON_RUN_AS_NODE=1`，直接启动会变 Node（`bad option` / `Cannot find module`）。`open_file`/`gui-workflow` 的 `launch_env` 会清除该变量；`probe_env` 也会检测 warning。当前 DSH 会话中 Electron 子进程仍可能被沙箱拒绝（`mojo ... 拒绝访问`）；此时请从桌面正常启动 VS Code 并打开项目，再跑 `gui-workflow`，不要标 `verified:true`。
 
 > **CUA 优先 / 权限边界**：在带 computer-use/CUA 的运行环境（如 DeepSeek Harness）中，**所有 UI 观察、聚焦、按键与截图都按 computer-use 规则走 CUA**；不要用本 skill 的 Win32 脚本去绕过 `systemInput=false`、`sessionLocked`、权限拒绝或用户拒绝。脚本用于没有 CUA 的本地自动化、或用户明确允许你在本机运行脚本的场景；使用前确认桌面已解锁、脚本与 IDE 同权限，并告知用户。CUA 报 `systemInput` 不可用时，不要改用脚本偷偷发系统输入。
 

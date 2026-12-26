@@ -1,5 +1,12 @@
 # 更新记录
 
+## 0.38.1（2026-12-26）
+
+- 修复 Electron IDE（VS Code/Cursor）启动环境：DSH/agent shell 继承的 `ELECTRON_RUN_AS_NODE=1` 会让 VS Code 以 Node 运行（`bad option` / `Cannot find module`）；`ide_profile.launch_env()` 在启动 GUI IDE 前清除该变量，`open_file` 的全部启动路径使用；`probe_env` 检测并给 `unset_electron_node_mode`。
+- `probe_env --profile` 对非 PyCharm 项目不再误报 `.idea` 缺失。
+- 本机 VS Code 1.127.0（`D:\C\Microsoft VS Code\Code.exe`、Python 扩展、Python 3.13）已确认并跑通 profile probe/dry-run；当前 DSH 会话内 Electron 子进程仍受沙箱限制（`mojo ... 拒绝访问`），VS Code profile 保持 `verified:false`，待从桌面正常启动 VS Code 后完成实机冒烟。
+- 内置采集器测试 18 项、报告测试 162 项通过。
+
 ## 0.38.0（2026-12-26）
 
 - **通用 IDE 接入**：内置 `ide-run-capture` 升 v0.4.0，新增 `ide_profile.py`；`gui-workflow` / `open_file` / `run_and_capture` / `probe_env` 的 IDE 可执行文件、打开参数、窗口匹配、Run 快捷键、app 窗口、按钮映射全部由 IDE profile 驱动。**PyCharm 只是已验证 profile，不是唯一支持对象**；VS Code 示例 `verified:false` 和通用模板随包提供。

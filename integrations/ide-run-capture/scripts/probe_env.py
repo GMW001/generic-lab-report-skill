@@ -176,7 +176,7 @@ def _python_candidates(args):
     return out
 
 
-def _project_info(path):
+def _project_info(path, ide_kind=None):
     if not path:
         return None
     p = Path(path)
@@ -191,8 +191,8 @@ def _project_info(path):
                                   if x.is_file())[:50]
     except OSError as exc:
         rec["warnings"].append("遍历项目失败：%s" % exc)
-    if not rec["has_idea"]:
-            rec["warnings"].append("尚无 .idea；首次用 IDE 打开项目会生成它")
+    if not rec["has_idea"] and (ide_kind in (None, "", "pycharm")):
+        rec["warnings"].append("尚无 .idea；首次用 IDE 打开项目会生成它")
     if not rec["py_files"]:
         rec["warnings"].append("项目内没有 .py 文件")
     return rec
@@ -212,6 +212,7 @@ def main(argv=None):
            "source": None, "running_windows": [], "kind": None, "label": None,
            "profile": args.profile}
     profile = None
+    ide_kind = None
     if args.profile:
         try:
             profile = ide_profile.load(args.profile)
@@ -220,6 +221,7 @@ def main(argv=None):
             warnings.extend(pwar)
             ide["kind"] = profile.get("ide_kind")
             ide["label"] = profile.get("ide_label") or profile.get("ide_kind")
+            ide_kind = ide["kind"]
         except Exception as exc:
             errors.append("IDE profile 读取失败：%s" % exc)
     profile_exe = profile.get("ide_exe") if profile else None
@@ -284,13 +286,32 @@ def main(argv=None):
         warnings.append("当前工具链启动 python -V 失败；IDE 子进程可能同样受限"
                         "（历史表现：Run exit code 5、无输出）。")
 
-    project = _project_info(args.project)
+    electron_mode = os.environ.get("ELECTRON_RUN_AS_NODE") == "1"
+    if electron_mode:
+        warnings.append(
+            "当前环境设置了 ELECTRON_RUN_AS_NODE=1：VS Code/Cursor 等 Electron IDE 若直接继承"
+            "该变量会以 Node 方式启动（bad option / Cannot find module）。"
+            "本 skill 的 launch_env 会在启动 IDE 时清除它；手工启动请先取消该变量。")
+
+    project = _project_info(args.project, ide_kind=ide_kind)
     if args.project and not project["exists"]:
         errors.append("项目目录不存在：%s" % args.project)
     if project:
         warnings.extend(project.get("warnings", []))
         if not project["exists"] or not project.get("py_files"):
             errors.append("项目目录不可用或无 .py 文件")
+
+    next_actions = []
+    if not permission_probe["ok"]:
+        next_actions.append({
+            "action": "relaunch_ide_via_cua",
+            "hint": "当前工具链启动 python 子进程失败：请用 CUA open_app 在独立桌面会话"
+                    "重启 IDE，不要从受限 agent shell 启动；否则 Run 可能 exit 5 无输出。"})
+    if electron_mode:
+        next_actions.append({
+            "action": "unset_electron_node_mode",
+            "hint": "当前进程有 ELECTRON_RUN_AS_NODE=1；启动 VS Code 等 Electron IDE 前清除它，"
+                    "或使用本 skill 的 open_file/gui-workflow（launch_env 已自动清理）。"})
 
     rec = {
         "schema_version": 1,
@@ -306,11 +327,8 @@ def main(argv=None):
         "ok": not errors,
         "recommended_python": (tk_ok[0]["path"] if tk_ok else None),
         "permission_probe": permission_probe,
-        "next_actions": (
-            [{"action": "relaunch_ide_via_cua",
-              "hint": "当前工具链启动 python 子进程失败：请用 CUA open_app 在独立桌面会话"
-                      "重启 IDE，不要从受限 agent shell 启动；否则 Run 可能 exit 5 无输出。"}]
-            if not permission_probe["ok"] else []),
+        "electron_node_mode_detected": electron_mode,
+        "next_actions": next_actions,
     }
     text = json.dumps(rec, ensure_ascii=False, indent=2)
     if args.out:

@@ -22,7 +22,7 @@ class IntegrationBundleTests(unittest.TestCase):
                     "tests/test_ide_run_capture.py"):
             self.assertTrue((base / rel).is_file(), rel)
         self.assertEqual((base / "VERSION").read_text(encoding="ascii").strip(),
-                         "0.4.0")
+                         "0.4.1")
 
     def test_report_docs_use_bundled_relative_path_not_local_absolute_path(self):
         for rel in ("SKILL.md", "README.md", "docs/figure_evidence.md"):

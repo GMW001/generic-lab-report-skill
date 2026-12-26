@@ -57,6 +57,7 @@
 - **GUI 结果窗口**：`app_titles` 优先；没有固定标题时 `wait_new_window` 可能误匹配桌面弹窗（CBS 错误、通知等）；一旦误匹配，填真实标题或加 `--app-title`。
 - **按钮映射**：`button_map` 不是跨机器通用常量；根据目标窗口的实拍和 DPI 校准；键盘输入到 Tk Entry 失败时优先真实鼠标点击控件，并用单次点击后 SHA 变化验证。
 - **权限链**：如果 IDE 是从受限 agent shell 启动的，Run 可能 `exit code 5 / Permission denied`；用 CUA `open_app` 独立桌面会话启动/重启 IDE。`probe_env.py --profile ... --python <目标解释器>` 会输出 `permission_probe`。
+- **Electron IDE（VS Code/Cursor 等）环境变量**：agent/DSH shell 可能继承 `ELECTRON_RUN_AS_NODE=1`；直接启动 Electron IDE 会被当 Node（`bad option: --reuse-window` / `Cannot find module`）。`open_file` / `gui-workflow` 的 `launch_env()` 会清除 `ELECTRON_RUN_AS_NODE / ELECTRON_NO_ASAR / VSCODE_DEV`；`probe_env` 检测到会 warning 并给 `unset_electron_node_mode`。若当前 DSH 会话的沙箱仍拒绝 Electron 子进程（例如 `mojo ... Check failed: 拒绝访问`），从桌面正常启动 VS Code 并打开项目，再运行 `gui-workflow`；不要据此声称 profile 已验证。
 - **验证边界**：`verified:true` 只代表该 profile 在对应 IDE/版本上做过实机冒烟；`verified:false` 只能 dry-run/小步骤试探，不得说已支持。
 
 ## 加一个新 IDE 的流程
@@ -76,5 +77,5 @@
 | `pycharm_console.json` | PyCharm 2026.2.1 | 实机验证（控制台 `single_window`） |
 | `pycharm_tk_gui.json` | PyCharm 2026.2.1 | 实机验证（Tk Canvas/Turtle/计算器） |
 | `pycharm_community_2023_2.example.json` | PyCharm Community 2023.2.1 | `verified:false`；记录中人工能跑，但完整脚本链路需目标机冒烟 |
-| `vscode_python_gui.example.json` | VS Code | `verified:false`；仅通用 profile 示例 |
+| `vscode_python_gui.example.json` | VS Code 1.127.0 | `verified:false`；本机真实路径/扩展/probe/dry-run 已确认，但 DSH 会话启动受 Electron 权限限制，待桌面手动启动后完成全链路 |
 | `ide_profile.template.json` | 任意 IDE | 模板，不是可运行配方 |

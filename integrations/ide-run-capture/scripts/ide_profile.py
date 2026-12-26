@@ -24,6 +24,20 @@ import os
 from pathlib import Path
 
 
+def launch_env(base=None):
+    """Environment for launching GUI IDEs.
+
+    Agent/DSH shells may export ``ELECTRON_RUN_AS_NODE=1`` (VS Code's own
+    bin/code.cmd sets it for its CLI).  Inheriting it makes VS Code/Cursor etc.
+    start as plain Node ("bad option", "Cannot find module"), so strip it for
+    GUI launches.  This is generic for all Electron IDEs.
+    """
+    env = dict(os.environ if base is None else base)
+    for key in ("ELECTRON_RUN_AS_NODE", "ELECTRON_NO_ASAR", "VSCODE_DEV"):
+        env.pop(key, None)
+    return env
+
+
 def load(path):
     obj = json.loads(Path(path).read_text(encoding="utf-8-sig"))
     if not isinstance(obj, dict):

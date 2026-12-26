@@ -20,6 +20,7 @@
   "button_map": {},
   "notes": [
     "VS Code 的 Python 运行快捷键/是否复用窗口取决于版本与 keymap，必须实机确认；未确认前不要标 verified。",
+    "若 agent shell 有 ELECTRON_RUN_AS_NODE=1，Electron IDE 会以 Node 启动；使用 open_file/gui-workflow（launch_env 自动清理）或先取消该变量。",
     "Windows 上 code.cmd 是启动器；若现有 VS Code 窗口不在同一桌面会话，--reuse-window 可能新开窗口。",
     "未指定 app_titles 时 workflow 用 wait_new_window 找第一个新非 IDE 窗口；若误匹配桌面弹窗，请填真实 GUI 标题。",
     "GUI 结果在独立窗口时仍需 raw_ide（代码+终/运行面板）+ raw_app（真实 GUI）合成 ide_plus_gui，不是 single_window。"
