@@ -1,0 +1,103 @@
+# 图形槽（figure_policy）与证据门禁
+
+适用：`figure_slots` 部分（如“实验结果”= 题号 + 真实运行截图，不写长段说明文字）。
+
+## 1. part 契约
+
+```json
+{
+  "id": "part_018",
+  "content_kind": "figure_slots",
+  "figure_policy": {
+    "kind": "screenshots",
+    "required": true,
+    "allow_prose": false,
+    "layout": "ide_plus_gui",
+    "items": [
+      {"slot": "1.", "caption": "Canvas 四种图形"},
+      {"slot": "2.", "caption": "Turtle 五角星"},
+      {"slot": "3.", "caption": "计算器四则运算"},
+      {"slot": "4.", "caption": "计算器回退/清空/除零"}
+    ],
+    "reference": {
+      "source": "《可视化程序设计》实验1 PDF 第2-3页",
+      "note": "1.-4. 题号，各题号下直接放 PyCharm 同窗运行截图，无描述文字"
+    },
+    "source_part_ids": ["part_014"]
+  }
+}
+```
+
+设置命令：
+
+```bash
+python core/cli.py part-set draft.json --id part_018 \
+  --content-kind figure_slots --figure-labels "1.,2.,3.,4." \
+  --figure-layout ide_plus_gui \
+  --reference-note "实验1 PDF：题号+同窗截图，无描述文字" \
+  --source-part-ids part_014
+```
+
+## 2. sample / content
+
+```json
+{"part_018": ["1.", "2.", "3.", "4."]}
+```
+
+或 `{"part_018": {"items": [{"slot": "1."}, ...]}}`。  
+`allow_prose=false` 时只允许题号 + 短图注（默认上限 30 字）；长段效果描述会被 `audit-content` / `submit_sample` / `completion-check` 拒绝。图形型 part 不再按 `prompt_aspects` 强迫写文字。
+
+## 3. evidence index（由 `ide-run-capture/scripts/bundle_evidence.py` 生成）
+
+```json
+{
+  "schema_version": 2,
+  "kind": "gui",
+  "run_id": "vis5-calc",
+  "layout": "ide_plus_gui",
+  "source_files": [{"path": "evidence/source/exp5_calculator.py", "sha256": "..."}],
+  "figures": [
+    {
+      "slot": "1.", "part_id": "part_018", "task": "1", "run_id": "vis5-calc",
+      "layout": "ide_plus_gui",
+      "composite": {"path": "fig1.png", "sha256": "..."},
+      "raw_ide": {"path": "raw_ide_1.png", "sha256": "..."},
+      "raw_app": {"path": "raw_app_1.png", "sha256": "..."},
+      "exit_code": 0, "exit_code_observed": true,
+      "interactions": [{"step": "Tab+Space 操作", "pass": true, "evidence": "raw_app_1.png"}],
+      "visual_review": {"reviewed": true, "code_visible": true, "gui_visible": true}
+    }
+  ],
+  "cleanup": {"temp_files_removed": true, "user_files_restored": true}
+}
+```
+
+## 4. figures_map（`embed-figures --map`）
+
+```json
+[
+  {"slot": "1.", "image": "evidence/gui/fig1.png", "caption": "Canvas 四种图形"},
+  {"slot": "2.", "image": "evidence/gui/fig2.png", "caption": "Turtle 五角星"}
+]
+```
+
+## 5. 最终门禁
+
+```bash
+python core/cli.py embed-figures --docx report.docx --contract contract_with_parts.json \
+  --part part_018 --map figures_map.json --out report_with_figs.docx
+python core/cli.py completion-check template.docx report_with_figs.docx contract_with_parts.json \
+  --content content.json --draft draft.json \
+  --evidence evidence/index.json --out completion_report.json
+```
+
+`completion-check` 必须 exit 0 且 `ok=true`。它核对：
+
+- `figure_policy` 形态（题号/短图注、禁止长文）；
+- `layout=ide_plus_gui` 与 `screenshot_mode` 一致（GUI 拒绝 `single_window`/`overlay`）；
+- evidence 的 raw_ide/raw_app/composite、exit_code/observed、interactions、visual_review、cleanup；
+- **docx 新增媒体的 SHA-256、数量、顺序与 evidence composite 一致**（1×1 PNG、错图、复用图、图数不符都失败）；
+- 附录源码与 `source_files` SHA/归一化文本一致；
+- 仅有 `visual_count` 的旧方式不再足以宣称完成；旧档案缺 figure_policy 会 warning（strict 失败）。
+
+> GUI 实拍采集与合成使用独立 `ide-run-capture` skill；PyCharm 2023.2.1 仅提供未验证配方示例，须先 probe/冒烟。
