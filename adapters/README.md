@@ -24,7 +24,10 @@
   `overlay`（默认推荐）时 `windows[0]` 是程序界面底图，`windows[1]` 是运行结果浮窗，
   结果窗口直接覆盖在底图上、不拼接；可用 `overlay_anchor`（默认 `top-right`）、
   `overlay_margin`（默认 24px）或 `overlay_position:[x,y]` 调整位置。
-  `horizontal` / `vertical` 才用 `gap_px` 拼接并支持背景色。
+  `horizontal` / `vertical` 才用 `gap_px` 拼接并支持背景色。`horizontal`
+  （并排截图）默认 `fit=height`：把较高窗口等比缩到较矮窗口高度，避免白底补空；
+  若要保持文字原始像素，用 `fit=crop`（按较矮高度从顶部裁切，可能裁掉长代码）；
+  `fit=none` 恢复旧行为；`fit_height` 可指定共同高度。
 - 其余字段与完整示例见 `../SKILL.md`。
 
 ## 用户侧 Agent 的适配步骤

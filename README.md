@@ -1,6 +1,6 @@
 # 通用实验报告生成 Skill（generic-lab-report-skill）
 
-通用实验报告生成 Skill 的新仓库（v0.30.0 原型）。
+通用实验报告生成 Skill 的新仓库（v0.31.0 原型）。
 
 目标：不再绑定数据结构课程。AI 从用户上传的模板学习版式、可填部分、字体行距、截图/流程图选项和少量正式表达偏好，保存到用户本地档案；后续同一模板直接复用。学术风格固定，个人文风弱化；只在与其他人的报告比较时做防雷同检查。
 
@@ -33,6 +33,7 @@
 - Agent 可自适配的 UI 动作：配方新增 `actions[]` —— `focus`（按标题/hwnd 聚焦）、`hotkey`（如 `["shift","f10"]` / `"shift+f10"`，Windows `keybd_event`）、`sleep`、`wait_window`、`wait_file`；用户侧 Agent 可生成自己的 PyCharm/IDE 配方，无需改核心代码。示例与适配步骤见 `adapters/README.md`、`adapters/pycharm.example.json`；**已于 PyCharm 2026.2.1 实机验证**，记录与截图见 `adapters/PYCHARM_E2E.md`、`adapters/pycharm_e2e_acceptance.png`（并修复了 150% DPI 抓屏坐标、聚焦时误还原最大化窗口、`screenshot-list` 无 `--out` 崩溃）；
 - 截图方式选择：`screenshot_mode` 设置改为 5 种（`overlay` 叠窗截图 / `single_window` 单窗截图 / `side_by_side` 并排截图 / `full_screen` 整屏截图 / `existing_file` 已有截图直接插入）；CLI `screenshot-choices` 输出五种选项；模板含截图要求时 `create_draft` 自动生成选择问题，**默认推荐叠窗截图**（运行结果窗口覆盖在程序界面上，不拼接）；答案自动写入设置并进入档案 `assets_options.screenshot_mode`；`plan_assets` 在截图开启但方式未选时返回 `needs_mode`，选 `existing_file` 且无文件时返回 `needs_screenshot_file`；
 - 叠窗截图（默认推荐）：`screenshot_mode=overlay`，recipe 的 `windows[0]` 是程序界面底图，`windows[1]` 是运行结果浮窗，`layout=overlay` 把结果窗口直接覆盖到底图上；默认放在右上角（`overlay_anchor` 可选 top-left/top-center/top-right/center/bottom-left/bottom-center/bottom-right，`overlay_margin` 默认 24px），可用 `overlay_position:[x,y]` 指定底图像素坐标；`screenshot-apply --mode overlay` 会把两窗 recipe 自动切到 overlay 布局；`overlay` 不是拼接，输出尺寸等于程序界面窗口；
+- 并排截图等高适配：`side_by_side` 走 `layout=horizontal` 时，默认 `fit=height` 把较高窗口等比缩到较矮窗口的高度，避免旧版“较矮窗口下方补白底”的难看空白；`fit=crop` 改为按较矮窗口高度从顶部裁切（保持 1:1 像素、可能裁掉长代码）；`fit=none` 恢复旧行为；`fit_height` 可指定共同高度（`height` 模式可放大/缩小）。输出返回 `fit`（mode/target_height/各窗 original 与 scale/cropped_bottom）；默认 `fit=height` 不需要额外配置；
 - 统一截图流程：`core/screenshot_apply.py` 的 `apply_screenshot` / CLI `screenshot-apply` 根据 `screenshot_mode`（或 `--draft` 中的选择）自动完成 capture/已有图校验 → `embed_pngs`；`overlay` 与 `side_by_side` 要求 2 窗配方、`single_window` 要求 1 窗配方、`full_screen` 直接整屏、`existing_file` 用 `--image`；可用 `--image-out` / `--out` 指定 PNG 与 docx；
 - 截图模式补问：`ensure_screenshot_mode_question(draft)` / CLI `screenshot-mode-question draft.json`：只要 `screenshot=auto` 且 `screenshot_mode=unset`，就幂等添加（或复用）一道截图方式确认题；`create_draft` 自动调用；模板检测还包含“截屏”关键词；
 - 通用 PNG 嵌入：`core/image_embed.py` 的 `embed_pngs` / CLI `embed-png` 支持 `table_cell`（含嵌套表格内层单元格）、`body_paragraph`（作为内嵌图追加到该段并用同段换行加题注，保持段落 locator 稳定）、`textbox`、`content_control`；自动分配媒体名/image id/关系 id，补 `word/media/*`、document.xml.rels 与 Content_Types；`--caption` / `--caption-number` 可生成 `图 N  文字` 居中题注（表格/文本框/控件为独立题注段，正文为同段换行），题注号默认取文档已有最大“图 N”+1；不传 `--out` 时原子写回；
@@ -168,7 +169,7 @@ python -m unittest discover -s tests -v
 
 `screenshot-recipe` 是通用多窗口方案：在 JSON 里列 1～N 个窗口（按唯一标题片段或 hwnd，可裁剪），指定 horizontal/vertical 拼接即可，适用于 VS Code、Dev-C++、Visual Studio 等任何可见窗口。它可通过顶层 `launch[]` 启动任意配置好的编辑器/控制台命令并等待窗口（不是内置某个 IDE 的适配器），也可以只抓已经打开的窗口；`method=auto` 在 PrintWindow 疑似黑屏时回退到 screen（会临时把目标窗口带到前台）。示例见 SKILL.md。
 
-截图前先让用户选择 `screenshot_mode`：叠窗截图 / 单窗截图 / 并排截图 / 整屏截图 / 已有截图直接插入；可用 `screenshot-choices` 展示五项，用 `set-setting --key screenshot_mode --value ...` 写入。**默认推荐叠窗截图（`overlay`）**：程序界面整窗作底图，运行结果窗口直接覆盖在上面，不拼接；两窗 recipe 的 `windows[0]` 放程序界面、`windows[1]` 放结果窗口，`layout=overlay`，默认右上角，可用 `overlay_anchor` / `overlay_margin` / `overlay_position` 调整。只要 screenshot 已开启而方式未选（不管是模板检测还是用户后来手动开启），就调用 `screenshot-mode-question draft.json` 补上确认题（幂等）。之后用 `screenshot-apply` 自动按选择完成抓取/取图、PNG 校验与嵌入。
+截图前先让用户选择 `screenshot_mode`：叠窗截图 / 单窗截图 / 并排截图 / 整屏截图 / 已有截图直接插入；可用 `screenshot-choices` 展示五项，用 `set-setting --key screenshot_mode --value ...` 写入。**默认推荐叠窗截图（`overlay`）**：程序界面整窗作底图，运行结果窗口直接覆盖在上面，不拼接；两窗 recipe 的 `windows[0]` 放程序界面、`windows[1]` 放结果窗口，`layout=overlay`，默认右上角，可用 `overlay_anchor` / `overlay_margin` / `overlay_position` 调整。若选择 `side_by_side`，默认 `fit=height` 会等高适配：较高窗口等比缩到较矮窗口高度，不会再有白底补空；需要像素不缩放时用 `fit=crop`（按较矮高度从顶部裁切），旧行为用 `fit=none`。只要 screenshot 已开启而方式未选（不管是模板检测还是用户后来手动开启），就调用 `screenshot-mode-question draft.json` 补上确认题（幂等）。之后用 `screenshot-apply` 自动按选择完成抓取/取图、PNG 校验与嵌入。
 
 `embed-png` 把 PNG 追加到 `table_cell`（含嵌套表格内层单元格）、`textbox`、`content_control` 或 `body_paragraph`；可多次 `--image`。表格/文本框/内容控件会追加独立图片段，正文段落则以内嵌图追加到该段并用同段换行放题注（这样不会改变后续段落 locator）。`--caption` 可给每张图加 `图 N  文字` 题注，`--caption-number` 可指定起始图号，省略时取文档已有“图 N”最大号+1。正文题注不是独立段落；`embed_flowchart` 仍是 table_cell 专用。
 

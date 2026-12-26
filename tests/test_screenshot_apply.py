@@ -110,6 +110,38 @@ class ScreenshotApplyTests(unittest.TestCase):
         finally:
             root.destroy()
 
+    def test_side_by_side_mode_uses_default_height_fit(self):
+        import tkinter as tk
+        suffix = uuid.uuid4().hex[:10]
+        one, two = "lab-apply-side-editor-" + suffix, "lab-apply-side-output-" + suffix
+        root = tk.Tk()
+        top = tk.Toplevel(root)
+        try:
+            root.title(one)
+            root.geometry("340x220+100+100")
+            root.configure(bg="#336699")
+            top.title(two)
+            top.geometry("220x130+480+120")
+            top.configure(bg="#996633")
+            root.update()
+            top.update()
+            out = self.tmp / "with_side_by_side.docx"
+            shot = self.tmp / "side_shot.png"
+            result = apply_screenshot(
+                self.docx, self.contract, self.parts[2]["id"], "side_by_side",
+                out_path=out,
+                recipe={"windows": [{"title_contains": one},
+                                    {"title_contains": two}]},
+                image_out=shot)
+            self.assertTrue(out.is_file())
+            self.assertEqual(result["capture"]["layout"], "horizontal")
+            self.assertEqual(result["capture"]["fit"]["mode"], "height")
+            heights = [w["height"] for w in result["capture"]["windows"]]
+            self.assertEqual(len(set(heights)), 1)
+            self.assertEqual(result["embed"]["count"], 1)
+        finally:
+            root.destroy()
+
     def test_unset_mode_rejected(self):
         with self.assertRaises(ValueError):
             apply_screenshot(self.docx, self.contract, self.parts[0]["id"], "unset")

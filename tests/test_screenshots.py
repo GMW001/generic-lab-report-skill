@@ -7,6 +7,7 @@ import sys
 import time
 import unittest
 import uuid
+import ctypes
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -16,12 +17,38 @@ from core.screenshots import (  # noqa: E402
     _parse_hotkey,
     _looks_blank_bgra,
     _compose_overlay,
+    _resize_rgb_rows,
+    _focus_window,
     capture_recipe,
     capture_window_by_title,
     is_supported,
     list_windows,
 )
 from core.image_embed import png_size  # noqa: E402
+
+
+def _can_take_foreground():
+    """Check whether this process is allowed to focus its own test window.
+
+    Windows foreground lock can block SetForegroundWindow when another app is
+    active (e.g. during an interactive desktop session). The hotkey test then
+    cannot be exercised reliably and should skip instead of failing.
+    """
+    import tkinter as tk
+    title = "lab-focus-check-" + uuid.uuid4().hex[:10]
+    root = tk.Tk()
+    try:
+        root.title(title)
+        root.geometry("130x60+120+120")
+        root.update()
+        wins = [w for w in list_windows(title) if w["title"] == title]
+        if not wins:
+            return False
+        _focus_window(wins[0]["hwnd"])
+        fg = ctypes.windll.user32.GetForegroundWindow()
+        return fg == wins[0]["hwnd"]
+    finally:
+        root.destroy()
 
 
 @unittest.skipUnless(os.name == "nt", "window capture is Windows-only")
@@ -96,8 +123,76 @@ class ScreenshotTests(unittest.TestCase):
             width, height = png_size(out)
             self.assertEqual(width, sum(w["width"] for w in result["windows"]) + 8)
             self.assertEqual(height, max(w["height"] for w in result["windows"]))
+            self.assertEqual(result["fit"]["mode"], "height")
+            target = min(w["original_height"] for w in result["fit"]["windows"])
+            self.assertEqual([w["height"] for w in result["windows"]], [target, target])
+            self.assertLess(result["fit"]["windows"][0]["scale"], 1.0)
         finally:
             root.destroy()
+
+    def test_horizontal_fit_crop_keeps_pixels_and_crops_taller_window(self):
+        root, top, one, two = self._two_windows()
+        try:
+            out = self.tmp / "side_crop.png"
+            result = capture_recipe({
+                "windows": [{"name": "editor", "title_contains": one},
+                            {"name": "output", "title_contains": two}],
+                "layout": "horizontal", "gap_px": 8, "fit": "crop",
+            }, out)
+            self.assertEqual(result["fit"]["mode"], "crop")
+            fit_windows = result["fit"]["windows"]
+            target = min(w["original_height"] for w in fit_windows)
+            self.assertEqual([w["height"] for w in result["windows"]], [target, target])
+            self.assertEqual([w["width"] for w in result["windows"]],
+                             [w["original_width"] for w in fit_windows])
+            self.assertEqual(fit_windows[0]["cropped_bottom"],
+                             fit_windows[0]["original_height"] - target)
+            out_w = sum(w["original_width"] for w in fit_windows) + 8
+            self.assertEqual(png_size(out), (out_w, target))
+        finally:
+            root.destroy()
+
+    def test_horizontal_fit_height_scales_both_to_requested_height(self):
+        root, top, one, two = self._two_windows()
+        try:
+            out = self.tmp / "side_fit_height.png"
+            result = capture_recipe({
+                "windows": [{"title_contains": one}, {"title_contains": two}],
+                "layout": "horizontal", "gap_px": 8, "fit_height": 90,
+            }, out)
+            self.assertEqual(result["fit"]["target_height"], 90)
+            self.assertEqual([w["height"] for w in result["windows"]], [90, 90])
+            fit_windows = result["fit"]["windows"]
+            scaled_w = [max(1, int(round(w["original_width"] * 90 /
+                                         w["original_height"]))) for w in fit_windows]
+            self.assertEqual([w["width"] for w in result["windows"]], scaled_w)
+            self.assertEqual(png_size(out), (sum(scaled_w) + 8, 90))
+        finally:
+            root.destroy()
+
+    def test_horizontal_fit_none_keeps_legacy_padding(self):
+        root, top, one, two = self._two_windows()
+        try:
+            out = self.tmp / "side_none.png"
+            result = capture_recipe({
+                "windows": [{"title_contains": one}, {"title_contains": two}],
+                "layout": "horizontal", "gap_px": 8, "fit": "none",
+            }, out)
+            self.assertNotIn("fit", result)
+            original_h = [w["height"] for w in result["windows"]]
+            self.assertGreater(original_h[0], original_h[1])
+            self.assertEqual(png_size(out),
+                             (sum(w["width"] for w in result["windows"]) + 8,
+                              max(original_h)))
+        finally:
+            root.destroy()
+
+    def test_resize_rgb_rows_keeps_shape_and_uniform_color(self):
+        row = bytes([10, 20, 30]) * 4
+        out = _resize_rgb_rows([row] * 3, 4, 3, 8, 6)
+        self.assertEqual(len(out), 6)
+        self.assertTrue(all(len(r) == 24 for r in out))
+        self.assertTrue(all(r == bytes([10, 20, 30]) * 8 for r in out))
 
     def test_recipe_crop_and_vertical_layout(self):
         root, top, one, two = self._two_windows()
@@ -230,6 +325,8 @@ class ScreenshotTests(unittest.TestCase):
         self.assertEqual(len(result["launch"]), 2)
 
     def test_recipe_actions_focus_hotkey_wait_file(self):
+        if not _can_take_foreground():
+            self.skipTest("当前桌面前台窗口不允许测试进程抢占焦点；hotkey 实机用例需在前台可用环境运行")
         title = "lab-hotkey-window-" + uuid.uuid4().hex[:10]
         marker = self.tmp / "hotkey-fired.txt"
         script = self.tmp / "hotkey_window.py"

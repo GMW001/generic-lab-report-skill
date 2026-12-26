@@ -418,6 +418,99 @@ def _compose_overlay(base_rows, base_w, base_h, front_rows, front_w, front_h, re
     }
 
 
+def _resize_rgb_rows(rows, width, height, new_width, new_height):
+    """Resize RGB rows with center-aligned bilinear sampling (stdlib only)."""
+    if (width, height) == (new_width, new_height):
+        return rows
+    if new_width < 1 or new_height < 1:
+        raise ValueError("缩略尺寸必须为正：%dx%d" % (new_width, new_height))
+    x_pairs = []
+    for x in range(new_width):
+        sx = (x + 0.5) * width / new_width - 0.5
+        sx = 0.0 if sx < 0 else (width - 1.0 if sx > width - 1 else sx)
+        x0 = int(sx)
+        x1 = min(width - 1, x0 + 1)
+        x_pairs.append((x0 * 3, x1 * 3, sx - x0))
+    out = []
+    for y in range(new_height):
+        sy = (y + 0.5) * height / new_height - 0.5
+        sy = 0.0 if sy < 0 else (height - 1.0 if sy > height - 1 else sy)
+        y0 = int(sy)
+        y1 = min(height - 1, y0 + 1)
+        wy = sy - y0
+        top, bottom = rows[y0], rows[y1]
+        buf = bytearray(new_width * 3)
+        j = 0
+        for a, b, wx in x_pairs:
+            for c in range(3):
+                upper = top[a + c] * (1.0 - wx) + top[b + c] * wx
+                lower = bottom[a + c] * (1.0 - wx) + bottom[b + c] * wx
+                buf[j + c] = int(upper * (1.0 - wy) + lower * wy + 0.5)
+            j += 3
+        out.append(bytes(buf))
+    return out
+
+
+def _fit_horizontal(shots, rgb, recipe):
+    """Equal-height adaptation for horizontal side-by-side compositions.
+
+    Default ``fit="height"`` scales the taller window(s) down to the shorter
+    window's height, removing the white filler block. ``fit="crop"`` crops the
+    taller window(s) from the top instead (keeps pixels 1:1). ``fit="none"``
+    restores the legacy pad-to-tallest layout.
+    """
+    raw_fit = recipe.get("fit")
+    fit_height = recipe.get("fit_height")
+    if raw_fit is None:
+        mode = "height"
+    else:
+        mode = str(raw_fit).strip().lower()
+    if mode in ("none", "off", "false", "0", "no", "original", "padded"):
+        return shots, rgb, None
+    if mode in ("true", "on", "yes", "1", "match", "match_height", "height", "scale"):
+        mode = "height"
+    elif mode in ("crop", "cut", "trim"):
+        mode = "crop"
+    else:
+        raise ValueError("fit 只能是 height / crop / none：%r" % raw_fit)
+    heights = [s["height"] for s in shots]
+    target = int(fit_height) if fit_height is not None else min(heights)
+    if target < 1:
+        raise ValueError("fit_height 必须是正整数：%r" % fit_height)
+    if mode == "crop" and target > min(heights):
+        raise ValueError("fit=crop 时 fit_height 不能大于最矮窗口高度 %d" % min(heights))
+    info = {"mode": mode, "target_height": target, "windows": []}
+    new_shots, new_rgb = [], []
+    for index, (shot, rows) in enumerate(zip(shots, rgb)):
+        entry = {"index": index, "name": shot.get("name"),
+                 "original_width": shot["width"], "original_height": shot["height"]}
+        if shot["height"] == target:
+            new_shots.append(shot)
+            new_rgb.append(rows)
+            entry.update({"width": shot["width"], "height": shot["height"],
+                          "resized": False, "scale": 1.0})
+        elif mode == "crop":
+            cropped = rows[:target]
+            new_shots.append({**shot, "height": target,
+                              "original_width": shot["width"],
+                              "original_height": shot["height"]})
+            new_rgb.append(cropped)
+            entry.update({"width": shot["width"], "height": target,
+                          "resized": False, "scale": 1.0,
+                          "cropped_bottom": shot["height"] - target})
+        else:
+            new_width = max(1, int(round(shot["width"] * target / shot["height"])))
+            new_shots.append({**shot, "width": new_width, "height": target,
+                              "original_width": shot["width"],
+                              "original_height": shot["height"]})
+            new_rgb.append(_resize_rgb_rows(rows, shot["width"], shot["height"],
+                                            new_width, target))
+            entry.update({"width": new_width, "height": target, "resized": True,
+                          "scale": round(target / shot["height"], 4)})
+        info["windows"].append(entry)
+    return new_shots, new_rgb, info
+
+
 def _capture_recipe_impl(recipe, out_path=None):
     """Capture one or more windows and compose them into one PNG.
 
@@ -434,6 +527,10 @@ def _capture_recipe_impl(recipe, out_path=None):
     and the second window is the run-result overlay, drawn on top.  Optional
     ``overlay_anchor`` (default ``top-right``), ``overlay_margin`` (24 px) or
     ``overlay_position`` ([x, y] in base-image pixels) controls its position.
+    For ``layout="horizontal"`` (side-by-side), the default ``fit="height"``
+    scales the taller window(s) to the shorter window's height so no white
+    filler block is produced. ``fit="crop"`` keeps 1:1 pixels and crops the
+    taller window from the top; ``fit="none"`` restores legacy padding.
 
     Window method: "auto" (PrintWindow, falling back to screen when the result
     is blank/black; default), "print", or "screen". ``crop`` is window-relative
@@ -480,6 +577,9 @@ def _capture_recipe_impl(recipe, out_path=None):
     layout = str(recipe.get("layout", "horizontal")).lower()
     rgb = [win_capture.bgra_to_rgb_rows(s["data"], s["width"], s["height"]) for s in shots]
     overlay_meta = None
+    fit_info = None
+    if layout == "horizontal" and len(shots) > 1:
+        shots, rgb, fit_info = _fit_horizontal(shots, rgb, recipe)
     if len(shots) == 1:
         rows = rgb[0]
         out_w, out_h = shots[0]["width"], shots[0]["height"]
@@ -522,6 +622,8 @@ def _capture_recipe_impl(recipe, out_path=None):
               "windows": [{k: v for k, v in s.items() if k != "data"} for s in shots]}
     if overlay_meta:
         result["overlay"] = overlay_meta
+    if fit_info:
+        result["fit"] = fit_info
     return result
 
 
@@ -551,10 +653,11 @@ SCREENSHOT_MODES = [
      "use_when": "IDE 在同一个窗口同时显示代码和终端/运行结果时。",
      "next_steps": ["screenshot-list 找到窗口", "写 1 窗 recipe", "screenshot-apply --mode single_window --recipe ..."]},
     {"id": "side_by_side", "name": "并排截图",
-     "description": "编辑器窗口 + 控制台窗口分别截图并左右拼接。",
-     "use_when": "代码和运行结果分属两个窗口时（旧版 Code::Blocks、Dev-C++ 等）。",
+     "description": "编辑器窗口 + 控制台窗口分别截图并左右拼接；默认等高适配（较高的窗口等比缩到较矮窗口高度），不再用白底填补空白。",
+     "use_when": "代码和运行结果分属两个窗口且必须左右并排时；能同窗/叠窗时优先用 single_window / overlay。",
      "next_steps": ["打开/launch 两个窗口", "screenshot-list 获取 hwnd/标题",
-                    "写 2 窗 recipe", "screenshot-apply --mode side_by_side --recipe ..."]},
+                    "写 2 窗 recipe，layout=horizontal（默认 fit=height；可选 crop/none）",
+                    "screenshot-apply --mode side_by_side --recipe ..."]},
     {"id": "full_screen", "name": "整屏截图",
      "description": "截取整个主屏幕。",
      "use_when": "需要保留桌面上下文、或多个窗口布局已摆好时。",
