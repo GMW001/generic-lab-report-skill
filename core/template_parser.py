@@ -16,6 +16,7 @@ from .ooxml import (W, block_content_controls, inline_content_controls,
                     iter_textboxes, paragraph_text, paragraph_text_without_objects,
                     paragraph_text_without_sdt, paragraph_text_without_textboxes,
                     read_document, text_with_breaks)
+from .parameter_report import read_font_defaults, resolve_typography_hints
 
 
 def _norm(text):
@@ -307,6 +308,10 @@ def inspect_template(path):
                 })
 
     hints = _typography_hints(root)
+    # Add display-ready values without changing the legacy hint keys used by
+    # style_fingerprint, so existing profiles keep matching.
+    hints["font_defaults"] = read_font_defaults(path)
+    hints["resolved"] = resolve_typography_hints(hints, path)
     return {
         "schema_version": 1,
         "template_name": path.stem,

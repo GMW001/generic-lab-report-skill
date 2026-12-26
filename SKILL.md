@@ -1,11 +1,11 @@
 ---
 name: lab-report-skill
-description: 通用实验报告生成 Skill。第一次使用时学习用户上传的 Word 模板、可填部分、字体行距、截图/流程图选项和少量正式表达偏好；保存到本地档案，后续同一模板直接复用。支持任意课程的实验报告或课程设计，不限于数据结构。当用户要求写实验报告、课程设计报告，或上传新的报告模板时使用。这是 v0.32.0 原型：模板解析（含嵌套表格/文本框/内容控件/页眉页脚）、默认设置、字体/字号/行间距首次确认、草稿/确认/设置与部分编辑、样品预览与修订确认、保存档案、档案修改/生命周期/历史回滚、后续使用回显与样式变更检测、填充计划、通用 DOCX 填充器与字体行距/Word 自动编号应用、内容级审计、渲染后验证、接入渲染的范围感知 deai、流程图渲染/嵌入与资产计划、Windows 截屏、Agent 可自适配的截图配方/截图方式选择（默认同软件运行截图：在编程软件内 Run 后截同一窗口；支持 type_text 喂 stdin；并排截图默认等高适配）/统一截图流程、PNG 嵌入与题注、Code::Blocks 自动截图适配和一键 generate 管线已实现，并用化学实验报告模板做了非数据结构端到端验证；PyCharm 2026.2.1 已完成实机验收，完整领域适配仍在开发中。
-version: "0.32.0"
+description: 通用实验报告生成 Skill。第一次使用时学习用户上传的 Word 模板、可填部分、字体行距、截图/流程图选项和少量正式表达偏好；保存到本地档案，后续同一模板直接复用。支持任意课程的实验报告或课程设计，不限于数据结构。当用户要求写实验报告、课程设计报告，或上传新的报告模板时使用。这是 v0.33.0 原型：模板解析（含嵌套表格/文本框/内容控件/页眉页脚）、默认设置、字体/字号/行间距首次确认、草稿/确认/设置与部分编辑、样品预览与修订确认、保存档案、档案修改/生命周期/历史回滚、后续使用回显（每次回复强制可读参数回显：宋体/小四/固定值20磅式字体行距、档案版本与填充范围）与样式变更检测、填充计划、通用 DOCX 填充器与字体行距/Word 自动编号应用、内容级审计、渲染后验证、接入渲染的范围感知 deai、流程图渲染/嵌入与资产计划、Windows 截屏、Agent 可自适配的截图配方/截图方式选择（默认同软件运行截图：在编程软件内 Run 后截同一窗口；支持 type_text 喂 stdin；并排截图默认等高适配）/统一截图流程、PNG 嵌入与题注、Code::Blocks 自动截图适配和一键 generate 管线已实现，并用化学实验报告模板做了非数据结构端到端验证；PyCharm 2026.2.1 已完成实机验收，完整领域适配仍在开发中。
+version: "0.33.0"
 license: MIT
 ---
 
-# 通用实验报告生成 Skill（v0.32.0 原型）
+# 通用实验报告生成 Skill（v0.33.0 原型）
 
 完整设计以 `docs/通用实验报告Skill设计方案.md` 为准。该文件记录首次学习、默认优先、低置信度确认、部分填充、文字换行、代码边框、学术风格、开放章节、去 AI 痕迹和实现路线。
 
@@ -18,8 +18,44 @@ license: MIT
    python core/cli.py lookup <模板.docx> --course <课程> --report-type <报告类型>
    ```
 
-   有匹配档案时直接加载，并在回复开头说明本次使用的模板名称、版本和填充范围。
+   有匹配档案时直接加载；回复开头必须放 `use` 返回的 `parameter_report` 参数回显块（见下方“每次回复的强制参数回显”）。
 3. 无匹配档案 → 进入首次学习模式；只在这个阶段询问，且尽量少问。
+
+## 每次回复的强制参数回显（含演示/实拍）
+
+**每一次**回复开头都先回显参数，不区分正式生成、样品预览、截图实拍、临时演示；缺一次都算交互错误。标准来源是：
+
+- 已有档案：`use ...` 输出中的 `usage_line` + `parameter_report`（或 `params-report --profile <id>`）；
+- 首次学习/改稿：`python core/cli.py params-report --draft draft.json`；
+- 不要手写/猜参数，不要只贴 `settings.json` 的原始值。
+
+必须包含：**模板名称、课程/类型、档案 id、档案版本、填充范围**；并给出可读的字体、字号、行距、编号、写作风格、截图/流程图参数。推荐格式：
+
+```text
+本次使用：《可视化程序设计》实验1- Python数据类型 - 学号 - 姓名
+课程/类型：可视化程序设计 / 实验报告
+档案：王稳翔/c4f09a68648647c0（档案版本 v1；技能版本 v0.33.0）
+填充范围：全部可填区域（fill_scope=all；8/8 部分）
+
+字体与版式：
+- 字体：中文 宋体 / 西文 Times New Roman（沿用模板）
+- 字号：小四（12pt，沿用模板）
+- 行距：1.5 倍行距（沿用模板；模板值 360/auto）
+
+其他参数：
+- 编号：按模板当前顺序（template_order）
+- 写作风格：固定学术实验报告体（academic）
+- 运行截图：自动生成（auto）；截图方式：同软件运行截图（single_window）
+- 流程图：自动生成（auto）
+```
+
+强制规则：
+
+- 字体/字号/行距必须用可读中文词：`宋体`、`Times New Roman`、`小四（12pt）`、`固定值 20 磅`、`1.5 倍行距`、`最小值 20 磅`……；不能把 `? + ?`、`inherit_template`、`360/auto`、`12.0pt` 这类内部值当作唯一汇报。内部值只可放括号里作复核。
+- 示例仅说明格式，实际以 `parameter_report` 为准：`360/auto` 要报 **1.5 倍行距**，只有 `400/exact` 才是 **固定值 20 磅**；不要套用示例或互相混写。
+- **档案版本**取 `profile_version`（一般 `v1`），不是技能版本（如 v0.33.0），也不是建档时的 `skill_version`（如 v0.28.1）；`档案 id` 与版本都要写。
+- 把“档案默认参数”和“本次临时参数（`--only`、临时截图 recipe 等）”分开写。临时项必须标注 **“仅本次，未写入档案”**；不要把实拍/演示 recipe 写进档案，也不要把临时参数混成档案默认。
+- 档案/草稿参数变化后重新生成 `params-report`，不要复述上一次的旧表。
 
 ## 首次学习模式
 
@@ -80,7 +116,7 @@ license: MIT
     --only "只填第 4、6 部分"
   ```
 
-  读取返回的 `usage_line` 作为回复首行回显。`status=no_profile` 时进入首次学习；`status=ambiguous` 时列出候选的 id/课程/版本让用户选，然后用 `use ... --profile-id <id>` 明确选择；`status=profile_missing` / `profile_mismatch` 说明指定档案不存在或模板结构不匹配；`status=style_changed` 表示模板的字体/字号/行距/页面设置等样式已变化，不能直接沿用旧档案，要告知用户并重新学习/确认；只有 `status=matched` 才继续。只填部分时使用 `fill_plan.part_ids` 作为本次生成范围。`--only` 只对本次生效。
+  回复开头用返回的 `usage_line` 作首行，并紧接 `parameter_report`（或 `params-report --profile <id>` 的文本块）作为参数回显；不要漏掉字体/字号/行距的可读说明。`status=no_profile` 时进入首次学习；`status=ambiguous` 时列出候选的 id/课程/版本让用户选，然后用 `use ... --profile-id <id>` 明确选择；`status=profile_missing` / `profile_mismatch` 说明指定档案不存在或模板结构不匹配；`status=style_changed` 表示模板的字体/字号/行距/页面设置等样式已变化，不能直接沿用旧档案，要告知用户并重新学习/确认；只有 `status=matched` 才继续。只填部分时使用 `fill_plan.part_ids` 作为本次生成范围。`--only` 只对本次生效。
 - 用户说“以后默认只填第 4、6 部分”时运行：
 
   ```bash
@@ -103,7 +139,7 @@ license: MIT
   python core/cli.py profile-history <profile-id>
   python core/cli.py profile-rollback <profile-id> --to-version 1
   ```
-- 每次回复开头回显本次使用的模板（名称/课程/类型/版本）和填充范围；用户可回复“换模板”“修改模板设置”。
+- 每次回复开头回显本次使用的模板（名称/课程/类型/档案 id/档案版本）和填充范围，并带上可读字体字号行距（用 `parameter_report` / `params-report`）；用户可回复“换模板”“修改模板设置”。
 - 用户可每次临时指定“只填第 X 部分”“只填某个部分的小节/字段”；按用户确认的编号表解析，未选中的模板部分保持原样。
 - “本次只填”不改变默认；“以后都只填……”才更新 `fill_scope.json`。
 - 每个编号条目在 Word 中必须独占一段；不同条目不能挤在同一段。`data.json` 用 `\n` 分隔；聊天 Markdown 预览用空行或标准列表。
@@ -266,6 +302,8 @@ python core/cli.py verify <template.docx> out.docx contract_with_parts.json
 python core/cli.py use <模板.docx> --course <课程> --report-type <报告类型> [--only "第 4、6 部分"]
 python core/cli.py set-default <模板.docx> --course <课程> --report-type <报告类型> --request "第 4、6 部分"
 python core/cli.py use <模板.docx> --profile-id <profile-id>
+python core/cli.py params-report --profile <profile-id>
+python core/cli.py params-report --draft draft.json
 python core/cli.py profile-list
 python core/cli.py profile-edit <profile-id> --out draft.json
 python core/cli.py profile-delete <profile-id>

@@ -17,6 +17,7 @@ from core.contract_tools import make_parts  # noqa: E402
 from core.renderer import render_document  # noqa: E402
 from core.validators import verify_render  # noqa: E402
 from core.usage import resolve_usage, set_default_scope  # noqa: E402
+from core.parameter_report import draft_parameter_report, profile_parameter_report  # noqa: E402
 from core.deai import clean_content  # noqa: E402
 from core.content_audit import audit_content  # noqa: E402
 from core.assets import (  # noqa: E402
@@ -251,6 +252,13 @@ def main(argv=None):
     p.add_argument("--course")
     p.add_argument("--report-type")
     p.add_argument("--out")
+
+    p = sub.add_parser("params-report", help="生成每次回复开头的可读参数回显（宋体/小四/固定值20磅式字体行距、档案版本与填充范围）")
+    p.add_argument("--draft", help="从 draft.json 生成")
+    p.add_argument("--profile", help="从已学习档案 id 生成")
+    p.add_argument("--profiles-root")
+    p.add_argument("--request", help="本次临时填充范围；只影响本次显示，不改档案")
+    p.add_argument("--json", action="store_true", dest="as_json", help="输出结构化 JSON，而不是可读文本块")
 
     p = sub.add_parser("deai-content", help="范围感知地清理生成内容中的 AI 格式痕迹（跳过代码部分）")
     p.add_argument("content", help="{part_id: 文本或行数组}")
@@ -581,6 +589,27 @@ def main(argv=None):
     elif args.command == "set-default":
         result = set_default_scope(args.template, args.request, args.profiles_root,
                                    args.course, args.report_type)
+    elif args.command == "params-report":
+        if bool(args.draft) == bool(args.profile):
+            ap.error("params-report 需要 --draft 或 --profile 二选一")
+        root = args.profiles_root or default_profiles_root()
+        if args.draft:
+            result = draft_parameter_report(load_draft(args.draft),
+                                            profiles_root=root,
+                                            request=args.request)
+        else:
+            store = ProfileStore(Path(root))
+            entry = store.get_entry(args.profile)
+            if entry is None:
+                raise KeyError("档案不存在：%s" % args.profile)
+            profile = store.load_profile(args.profile)
+            result = profile_parameter_report(entry, profile, store.root / args.profile,
+                                              request=args.request)
+        if args.as_json:
+            print(json.dumps(result, ensure_ascii=False, indent=2))
+        else:
+            print(result["text"])
+        return 0
     elif args.command == "deai-content":
         content = _read_json(args.content)
         contract = _read_json(args.contract)

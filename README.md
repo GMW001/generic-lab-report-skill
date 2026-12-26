@@ -1,6 +1,6 @@
 # 通用实验报告生成 Skill（generic-lab-report-skill）
 
-通用实验报告生成 Skill 的新仓库（v0.32.0 原型）。
+通用实验报告生成 Skill 的新仓库（v0.33.0 原型）。
 
 目标：不再绑定数据结构课程。AI 从用户上传的模板学习版式、可填部分、字体行距、截图/流程图选项和少量正式表达偏好，保存到用户本地档案；后续同一模板直接复用。学术风格固定，个人文风弱化；只在与其他人的报告比较时做防雷同检查。
 
@@ -47,6 +47,7 @@
 - 确认项自动应用：`add_confirmation` 可带 `setting_value`，`answer_confirmation` 若 `target` 是设置 key 会自动调用 `set_setting`；
 - 字体行距覆盖：`render_document(..., typography=...)` 支持 `heading/body` 两套 spec，将中文字体、西文字体、字号、加粗、行距、首行缩进、对齐、段前段后写入生成的段落（Word 的 rFonts/sz/b/spacing/ind/jc）；`typography="inherit_template"`/None 保持模板克隆样式不变；
 - 字体/字号/行间距询问：`create_draft` 会把模板检测到的字体、字号、行间距线索放进一道 `target=typography` 确认题，推荐“沿用模板字体、字号和行间距”；必须回答后才能 accept。用户自定义回答若不能自动解析，`answer` 会记录回答并标 `setting_applied=false`，随后用 `set-setting --key typography --value '<JSON>'` 写入自定义规格；
+- 可读参数回显：`core/parameter_report.py` 与 CLI `params-report --draft draft.json` / `params-report --profile <id>` 生成每次回复开头的参数块：模板名称、课程/类型、档案 id + **档案版本**（`profile_version`，不是技能版本）、填充范围（含 `fill_scope`）、可读字体字号行距（宋体、小四（12pt）、固定值 20 磅 / 1.5 倍行距等）；`use` 结果新增 `parameter_report` 与 `profile_version`。模板 `? + ?` 字体会从 styles/docDefaults 解析（如宋体 + Times New Roman）；`line_spacing_raw` 会转成“固定值 20 磅 / 1.5 倍行距”；
 - `core/contract_tools.py`：把候选区域生成待用户确认的 `parts` 草稿；
 - `core/renderer.py`：按已确认的 `parts` 和 locator 写入选中的顶层/嵌套表格单元格、正文段落、文本框、块级/内联内容控件、页眉页脚段落，保留未选区域；一般情况下只改 `word/document.xml`，选中页眉页脚时同时写回对应部件，`word_auto` 编号时新增/修改 numbering 部件；`numbering` 通过 `w:numPr` 应用；
 - `core/validators.py`：渲染后验证——未选中区域文字不变、选中区域无占位符、同一段不能挤入两个编号条目（`1. ... 2. ...`）；允许所选页眉页脚、自动编号和嵌图引起的合法部件变化，其余 zip 部件仍要求字节一致；
@@ -87,6 +88,7 @@ python core/cli.py ask draft.json --question "截图是否自动生成？" \
 python core/cli.py answer draft.json --id q1 --value "不生成"
 python core/cli.py answer draft.json --id q2           # 接受推荐答案
 python core/cli.py settings draft.json                  # 查看设置编号
+python core/cli.py params-report --draft draft.json    # 回复开头的中文参数回显
 python core/cli.py set-setting draft.json --index 1 --value "只填第 2 部分"
 python core/cli.py set-setting draft.json --key screenshot --value auto
 python core/cli.py set-setting draft.json --key typography --value '{"body":{"size_pt":10.5,"line_spacing_pt":20,"first_line_chars":2}}'
@@ -102,6 +104,8 @@ python core/cli.py approve-sample draft.json               # 用户确认样品�
 python core/cli.py accept draft.json                       # 样品 approved 且待确认事项已处理
 python core/cli.py accept draft.json --use-recommendations  # 用户明确说“全部按推荐”
 python core/cli.py finalize draft.json --profiles-root profiles
+python core/cli.py params-report --profile <profile-id>
+python core/cli.py params-report --profile <profile-id> --request "只填第 2 部分"  # 本次临时范围，不改档案
 python core/cli.py verify <原模板.docx> report.docx contract_with_parts.json
 # 后续使用
 python core/cli.py use <模板.docx> --course 数据结构 --report-type 实验报告 \
@@ -154,7 +158,7 @@ python -m unittest discover -s tests -v
 
 `fill_scope`、`assets_options`、`typography` 和 `numbering` 修改会进入档案并生效：`render --typography <profile>/typography.json` 可按档案里的 `heading/body` 覆盖写字体、字号、行距、首行缩进、对齐和段前段后；默认 `inherit_template` 直接保留原模板克隆样式。`numbering` 默认 `template_order`，编号由文本自身携带；选 `word_auto` 后会把选中内容段首的 `1.` / `一、` 等显式号码剥离成真正的 Word 自动编号，渲染时用 `--numbering word_auto` 或 `--numbering <profile>/settings.json` 指定，`sample-preview` 也会自动采用草稿中的编号设置。写作风格仍固定为学术体。
 
-`use` 返回 `status=matched / no_profile / ambiguous`；`--only` 只影响本次，不改档案默认；`set-default` 才会写回 `fill_scope.json`。回显行会在每次生成时以“本次使用《模板》……”开头。
+`use` 返回 `status=matched / no_profile / ambiguous`；`--only` 只影响本次，不改档案默认；`set-default` 才会写回 `fill_scope.json`。`use` 结果含 `usage_line`、`parameter_report`、`profile_version`；回显必须同时给出可读字体/字号/行距，不能只贴 `inherit_template`、`360/auto`、`? + ?`。**每次回复**（含演示/实拍）开头都要带此参数回显；档案默认与本次临时参数（`--only`、临时截图 recipe）分开写，临时项注明“仅本次，未写入档案”。详见 `SKILL.md` 的“每次回复的强制参数回显”。
 
 `deai-content` 可单独在 `render` 之前清理生成正文：默认按 part 标签跳过代码/附录内容，也可用 `--code-ids` 显式指定；输出清理后的内容 JSON 与清理报告。**`render --deai` 已把同一步自动接入渲染流程**，并可用 `--deai-report` 留下报告。它是**格式残留清理 + 提示**，不承诺绕过 AIGC 检测，也不会自动删除“综上所述”等文风问题句子。
 

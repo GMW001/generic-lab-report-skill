@@ -6,27 +6,15 @@ needs_confirmation and must not be written to a permanent profile before the
 user confirms them.
 """
 
+from .parameter_report import line_spacing_label, resolve_typography_hints
+
 
 def _top_item(pairs):
     return pairs[0][0] if pairs else ""
 
 
 def _line_spacing_label(raw):
-    line, sep, rule = str(raw).partition("/")
-    try:
-        value = int(line)
-    except ValueError:
-        return str(raw)
-    if not sep:
-        return str(raw)
-    if rule == "auto":
-        return "%.2f 倍" % (value / 240.0)
-    points = value / 20.0
-    if rule == "exact":
-        return "%gpt 固定值" % points
-    if rule == "atLeast":
-        return "至少 %gpt" % points
-    return str(raw)
+    return line_spacing_label(raw)
 
 
 def resolve_defaults(contract):
@@ -35,13 +23,11 @@ def resolve_defaults(contract):
     has_screenshot = any(k in all_text for k in ("截图", "截屏", "运行结果"))
     has_flowchart = "流程图" in all_text
     hints = contract.get("typography_hints", {})
-    fonts = hints.get("eastAsia_ascii_fonts", [])
-    sizes = hints.get("sizes", [])
-    leading = hints.get("line_spacing_raw", [])
+    resolved = resolve_typography_hints(hints)
     typography_summary = "；".join(
-        ["字体：%s" % _top_item(fonts) if fonts else "字体：未读取到（默认沿用模板）",
-         "字号：%s" % _top_item(sizes) if sizes else "字号：未读取到",
-         "行距：%s" % _line_spacing_label(_top_item(leading)) if leading else "行距：未读取到"]
+        ["字体：%s" % resolved["font_text"],
+         "字号：%s" % resolved["size_text"],
+         "行距：%s" % resolved["line_spacing_text"]]
     )
     settings = {
         "fill_scope": {"label": "填充范围", "value": "all", "source": "default", "confidence": "high",

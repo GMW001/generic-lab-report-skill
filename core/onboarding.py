@@ -16,6 +16,7 @@ import tempfile
 from . import __version__
 from .contract_tools import extract_prompt_aspects, make_parts
 from .fill_planner import resolve_fill_request
+from .parameter_report import resolve_typography_hints
 from .numbering import (display_for as numbering_display,
                         normalize_mode as normalize_numbering_mode)
 from .profile_store import ProfileStore, default_profiles_root
@@ -73,9 +74,13 @@ def build_summary_lines(draft):
         lines.append("（尚未选择候选区域）")
     lines.extend(["", "将按以下设置处理："])
     for i, (key, setting) in enumerate(draft.get("settings", {}).items(), 1):
+        display = (setting.get("display", setting.get("value", ""))
+                   if key != "typography" else
+                   (_typography_display_for_draft(draft, setting)
+                    or setting.get("display", setting.get("value", ""))))
         lines.append("%d. %s：%s" % (
             i, setting.get("label", key),
-            setting.get("display", setting.get("value", "")),
+            display,
         ))
     pending = pending_confirmations(draft)
     if pending:
@@ -91,18 +96,22 @@ def build_summary_lines(draft):
 
 def get_setting_items(draft):
     """Return numbered settings for “按编号修改” responses."""
-    return [
-        {
+    items = []
+    for i, (key, setting) in enumerate(draft.get("settings", {}).items(), 1):
+        display = (setting.get("display", setting.get("value", ""))
+                   if key != "typography" else
+                   (_typography_display_for_draft(draft, setting)
+                    or setting.get("display", setting.get("value", ""))))
+        items.append({
             "index": i,
             "key": key,
             "label": setting.get("label", key),
             "value": copy.deepcopy(setting.get("value")),
-            "display": setting.get("display", setting.get("value", "")),
+            "display": display,
             "confidence": setting.get("confidence"),
             "status": setting.get("status"),
-        }
-        for i, (key, setting) in enumerate(draft.get("settings", {}).items(), 1)
-    ]
+        })
+    return items
 
 
 def _fill_scope_display(draft, ids):
@@ -184,6 +193,26 @@ def _normalize_screenshot_mode(value):
     raise ValueError("未知截图方式：%r（overlay/single_window/side_by_side/full_screen/existing_file）" % value)
 
 
+def _typography_inherit_display(draft):
+    """Human-readable template typography (宋体、小四、固定值 20 磅…)."""
+    hints = (draft.get("contract") or {}).get("typography_hints") or {}
+    path = (draft.get("template") or {}).get("path")
+    resolved = resolve_typography_hints(hints, path)
+    values = (resolved.get("font_text"), resolved.get("size_text"),
+              resolved.get("line_spacing_text"))
+    if all(not v or v == "未读取到" for v in values):
+        return None
+    return "沿用模板：字体：%s；字号：%s；行距：%s" % values
+
+
+def _typography_display_for_draft(draft, setting):
+    value = (setting or {}).get("value")
+    if isinstance(value, dict):
+        return (setting or {}).get("display") or "自定义字体行距"
+    human = _typography_inherit_display(draft)
+    return human or (setting or {}).get("display")
+
+
 def set_setting(draft, key, value, display=None, note=None):
     """Apply a user-requested change and rebuild the summary.
 
@@ -228,7 +257,8 @@ def set_setting(draft, key, value, display=None, note=None):
                 value.strip() in ("inherit_template", "沿用模板", "沿用")
                 or "沿用" in value or "按模板" in value or "模板默认" in value):
             new_value = "inherit_template"
-            new_display = display or old.get("display") or "沿用模板字体行距"
+            new_display = (display or _typography_inherit_display(draft)
+                           or old.get("display") or "沿用模板字体行距")
         elif isinstance(value, dict):
             from .renderer import _normalize_typography
             _normalize_typography(value)
@@ -525,7 +555,8 @@ def ensure_typography_question(draft):
     for q in draft.get("needs_confirmation", []):
         if q.get("target") == "typography":
             return q.get("id") if q.get("status", "pending") == "pending" else None
-    display = settings.get("typography", {}).get("display") or "沿用模板字体、字号和行间距"
+    display = (_typography_display_for_draft(draft, settings.get("typography", {}))
+               or "沿用模板字体、字号和行间距")
     if display.startswith("沿用模板："):
         display = display[len("沿用模板："):]
     return add_confirmation(

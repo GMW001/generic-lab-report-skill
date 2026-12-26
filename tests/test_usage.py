@@ -58,6 +58,14 @@ class UsageTests(unittest.TestCase):
         self.assertIn("填充范围：全部", used["usage_line"])
         self.assertIn("截图：不生成", used["usage_line"])
         self.assertEqual(used["contract"]["parts"][0]["display_no"], 1)
+        self.assertEqual(used["profile_version"], 1)
+        self.assertIn("档案版本 v1", used["parameter_report"])
+        self.assertIn("fill_scope=all", used["parameter_report"])
+        self.assertIn("字体：", used["parameter_report"])
+        self.assertIn("宋体", used["parameter_report"])
+        self.assertIn("小四（12pt", used["parameter_report"])
+        self.assertIn("固定值 20 磅", used["parameter_report"])
+        self.assertNotIn("? + ?", used["parameter_report"])
 
     def test_this_run_request_does_not_change_default(self):
         used = resolve_usage(SAMPLE, self.root, "数据结构", "实验报告",

@@ -7,6 +7,7 @@ from pathlib import Path
 
 from .fill_planner import resolve_fill_request
 from .onboarding import lookup_profiles
+from .parameter_report import profile_parameter_report
 from .profile_store import ProfileStore, default_profiles_root
 
 
@@ -52,6 +53,7 @@ def _usage_line(profile, contract, default_ids, selected_ids, request):
     course = manifest.get("course") or "未指定课程"
     report_type = manifest.get("report_type") or "未指定报告类型"
     version = manifest.get("profile_version", 1)
+    profile_id = manifest.get("id") or "未知档案"
     scope_text = _scope_text(selected_ids, parts)
     default_text = _scope_text(default_ids, parts)
     if request is not None and set(default_ids) != set(selected_ids):
@@ -60,8 +62,10 @@ def _usage_line(profile, contract, default_ids, selected_ids, request):
         scope = "填充范围：%s" % scope_text
     shot = _asset_text(settings.get("screenshot", {}))
     flow = _asset_text(settings.get("flowchart", {}))
-    return ("本次使用《%s》（%s / %s / 档案 v%s，%s 学习）。%s；截图：%s；流程图：%s。" %
-            (name, course, report_type, version, date, scope, shot, flow))
+    used = ("本次使用%s" % name if name.startswith("《")
+            else "本次使用《%s》" % name)
+    return ("%s（课程：%s / 类型：%s / 档案：%s，档案版本 v%s；%s 学习）。%s；截图：%s；流程图：%s。" %
+            (used, course, report_type, profile_id, version, date, scope, shot, flow))
 
 
 def resolve_usage(template_path, profiles_root=None, course=None, report_type=None,
@@ -120,15 +124,23 @@ def resolve_usage(template_path, profiles_root=None, course=None, report_type=No
     profile_dir = store.root / entry["id"]
     template_file = profile_dir / "template.docx"
     usage_line = _usage_line(profile, contract, default_ids, selected_ids, request)
+    parameter_report = profile_parameter_report(
+        entry, profile, profile_dir, request=request,
+        default_ids=default_ids, selected_ids=selected_ids)
+    profile_version = entry.get("profile_version", profile.get("manifest", {}).get("profile_version", 1))
     return {
         **base,
         "status": "matched",
         "profile_id": entry["id"],
+        "profile_version": profile_version,
+        "skill_version": entry.get("skill_version"),
         "template_name": entry.get("template_name"),
         "course": entry.get("course"),
         "report_type": entry.get("report_type"),
         "style_check": "matched" if stored_style and current_style else "unknown",
         "usage_line": usage_line,
+        "parameter_report": parameter_report["text"],
+        "parameter_report_data": parameter_report,
         "default_part_ids": default_ids,
         "selected_part_ids": selected_ids,
         "fill_plan": {
