@@ -18,6 +18,9 @@ import next_actions  # noqa: E402
 import workflow_utils  # noqa: E402
 import run_and_capture  # noqa: E402
 import ide_profile  # noqa: E402
+import image_diff  # noqa: E402
+import template_match  # noqa: E402
+import target_locator  # noqa: E402
 
 try:
     from PIL import Image
@@ -334,15 +337,207 @@ class RunCaptureMergeTests(unittest.TestCase):
             ],
             "app": {"hwnd": 2}, "ide": {"hwnd": 1},
             "sha_unchanged_from_prev_shot": False,
+            "change_detection": {"method": "roi_tolerance", "changed": True},
+            "stability": {"stable": True, "frames": 3},
         }
         merged = run_and_capture.merge_capture_state(existing, result, "capture_calc35.json")
         self.assertEqual(len(merged["captures"]), 4)
         self.assertEqual([s["shot_name"] for s in merged["states"]], ["start", "calc35"])
         self.assertFalse(merged["sha_unchanged_from_prev_shot"])
+        self.assertTrue(merged["change_detection"]["changed"])
+        self.assertTrue(merged["stability"]["stable"])
         self.assertIn("capture_calc35.json", merged["capture_files"])
         # re-merging the same captures must be idempotent for captures (no dupes)
         run_and_capture.merge_capture_state(merged, result, "capture_calc35.json")
         self.assertEqual(len(merged["captures"]), 4)
+
+
+class ImageDiffStabilityTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = ROOT / "tests" / "_diff_tmp"
+        shutil.rmtree(self.tmp, ignore_errors=True)
+        self.tmp.mkdir(parents=True)
+        if Image is None:
+            self.skipTest("Pillow 未安装")
+
+    def tearDown(self):
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def _base(self, name, boxes=()):
+        from PIL import ImageDraw
+        img = Image.new("RGB", (120, 90), (245, 245, 245))
+        d = ImageDraw.Draw(img)
+        for box, color in boxes:
+            d.rectangle(box, fill=color)
+        path = self.tmp / name
+        img.save(path, "PNG")
+        return path
+
+    def test_roi_ignore_tolerance_and_diff_image(self):
+        before = self._base("before.png")
+        # main change: 8x8 block at (60,45); caret blinks at (10,10)
+        after = self._base("after.png", [
+            ((60, 45, 67, 52), (10, 10, 10)),
+            ((10, 10, 11, 15), (0, 0, 0)),
+        ])
+        full = image_diff.compare_files(before, after)
+        self.assertTrue(full["changed"])
+        self.assertEqual(full["changed_pixels"], 64 + 12)
+        mask = image_diff.compare_files(
+            before, after, ignore=[[5, 5, 20, 20]],
+            max_diff_pixels=10)
+        self.assertEqual(mask["changed_pixels"], 64)
+        self.assertTrue(mask["changed"])
+        roi = image_diff.compare_files(
+            before, after, roi=[55, 40, 20, 20], diff_out=self.tmp / "diff.png")
+        self.assertTrue(roi["changed"])
+        self.assertEqual(roi["changed_pixels"], 64)
+        self.assertTrue(Path(roi["diff_path"]).is_file())
+        self.assertEqual(roi["roi"], [55, 40, 20, 20])
+        # miss ROI: the only changes are outside this region -> no change
+        outside = image_diff.compare_files(before, after, roi=[0, 35, 50, 20])
+        self.assertFalse(outside["changed"])
+        # tolerance budget absorbs the 64-pixel change
+        tolerant = image_diff.compare_files(
+            before, after, max_diff_pixels=80, max_diff_ratio=1.0)
+        self.assertFalse(tolerant["changed"])
+        # whole-image low threshold still catches the brightness change
+        tolerant2 = image_diff.compare_files(
+            before, after, threshold=0.9, max_diff_pixels=0)
+        self.assertTrue(tolerant2["changed"])
+
+    def test_size_mismatch_is_changed_not_success(self):
+        before = self._base("s1.png")
+        after = self._base("s2.png")
+        small = self.tmp / "s3.png"
+        with Image.open(after) as im:
+            im.resize((100, 80)).save(small)
+        res = image_diff.compare_files(before, small)
+        self.assertTrue(res["size_mismatch"])
+        self.assertTrue(res["changed"])
+
+    def test_wait_for_stable_and_timeout(self):
+        a = self._base("a.png")
+        b = self._base("b.png", [((10, 10, 30, 30), (0, 0, 0))])
+        frames = [a, b, b]
+        seen = []
+
+        def capture(i):
+            seen.append(i)
+            return str(frames[min(i, len(frames) - 1)])
+
+        st = image_diff.wait_for_stable(
+            capture, timeout=1.0, interval=0.005,
+            threshold=0.1, max_diff_pixels=10, max_diff_ratio=0.001)
+        self.assertTrue(st["stable"])
+        self.assertEqual(st["frames"], 3)
+        self.assertEqual(len(seen), 3)
+        self.assertFalse(st["last_diff"]["changed"])
+
+        def always_changing(i):
+            return str(a if i % 2 == 0 else b)
+
+        to = image_diff.wait_for_stable(
+            always_changing, timeout=0.04, interval=0.01,
+            threshold=0.1, max_diff_pixels=10, max_diff_ratio=0.001)
+        self.assertFalse(to["stable"])
+        self.assertTrue(to["timeout"])
+        self.assertGreaterEqual(to["frames"], 2)
+
+
+class TargetLocatorTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = ROOT / "tests" / "_loc_tmp"
+        shutil.rmtree(self.tmp, ignore_errors=True)
+        self.tmp.mkdir(parents=True)
+        if Image is None:
+            self.skipTest("Pillow 未安装")
+
+    def tearDown(self):
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def test_template_match_and_screen_translation(self):
+        from PIL import ImageDraw
+        bg = Image.new("RGB", (160, 110), (242, 242, 242))
+        d = ImageDraw.Draw(bg)
+        d.rectangle((30, 40, 57, 58), fill=(30, 90, 180))
+        d.rectangle((34, 44, 44, 49), fill=(250, 220, 30))
+        d.rectangle((48, 44, 53, 54), fill=(240, 70, 70))
+        image = self.tmp / "app.png"
+        bg.save(image)
+        tpl = self.tmp / "btn.png"
+        bg.crop((29, 39, 59, 60)).save(tpl)
+        m = template_match.match(image, tpl, threshold=0.9)
+        self.assertGreater(m["score"], 0.99)
+        self.assertEqual(m["bbox"], [29, 39, 30, 21])
+        self.assertEqual(m["center"], [44, 49])
+        res = target_locator.locate(
+            {"by": "template", "path": str(tpl), "threshold": 0.9},
+            [1000, 500, 1160, 610], {}, app_image=str(image))
+        self.assertEqual(res["method"], "template")
+        self.assertEqual((res["x"], res["y"]), (1044, 549))
+
+    def test_ocr_chain_and_old_button_map(self):
+        image = self.tmp / "app.png"
+        Image.new("RGB", (160, 110), (255, 255, 255)).save(image)
+
+        def fake_ocr(path):
+            return [
+                ([[20, 30], [80, 30], [80, 50], [20, 50]], "3 + 5", 0.95),
+                ([[90, 30], [130, 30], [130, 50], [90, 50]], "退出", 0.88),
+            ]
+
+        res = target_locator.locate(
+            {"by": "ocr", "text": "3+5", "min_confidence": 0.8},
+            [100, 200, 260, 310], {}, app_image=str(image),
+            ocr_engine=fake_ocr)
+        self.assertEqual(res["method"], "ocr")
+        self.assertEqual((res["x"], res["y"]), (150, 240))
+        old = target_locator.locate("clear", [100, 200, 900, 700],
+                                    {"clear": [10, 20]})
+        self.assertEqual((old["x"], old["y"], old["method"]),
+                         (110, 220, "button_map"))
+        # chain: UIA unavailable/empty -> OCR -> button_map
+        chain = {"try": [
+            {"by": "uia", "name": "不存在", "timeout": 0},
+            {"by": "ocr", "text": "3+5", "min_confidence": 0.8},
+            {"by": "button", "name": "clear"},
+        ]}
+        chained = target_locator.locate(
+            chain, [100, 200, 260, 310], {"clear": [10, 20]},
+            app_image=str(image), ocr_engine=fake_ocr)
+        self.assertEqual(chained["method"], "ocr")
+        self.assertEqual(chained["attempts"][0]["ok"], False)
+        self.assertEqual(chained["attempts"][1]["ok"], True)
+
+    def test_uia_fake_backend(self):
+        class Rect:
+            left, top, right, bottom = 1100, 560, 1200, 590
+
+        class Ctrl:
+            def __init__(self, name="", aid="", ctype="", children=()):
+                self.Name, self.AutomationId, self.ControlTypeName = name, aid, ctype
+                self.BoundingRectangle = Rect()
+                self._children = list(children)
+
+            def GetChildren(self):
+                return self._children
+
+        root = Ctrl("win", "", "WindowControl", [
+            Ctrl("3 + 5", "btnCalc", "ButtonControl"),
+        ])
+
+        class FakeAuto:
+            @staticmethod
+            def ControlFromHandle(hwnd):
+                return root
+
+        res = target_locator.locate(
+            {"by": "uia", "name": "3 + 5", "control_type": "Button"},
+            [1000, 500, 1200, 700], {}, hwnd=123, uia_module=FakeAuto)
+        self.assertEqual(res["method"], "uia")
+        self.assertEqual((res["x"], res["y"]), (1150, 575))
+        self.assertEqual(res["detail"]["automation_id"], "btnCalc")
 
 
 class ProbeAndPlanTests(unittest.TestCase):
@@ -377,7 +572,8 @@ class ProbeAndPlanTests(unittest.TestCase):
             [sys.executable, str(SCRIPTS / "run_and_capture.py"),
              "--project", str(self.project), "--file", "demo.py",
              "--recipe", str(ROOT / "recipes" / "pycharm_tk_gui.json"),
-             "--out-dir", str(self.tmp / "evidence"), "--dry-run"],
+             "--out-dir", str(self.tmp / "evidence"), "--dry-run",
+             "--wait-stable"],
             capture_output=True, text=True, encoding="utf-8", errors="replace")
         self.assertEqual(r.returncode, 0, r.stderr)
         data = json.loads(r.stdout)
@@ -385,6 +581,7 @@ class ProbeAndPlanTests(unittest.TestCase):
         self.assertEqual(data["plan"]["kind"], "gui")
         self.assertIn("Canvas 图形绘制", data["plan"]["app_titles"])
         self.assertTrue(data["plan"]["capture_app"])
+        self.assertTrue(data["plan"]["wait_stable"])
 
     def test_gui_workflow_dry_run_and_click_resolution(self):
         import json as _json
@@ -409,6 +606,9 @@ class ProbeAndPlanTests(unittest.TestCase):
         data = json.loads(r.stdout)
         self.assertTrue(data["dry_run"])
         self.assertEqual(data["plan"]["button_map"]["3"], [30, 40])
+        self.assertTrue(data["plan"]["wait_stable"])
+        self.assertIn("uia", data["plan"]["target_modes"])
+        self.assertIn("ocr", data["plan"]["target_modes"])
         # Relative button_map offsets are resolved against window rect.
         self.assertEqual(
             workflow_utils.resolve_click("3", [100, 200, 900, 700], {"3": [30, 40]}),

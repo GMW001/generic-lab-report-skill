@@ -114,4 +114,6 @@ python integrations/ide-run-capture/scripts/gui-workflow.py --finalize \
   --out-dir evidence/gui --exit-code 0 --code-visible --gui-visible --cleanup-ok
 ```
 
-`--finalize` 的三个人工确认字段必须来自真实截图/Run 面板，不能脚本猜测；脚本会在 SHA 未变/权限链失败/未找到窗口时停止并给出 `next_actions`。
+`--finalize` 的三个人工确认字段必须来自真实截图/Run 面板，不能脚本猜测；脚本会在 ROI/容差 diff 未检出变化、权限链失败或未找到窗口时停止并给出 `next_actions`。
+
+v0.39.0 起 `gui-workflow` 默认连续帧稳定等待；`interactions.json` 每步可写 `roi`/`ignore`/容差并支持 `{"by":"uia|ocr|template|button"}` 或 `{"try":[...]}` 目标链（UIA/OCR 为可选依赖）。机制、参数和边界见 `integrations/ide-run-capture/references/screenshot_pipeline.md`；raw SHA 仍保留，变化判定由 `change_detection` 与 `diff_<shot>.png` 提供。

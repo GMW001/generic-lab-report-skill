@@ -1,0 +1,37 @@
+[
+  {
+    "shot": "calc35",
+    "label": "定位并点击 3 + 5",
+    "targets": [
+      {
+        "try": [
+          {"by": "uia", "name": "3 + 5", "control_type": "Button"},
+          {"by": "ocr", "text": "3 + 5", "roi": [0, 60, 440, 200], "min_confidence": 0.75},
+          {"by": "button", "name": "3"}
+        ]
+      }
+    ],
+    "roi": [0, 60, 440, 200],
+    "ignore": [[0, 0, 440, 32]],
+    "diff_threshold": 0.1,
+    "max_diff_pixels": 80,
+    "max_diff_ratio": 0.0005,
+    "expected": "显示区出现 3+5"
+  },
+  {
+    "shot": "result",
+    "label": "定位并点击 =",
+    "targets": [
+      {
+        "try": [
+          {"by": "uia", "name": "=", "control_type": "Button"},
+          {"by": "template", "path": "templates/btn_equals.png", "threshold": 0.85},
+          {"by": "button", "name": "="}
+        ]
+      }
+    ],
+    "roi": [0, 60, 440, 200],
+    "ignore": [[0, 0, 440, 32]],
+    "expected": "显示区出现 8"
+  }
+]

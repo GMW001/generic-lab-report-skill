@@ -1,5 +1,6 @@
 __pycache__/
 *.pyc
 tests/_*_tmp/
+tests/irc_*/
 evidence/
 *.run.log

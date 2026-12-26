@@ -1,7 +1,7 @@
 ---
 name: ide-run-capture
 description: 在 Windows 的任意 IDE/编辑器中真实 Run 程序并采集可核查的实拍证据（IDE profile 驱动；PyCharm 2026.2.1 已实机验证，VS Code 等提供未验证 profile 示例）：开项目/文件、Run 快捷键、窗口匹配、鼠标/键盘交互、Tkinter 等 GUI 窗口真实操作、原始截图、带“实拍/合成”标注的合成图、退出码与按钮级回归、SHA-256 manifest 校验。用于需要证明“代码确实在 IDE 里跑过、GUI 真的操作过”或 IDE 运行截图/程序运行证据时；不用于伪造/占位/仅静态代码截图。
-version: "0.4.1"
+version: "0.5.0"
 license: MIT
 ---
 
@@ -64,7 +64,7 @@ ide-run-capture/
 
 ---
 
-## 最快路径（v0.4.0，profile 驱动，任意 IDE）
+## 最快路径（v0.5.0，profile 驱动 + 稳定等待/ROI diff/定位链）
 
 如果 IDE 已有一个打开着专用项目的窗口（**不要从受限 agent shell 启动，否则可能 exit code 5**），用 `gui-workflow.py` + IDE profile 把记录里 15 次手工命令压成一条：
 
@@ -89,11 +89,13 @@ python scripts/gui-workflow.py --finalize --out-dir evidence\calculator \
 - 确认已有 IDE 窗口才继续；默认不从 shell 启动；
 - profile 的 `open_args` 直接开项目/文件（PyCharm 示例 `pycharm64.exe <project> <file>`；绕开 2023.2.1 Go to File 浮层检测失效；VS Code 示例 `--reuse-window {file}`）；
 - `AttachThreadInput` 聚焦（修复最小化窗口 CUA 不可见/焦点循环）；
-- 真实鼠标点击 `button_map`（相对 app 窗口 rect 的物理像素偏移）；每步后截图并比较 SHA，**SHA 不变立即停下**、输出校准 next_actions；
+- **点击目标定位链**：`uia`（可选 `uiautomation`）→ `ocr`（可选 RapidOCR）→ `template`（NumPy/Pillow NCC）→ `button_map`（相对 app 窗口 rect 的物理像素）；`{"try":[...]}` 依次回退，目标命中方式/置信度/attempts 写入 `targets`；
+- **连续帧稳定等待**：默认 `--wait-stable`，连续两帧 diff 低于阈值才抓图；`--no-wait-stable` 退回固定 `--settle`；超时使用最后一帧并 warning；
+- **ROI/ignore 容差 diff**：`change_detection` 判定变化区域（默认 `max_diff_pixels=80`/`max_diff_ratio=0.0005`/`threshold=0.1`，每步可覆盖），输出 `diff_<shot>.png`；**不再用整窗 SHA 判“是否生效”**；raw SHA 继续存证；未检测到变化立即停下并给 next_actions；
 - 自动把 `capture_*` 合并进 `run.json`、自动合成有 ide+app 的状态、自动填 `states/composites/interactions`；
 - 停在诚实人工字段：`exit_code`、`visual_review`、`cleanup` 必须由 Agent 看真实截图后通过 `--finalize` 显式确认（脚本不 OCR、不编造）。
 
-`button_map` 是 `{按钮名:[dx,dy]}`，dx/dy 相对 **app 窗口 rect 左上角**的物理像素；不同窗口/DPI/字号要重校准。`interactions` 每步 `{shot,label,clicks:[按钮名或绝对坐标],expected,expect_change,sleep}`。`expect_change` 默认 true；如果点击不该改变画面，可设 false。脚本不会猜按钮坐标，也不会在 SHA 未变时假装成功。
+`button_map` 是 `{按钮名:[dx,dy]}`，dx/dy 相对 **app 窗口 rect 左上角**的物理像素；不同窗口/DPI/字号要重校准。`interactions` 每步 `{shot,label,clicks,targets,expected,expect_change,roi,ignore,diff_threshold,max_diff_pixels,max_diff_ratio}`；`clicks` 支持旧按钮名/`[x,y]`，也支持 `{"by":"uia|ocr|template|button",...}` 与 `{"try":[...]}` 链；示例见 `examples/calculator_interactions_locator.example.json`。`roi/ignore` 相对 **app 窗口图像**。`expect_change` 默认 true；点击不该改变画面时设 false。脚本不会猜按钮坐标，也不会在变化未超过容差时假装成功。完整机制/参数见 `references/screenshot_pipeline.md`，可选依赖见 `requirements-locator.txt`。
 
 需要 CUA 做特殊交互或 `gui-workflow` 不适用的窗口时序时，再走下面的手动分步；`gui-workflow --dry-run` 可只看计划。`exit code 5 / Permission denied` 时先看 `probe_env` 的 `permission_probe`，再用 CUA `open_app` 独立桌面会话重启 IDE。`gui-workflow` / `run_and_capture` / `open_file` / `probe_env` 都支持 `--profile`（profile 字段与各 IDE 接入步骤见 `references/ide_profile.md`）。
 

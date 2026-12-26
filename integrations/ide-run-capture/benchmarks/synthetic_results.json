@@ -1,0 +1,37 @@
+{
+  "synthetic_only": true,
+  "real_gui_benchmark": false,
+  "note": "合成图基准；非真实 IDE/窗口截图。真实耗时需目标机 win_ui.capture_window 测量。",
+  "image_size": [
+    900,
+    700
+  ],
+  "iterations": 3,
+  "sha256_read_ms_median": 0.24,
+  "image_diff_full_ms_median": 9.04,
+  "image_diff_roi_ms_median": 5.04,
+  "full_changed_pixels": 4131,
+  "roi_changed_pixels": 4131,
+  "roi_bbox": [
+    420,
+    500,
+    81,
+    51
+  ],
+  "caret_only_tolerated": true,
+  "caret_only_changed_pixels": 51,
+  "stable_sim": {
+    "stable": true,
+    "frames": 3,
+    "elapsed_ms": 47,
+    "timeout": false
+  },
+  "stable_wall_ms_including_sleep": 38.16,
+  "old_fixed_settle_ms": 800,
+  "template_score": 1.0,
+  "template_ms_median": 101.67,
+  "template_center": [
+    460,
+    527
+  ]
+}

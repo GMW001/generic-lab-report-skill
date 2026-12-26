@@ -8,8 +8,9 @@ It removes the 15-command manual chain from the 2026-12-26 execution log:
   - open project+file via the profile's `open_args` (PyCharm example:
     `pycharm64.exe <project> <file>`);
   - run_and_capture initial state;
-  - execute mouse clicks via a button_map (relative to app window physical rect),
-    capturing after every step and comparing SHA;
+  - resolve clicks via UIA / OCR / template / button_map fallback;
+  - wait for two consecutive stable frames (instead of fixed sleep), capture,
+    and compare an ROI/ignore-aware tolerance diff (raw SHA is kept for evidence);
   - close the GUI window, capture the IDE final exit-code screenshot;
   - auto-merge captures/states into run.json, auto-compose state composites,
     auto-fill interactions from observed SHA changes;
@@ -20,9 +21,9 @@ The finalize phase is explicit:
     --code-visible --gui-visible --cleanup-ok
 Only pass those after looking at the real screenshots / Run panel.
 
-It does not OCR the exit code, click arbitrary unconfigured controls, or hide
-human visual review.  CUA remains the primary way to perform UI actions when
-available; this script is the local deterministic accelerator/fallback.
+It does not OCR the exit code, hide human visual review, or fake interaction
+effects.  CUA remains the primary way to perform UI actions when available;
+this script is the local deterministic accelerator/fallback.
 """
 import argparse
 import json
@@ -37,8 +38,8 @@ import win_ui  # noqa: E402
 from open_file import _default_ide_exe, open_file_via_cli  # noqa: E402
 from probe_env import _probe_permission  # noqa: E402
 from next_actions import actions_for_error  # noqa: E402
-from workflow_utils import resolve_click as _resolve_click  # noqa: E402
 import ide_profile  # noqa: E402
+import target_locator  # noqa: E402
 
 
 def _json_arg(value, label):
@@ -99,6 +100,27 @@ def _app_window(app_titles):
     return None
 
 
+def _stability_args(args):
+    if getattr(args, "no_wait_stable", False):
+        return []
+    return [
+        "--wait-stable",
+        "--stable-timeout", str(args.stable_timeout),
+        "--stable-interval", str(args.stable_interval),
+        "--stable-threshold", str(args.stable_threshold),
+        "--stable-max-diff-pixels", str(args.stable_max_diff_pixels),
+        "--stable-max-diff-ratio", str(args.stable_max_diff_ratio),
+    ]
+
+
+def _latest_app_image(run):
+    for cap in reversed((run or {}).get("captures", [])):
+        if cap.get("role") == "app" and cap.get("path") \
+                and Path(cap["path"]).is_file():
+            return cap["path"]
+    return None
+
+
 def _preflight_python(exe):
     probe = _probe_permission(exe)
     return probe
@@ -139,6 +161,13 @@ def run_workflow(args):
         "app_titles": app_titles,
         "interactions": interactions, "button_map": button_map,
         "out_dir": str(out_dir),
+        "wait_stable": not args.no_wait_stable,
+        "stable": {"timeout": args.stable_timeout,
+                   "interval": args.stable_interval,
+                   "threshold": args.stable_threshold,
+                   "max_diff_pixels": args.stable_max_diff_pixels,
+                   "max_diff_ratio": args.stable_max_diff_ratio},
+        "target_modes": ["uia", "ocr", "template", "button_map"],
         "profile_verified": recipe.get("verified") is True,
         "profile_warnings": pwar,
     }
@@ -202,7 +231,7 @@ def run_workflow(args):
         "--recipe", profile_path,
         "--no-open-file", "--ide-exe", ide_exe,
         "--wait-app-timeout", args.wait_app_timeout,
-    ]
+    ] + _stability_args(args)
     if args.ide_title:
         init_args += ["--ide-title", args.ide_title]
     if args.app_title is not None:
@@ -228,17 +257,19 @@ def run_workflow(args):
                    "error": "初始运行后找不到 app 窗口：%s" % app_titles,
                    "next_actions": actions_for_error("app window not found")}
 
-    # 4. interactions: real mouse clicks from button_map; compare SHA after each.
+    # 4. interactions: locate targets (UIA/OCR/template/button_map), click,
+    #    wait for stable frames, then compare an ROI/tolerance diff.
     auto_interactions = []
     warnings = []
+    app_image = _latest_app_image(run)
     for idx, step in enumerate(interactions, 1):
         if not isinstance(step, dict):
             return 2, {"ok": False, "error": "interactions[%d] 必须是对象" % idx}
-        clicks = step.get("clicks") or []
+        clicks = step.get("clicks") or step.get("targets") or []
         label = str(step.get("label") or step.get("shot") or ("step%d" % idx))
         shot = str(step.get("shot") or ("step%d" % idx))
         if not clicks:
-            warnings.append("interactions[%d] 没有 clicks，跳过" % idx)
+            warnings.append("interactions[%d] 没有 clicks/targets，跳过" % idx)
             continue
         app = _app_window(app_titles) or app
         rect = app.get("rect") or [0, 0, 1, 1]
@@ -246,15 +277,54 @@ def run_workflow(args):
             return 2, {"ok": False, "error_code": "focus_failed",
                        "error": "无法聚焦 GUI 窗口：%s" % app.get("title"),
                        "next_actions": actions_for_error("focus failed")}
+        click_records = []
         for c in clicks:
-            x, y = _resolve_click(c, rect, button_map)
-            win_ui.click_screen(x, y)
-        time.sleep(float(step.get("sleep", args.settle)))
+            try:
+                tg = target_locator.locate(
+                    c, rect, button_map, app_image=app_image,
+                    hwnd=int(app["hwnd"]))
+            except Exception as exc:
+                return 2, {
+                    "ok": False, "error_code": "target_not_found",
+                    "error": "步骤 %r 目标定位失败：%s" % (label, exc),
+                    "attempts": getattr(exc, "attempts", []),
+                    "next_actions": [
+                        {"action": "locate_target",
+                         "hint": "检查 target 的 by/name/text/roi；UIA/OCR 后端未安装时先 "
+                                 "pip install -r requirements-locator.txt；"
+                                 "template 需与当前 DPI 的 app 截图同尺度；"
+                                 "保留 button_map 作为最后回退。"},
+                        {"action": "view_current_app_image",
+                         "hint": "查看最新 raw_app_*.png，必要时先 --no-wait-stable 或单步探针。"},
+                    ],
+                    "interactions_so_far": auto_interactions,
+                    "shot": shot,
+                }
+            click_records.append({
+                "method": tg.get("method"), "x": tg.get("x"), "y": tg.get("y"),
+                "confidence": tg.get("confidence"),
+                "detail": tg.get("detail"), "attempts": tg.get("attempts"),
+            })
+            win_ui.click_screen(tg["x"], tg["y"])
+        if step.get("sleep") is not None:
+            time.sleep(float(step["sleep"]))
+        elif args.no_wait_stable:
+            time.sleep(args.settle)
         cap_args = [
             "--project", project, "--file", args.file,
             "--out-dir", out_dir, "--recipe", profile_path,
             "--capture-only", "--shot-name", shot,
             "--ide-exe", ide_exe, "--wait-app-timeout", args.wait_app_timeout,
+        ] + _stability_args(args)
+        if step.get("roi") is not None:
+            cap_args += ["--diff-roi", json.dumps(step["roi"], ensure_ascii=False)]
+        for ignored in (step.get("ignore") or []):
+            cap_args += ["--diff-ignore", json.dumps(ignored, ensure_ascii=False)]
+        cap_args += [
+            "--diff-threshold", str(step.get("diff_threshold", 0.1)),
+            "--diff-max-pixels", str(step.get("max_diff_pixels", 80)),
+            "--diff-max-ratio", str(step.get("max_diff_ratio", 0.0005)),
+            "--diff-out", str(out_dir / ("diff_%s.png" % shot)),
         ]
         if args.ide_title:
             cap_args += ["--ide-title", args.ide_title]
@@ -269,19 +339,37 @@ def run_workflow(args):
                 "next_actions": (cdata or {}).get("next_actions") or actions_for_error(err2),
                 "interactions_so_far": auto_interactions,
             }
-        changed = not bool((cdata or {}).get("sha_unchanged_from_prev_shot"))
+        cd = (cdata or {}).get("change_detection") or {}
+        if "changed" in cd:
+            changed = bool(cd["changed"])
+        else:
+            changed = not bool((cdata or {}).get("sha_unchanged_from_prev_shot"))
+        sha_changed = cd.get("sha_changed")
+        if sha_changed is None:
+            sha_changed = not bool((cdata or {}).get("sha_unchanged_from_prev_shot"))
         expect = step.get("expect_change", True)
         new_apps = [c for c in (cdata or {}).get("captures", [])
                     if c.get("role") == "app"]
         ev = new_apps[-1].get("path") if new_apps else None
+        if ev:
+            app_image = ev
+        change_method = cd.get("method") or "sha256"
+        diff_meta = cd.get("diff") or {}
         record = {
             "step": label, "shot": shot,
             "expected": step.get("expected") or ("画面发生变化" if expect else "画面可保持不变"),
-            "actual": ("点击后画面 SHA 变化，见真实截图；语义正确性待 visual_review 复核"
-                       if changed else "点击后画面 SHA 与上一状态相同"),
+            "actual": (
+                "点击后画面发生变化（%s；changed_pixels=%s），见真实截图；语义正确性待 visual_review 复核"
+                % (change_method, diff_meta.get("changed_pixels"))
+                if changed else
+                "点击后画面没有超过容差的变化（%s；roi=%s）；交互可能未生效"
+                % (change_method, diff_meta.get("roi"))),
             "pass": bool(changed or not expect),
             "evidence": ev,
-            "sha_changed": changed,
+            "sha_changed": sha_changed,
+            "changed": changed,
+            "change_detection": cd,
+            "targets": click_records,
             "needs_visual_review": True,
         }
         auto_interactions.append(record)
@@ -293,13 +381,15 @@ def run_workflow(args):
             _write_run(out_dir, run)
             return 2, {
                 "ok": False, "error_code": "interaction_no_effect",
-                "error": "步骤 %r 点击后截图 SHA 未变化，交互可能未生效" % label,
+                "error": "步骤 %r 点击后 ROI/容差 diff 未检测到变化，交互可能未生效" % label,
+                "change_detection": cd,
+                "targets": click_records,
                 "next_actions": [
                     {"action": "verify_interaction_effect",
-                     "hint": "先检查窗口真实坐标/按钮映射；用单次点击或单字符探针，"
-                             "点后立即截图比对 SHA；不要连发整串后才发现失效。"
-                             "按钮坐标相对 app 窗口 rect，按物理像素提供；"
-                             "若坐标在标题栏，减去偏差或改用绝对坐标。"},
+                     "hint": "看 diff_<shot>.png 与 targets；先检查定位方式/坐标，"
+                             "用单次点击或单字符探针，点后立即截图比对 ROI diff；"
+                             "若按钮已经点到但 ROI 不含变化区，调整 roi/ignore；"
+                             "不要连发整串后才发现失效。"},
                     {"action": "focus_restore",
                      "hint": "确认 app 已到前台；可先运行 focus_window.py --title <title>。"},
                 ],
@@ -432,7 +522,7 @@ def finalize(args):
     run["required_human_fields"] = []
     run["next_actions"] = [
         {"action": "bundle_evidence",
-         "hint": "写 report_spec.json（references/gui-workflow.md 有示例）后运行 "
+         "hint": "写 report_spec.json（references/screenshot_pipeline.md 有流程说明）后运行 "
                  "bundle_evidence.py；再由报告 embed-figures + completion-check --evidence。"},
     ]
     _write_run(out_dir, run)
@@ -468,6 +558,13 @@ def main(argv=None):
     ap.add_argument("--shot-name", default="start")
     ap.add_argument("--wait-app-timeout", type=float, default=15.0)
     ap.add_argument("--settle", type=float, default=0.8)
+    ap.add_argument("--no-wait-stable", action="store_true",
+                    help="关闭连续帧稳定等待，退回固定 --settle（排障用）")
+    ap.add_argument("--stable-timeout", type=float, default=4.0)
+    ap.add_argument("--stable-interval", type=float, default=0.15)
+    ap.add_argument("--stable-threshold", type=float, default=0.12)
+    ap.add_argument("--stable-max-diff-pixels", type=int, default=120)
+    ap.add_argument("--stable-max-diff-ratio", type=float, default=0.0015)
     ap.add_argument("--open-timeout", type=float, default=30.0)
     ap.add_argument("--ide-crop")
     ap.add_argument("--app-crop")

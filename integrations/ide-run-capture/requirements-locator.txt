@@ -1,0 +1,5 @@
+# 可选：点击目标定位链的后端；不装时 template 仍可用（需 numpy+Pillow），
+# UIA/OCR 会以 LocatorUnavailable 失败并自动回退到下一个定位方式/button_map。
+numpy>=1.24
+uiautomation>=2.0.0
+rapidocr-onnxruntime>=1.3.0

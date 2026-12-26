@@ -3,7 +3,7 @@
 > 中文别名：**通用实验报告生成助手** / 通用实验报告生成 Skill / 通用实验报告 Skill / 实验报告生成器。
 > 仓库名：`generic-lab-report-skill`；英文别名：Generic Lab Report Skill。
 
-通用实验报告生成助手（v0.38.1 原型）：上传 Word 模板，学习版式、可填部分、字体/字号/行距和截图/流程图要求，再生成任意课程的实验报告或课程设计报告。
+通用实验报告生成助手（v0.39.0 原型）：上传 Word 模板，学习版式、可填部分、字体/字号/行距和截图/流程图要求，再生成任意课程的实验报告或课程设计报告。
 
 目标：不再绑定数据结构课程。AI 从用户上传的模板学习版式、可填部分、字体行距、截图/流程图选项和少量正式表达偏好，保存到用户本地档案；后续同一模板直接复用。学术风格固定，个人文风弱化；只在与其他人的报告比较时做防雷同检查。
 
@@ -44,6 +44,7 @@
 - 执行效率优化（0.37.0）：内置 `ide-run-capture` v0.3.0 新增 `gui-workflow.py` 单命令编排（权限链预检→已有 IDE→`pycharm64.exe <project> <file>`→Run→`button_map` 鼠标点击→逐步截图 SHA 比对→关窗→final_exit→自动合并 states/合成/交互→人工 `--finalize`）；新增 `focus_window.py`（AttachThreadInput 恢复聚焦）、`next_actions.py`（权限/焦点/弹窗/无窗口/DPI/SHA 未变/证据缺口的结构化下一步）；`probe_env` 增加 `permission_probe`；`run_and_capture --capture-only` 自动合并回 `run.json`。报告 `completion-check`/`verify` 也返回 `next_actions`。
 - 通用 IDE 接入（0.38.0）：`gui-workflow` / `open_file` / `run_and_capture` / `probe_env` 改为 **IDE profile 驱动**（`ide_exe`、`open_args`、`ide_title`、`run_hotkey`、`app_titles`、`button_map`、`verified`）；PyCharm 2026.2.1 是已验证 profile，换 IDE 只需换 `--profile`；VS Code 示例与通用模板随包，`verified:false` 须先冒烟。报告 `figure_policy` / `ide_plus_gui` / evidence 门禁与 IDE 种类无关。
 - Electron IDE 环境修复（0.38.1）：`launch_env` 清除 agent shell 继承的 `ELECTRON_RUN_AS_NODE=1`（否则 VS Code 以 Node 启动报 `bad option` / `Cannot find module`）；`probe_env` 检测提示。本机 VS Code 1.127.0 的 profile/probe/dry-run 已通；当前 DSH 会话的 Electron 子进程仍受沙箱限制，待桌面启动后完成 `verified` 冒烟。
+- 截图效率/准确性 P0（0.39.0）：内置采集器 v0.5.0 新增连续帧稳定等待、ROI/ignore 容差 diff + `diff_<shot>.png`（不再用整窗 SHA 判点击生效；raw SHA 继续存证）、UIA/OCR/模板/button_map 定位链与 `{"try":[...]}` 回退；synthetic 900×700 benchmark：ROI diff 5.04ms、模板 101.67ms、3 帧稳定模拟 47ms vs 旧固定 800ms（**非真实 GUI**）；24 项采集器测试通过。
 - 一键流水线：`core/pipeline.py` 的 `generate_report` / CLI `generate` 串起可选 audit + deai → render → verify → 写 `<输出名>.manifest.json`；audit 有 error 时默认在渲染前阻断（status=blocked_audit，除非 --allow-audit-errors）；verify 失败返回 verify_failed 而不是抛异常；manifest 记录完整过程；
 - 档案生命周期：`ProfileStore.get_entry` / `delete_profile`；`reopen_profile(profile_id)` 把已学档案载入草稿，修改设置/部分后可再次 sample → accept → finalize（同 id 覆写、`profile_version` 递增）；`use --profile-id` 可在多档案歧义时明确选择；
 - 档案历史与回滚：覆盖已有档案前自动把旧版本保存到 `profiles/_history/<profile_id>/vN`；`profile-history <id>` 列出历史版本，`profile-rollback <id> --to-version N` 恢复该版本并同步索引；删除档案时一并删除历史；

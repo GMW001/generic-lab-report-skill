@@ -1,11 +1,11 @@
 ---
 name: lab-report-skill
-description: 通用实验报告生成助手（通用实验报告生成 Skill / Generic Lab Report Skill；仓库 generic-lab-report-skill）。第一次使用时学习用户上传的 Word 模板、可填部分、字体行距、截图/流程图选项和少量正式表达偏好；保存到本地档案，后续同一模板直接复用。支持任意课程的实验报告或课程设计，不限于数据结构。当用户要求写实验报告、课程设计报告，或上传新的报告模板时使用；数据结构实验 1–4 的旧版专用领域包见 https://github.com/GMW001/pdsu-lab-report 。这是 v0.38.1 原型：模板解析（含嵌套表格/文本框/内容控件/页眉页脚）、默认设置、字体/字号/行间距首次确认、草稿/确认/设置与部分编辑、样品预览与修订确认、保存档案、档案修改/生命周期/历史回滚、后续使用回显（每次回复强制可读参数回显：宋体/小四/固定值20磅式字体行距、档案版本与填充范围）与样式变更检测、填充计划、通用 DOCX 填充器与字体行距/Word 自动编号应用、按小标题分层填充（write_mode=sections，自动清除空白占位段）、结构提示（subheadings/blank run/模板自带内容候选）、append 与只读默认拦截、图形槽 figure_policy（实验结果等按题号+截图形态、禁止长描述文字）、ide_plus_gui GUI 实拍模式、通用完成门禁（占位句/连续空白段/sections 布局/截图与流程图必须真实嵌入；completion-check --evidence 校验 raw/composite/媒体 SHA/源码绑定）、内容级审计、渲染后验证、接入渲染的范围感知 deai、流程图渲染/嵌入与资产计划、Windows 截屏、Agent 可自适配的截图配方/截图方式选择（默认同软件运行截图：在编程软件内 Run 后截同一窗口；支持 type_text 喂 stdin；并排截图默认等高适配）/统一截图流程、PNG 嵌入与题注、Code::Blocks 自动截图适配和一键 generate 管线已实现，并用化学实验报告模板做了非数据结构端到端验证；PyCharm 2026.2.1 已完成实机验收；v0.36.0 已将 GUI 实拍采集器 ide-run-capture 作为内置 integrations/ide-run-capture 子 skill 随包分发；v0.37.0 进一步内置 gui-workflow 单命令编排、AttachThreadInput 聚焦、权限链预检与结构化 next_actions；v0.38.0 将 IDE 接入改为通用 profile（PyCharm 仅已验证 profile，VS Code 等换 profile 即可），完整领域适配仍在开发中。
-version: "0.38.1"
+description: 通用实验报告生成助手（通用实验报告生成 Skill / Generic Lab Report Skill；仓库 generic-lab-report-skill）。第一次使用时学习用户上传的 Word 模板、可填部分、字体行距、截图/流程图选项和少量正式表达偏好；保存到本地档案，后续同一模板直接复用。支持任意课程的实验报告或课程设计，不限于数据结构。当用户要求写实验报告、课程设计报告，或上传新的报告模板时使用；数据结构实验 1–4 的旧版专用领域包见 https://github.com/GMW001/pdsu-lab-report 。这是 v0.39.0 原型：模板解析（含嵌套表格/文本框/内容控件/页眉页脚）、默认设置、字体/字号/行间距首次确认、草稿/确认/设置与部分编辑、样品预览与修订确认、保存档案、档案修改/生命周期/历史回滚、后续使用回显（每次回复强制可读参数回显：宋体/小四/固定值20磅式字体行距、档案版本与填充范围）与样式变更检测、填充计划、通用 DOCX 填充器与字体行距/Word 自动编号应用、按小标题分层填充（write_mode=sections，自动清除空白占位段）、结构提示（subheadings/blank run/模板自带内容候选）、append 与只读默认拦截、图形槽 figure_policy（实验结果等按题号+截图形态、禁止长描述文字）、ide_plus_gui GUI 实拍模式、通用完成门禁（占位句/连续空白段/sections 布局/截图与流程图必须真实嵌入；completion-check --evidence 校验 raw/composite/媒体 SHA/源码绑定）、内容级审计、渲染后验证、接入渲染的范围感知 deai、流程图渲染/嵌入与资产计划、Windows 截屏、Agent 可自适配的截图配方/截图方式选择（默认同软件运行截图：在编程软件内 Run 后截同一窗口；支持 type_text 喂 stdin；并排截图默认等高适配）/统一截图流程、PNG 嵌入与题注、Code::Blocks 自动截图适配和一键 generate 管线已实现，并用化学实验报告模板做了非数据结构端到端验证；PyCharm 2026.2.1 已完成实机验收；v0.36.0 已将 GUI 实拍采集器 ide-run-capture 作为内置 integrations/ide-run-capture 子 skill 随包分发；v0.37.0 进一步内置 gui-workflow 单命令编排、AttachThreadInput 聚焦、权限链预检与结构化 next_actions；v0.38.0 将 IDE 接入改为通用 profile（PyCharm 仅已验证 profile，VS Code 等换 profile 即可），完整领域适配仍在开发中。
+version: "0.39.0"
 license: MIT
 ---
 
-# 通用实验报告生成助手（v0.38.1 原型）
+# 通用实验报告生成助手（v0.39.0 原型）
 
 完整设计以 `docs/通用实验报告Skill设计方案.md` 为准。该文件记录首次学习、默认优先、低置信度确认、部分填充、文字换行、代码边框、学术风格、开放章节、去 AI 痕迹和实现路线。
 
@@ -409,6 +409,8 @@ python integrations/ide-run-capture/scripts/bundle_evidence.py --spec evidence/r
 ```
 
 **换 IDE 只换 `--profile`**：`integrations/ide-run-capture/references/ide_profile.md` 给出字段表、三类打开方式和加新 IDE 的 7 步；VS Code 示例为 `verified:false`。PyCharm 只是已验证的 profile（2026.2.1）；其他 IDE 未实机验证前不能声称已支持。`gui-workflow` 的 `button_map` 是相对 app 窗口 rect 的物理像素偏移，必须按当前 DPI/窗口校准；SHA 不变会停下给校准建议。`--finalize` 的 exit_code/可见性/清理字段必须由 Agent 看真实截图后如实传入，脚本不 OCR、不编造。完整规则见 `integrations/ide-run-capture/SKILL.md`；GUI 交互仍必须真实完成，不能靠脚本伪造。
+
+**v0.39.0 截图 P0 改进**：`gui-workflow` 默认连续帧稳定等待（`--no-wait-stable` 可退回固定 settle）；每步可写 `roi`/`ignore`/`diff_threshold`/`max_diff_pixels`/`max_diff_ratio`，输出 `diff_<shot>.png`，用 ROI/容差 diff 判定点击是否生效（raw SHA 仍存证）；`clicks`/`targets` 支持 `{"by":"uia|ocr|template|button"}` 与 `{"try":[...]}` 回退链。可选依赖 `pip install -r integrations/ide-run-capture/requirements-locator.txt`；机制与边界见 `integrations/ide-run-capture/references/screenshot_pipeline.md`，示例 `examples/calculator_interactions_locator.example.json`。synthetic benchmark 见 `benchmarks/synthetic_results.json`（非真实 GUI）。
 
 ```bash
 # 图位示例：1.→fig1.png，2.→fig2.png；contract 里 figure_policy.layout=ide_plus_gui

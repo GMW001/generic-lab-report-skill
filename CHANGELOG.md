@@ -1,5 +1,14 @@
 # 更新记录
 
+## 0.39.0（2026-12-26）
+
+- 按 GitHub 调研（Playwright 稳定截图、Airtest 模板等待、FlaUI/pywinauto UIA、pixelmatch、windows-capture）落地截图 P0 改进；内置 `ide-run-capture` 升 v0.5.0：
+  - **连续帧稳定等待**：`gui-workflow` 默认 `--wait-stable`（连续两帧 diff 低于阈值，超时用最后一帧并 warning）；`--no-wait-stable` 退回固定 `--settle`；`stability` 写入 run.json。
+  - **ROI/ignore 容差 diff**：`image_diff.py`；`change_detection` + `diff_<shot>.png` 判定点击是否生效；raw SHA/`sha_unchanged_from_prev_shot` 继续存证；默认 `max_diff_pixels=80`/`max_diff_ratio=0.0005`/`threshold=0.1`，每步可覆盖；尺寸不一致按 changed。
+  - **点击定位链**：`target_locator.py` + `template_match.py`（NumPy/Pillow NCC，无 OpenCV）：`uia` → `ocr` → `template` → `button_map`；支持 `{"try":[...]}`；旧 button_map/绝对/相对坐标兼容；命中方式/置信度/attempts 入 `targets`。
+  - 新增 `requirements-locator.txt`（可选 `uiautomation`/`rapidocr-onnxruntime`/`numpy`）、`references/screenshot_pipeline.md`、`examples/calculator_interactions_locator.example.json`、`benchmarks/`（synthetic 900×700：ROI diff 5.04ms、template 101.67ms、3 帧稳定模拟 47ms vs 旧固定 800ms；非真实 GUI）。
+- 报告测试 162 项、内置采集器测试 24 项通过；Hybrid 边界不变：`exit_code`/`visual_review`/`cleanup` 仍人工 `--finalize`，OCR 仅辅助。
+
 ## 0.38.1（2026-12-26）
 
 - 修复 Electron IDE（VS Code/Cursor）启动环境：DSH/agent shell 继承的 `ELECTRON_RUN_AS_NODE=1` 会让 VS Code 以 Node 运行（`bad option` / `Cannot find module`）；`ide_profile.launch_env()` 在启动 GUI IDE 前清除该变量，`open_file` 的全部启动路径使用；`probe_env` 检测并给 `unset_electron_node_mode`。

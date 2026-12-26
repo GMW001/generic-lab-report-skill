@@ -1,5 +1,16 @@
 # 更新记录
 
+## 0.5.0（2026-12-26）
+
+按 GitHub 调研（Playwright 稳定截图、Airtest 模板等待、FlaUI/pywinauto UIA、pixelmatch、windows-capture）落地 P0 截图效率/准确率改进：
+
+- **连续帧稳定等待**：新增 `image_diff.wait_for_stable`；`run_and_capture --wait-stable` 等连续两帧 diff 低于阈值（默认 timeout 4s / interval 0.15s / threshold 0.12 / max_diff_pixels 120 / max_diff_ratio 0.0015），用稳定帧作 `raw_app`，替代固定 `settle=0.8`；`gui-workflow` 默认开启，`--no-wait-stable` 回退；超时用最后一帧并 warning，`stability` 写入 run.json。
+- **ROI/ignore 容差 diff**：新增 `image_diff.py`（逐像素最大通道差阈值、changed_pixels/ratio、bbox、`ignore` 区域、`diff_out` 红灰差异图、尺寸不一致按 changed）。`run_and_capture` 保留 raw SHA/`sha_unchanged_from_prev_shot`，新增 `change_detection`；`gui-workflow` 默认 `max_diff_pixels=80`/`max_diff_ratio=0.0005`/`threshold=0.1`，每步可覆盖，输出 `diff_<shot>.png`，不再用整窗 SHA 判定点击是否生效。
+- **点击目标定位链**：新增 `target_locator.py`、`template_match.py`（NumPy/Pillow NCC，无 OpenCV）：`uia`（可选 `uiautomation`）→ `ocr`（可选 RapidOCR）→ `template` → `button_map`；支持 `{"try":[...]}` 回退、`{"by":...}` 目标；旧 string/[x,y]/button/relative/absolute 兼容；命中信息/置信度/attempts 写入 `targets`。
+- 新增 `requirements-locator.txt`（可选依赖）、`references/screenshot_pipeline.md`、`examples/calculator_interactions_locator.example.json`、`benchmarks/benchmark_screenshot_pipeline.py` 与 synthetic 结果。
+- Synthetic 900×700：image_diff 全图 9.04 ms、ROI 5.04 ms、template 101.67 ms；wait_for_stable 3 帧模拟 47 ms（含 2×10ms interval）对比旧固定 800 ms；51 像素 caret 变化被容差忽略。**非真实 GUI benchmark**，真实窗口耗时待目标机测。
+- 离线测试 24 项通过（新增 ROI/ignore/尺寸不一致/wait 稳定与超时、template match、OCR/UIA fake 定位链、旧 button_map 兼容）。
+
 ## 0.4.1（2026-12-26）
 
 - **Electron IDE 启动环境修复（VS Code 本机冒烟发现）**：DSH/agent shell 可能带有 `ELECTRON_RUN_AS_NODE=1`；VS Code/Cursor 等继承后会以 Node 启动（`bad option: --reuse-window` / `Cannot find module`）。`ide_profile.launch_env()` 在启动 GUI IDE 前清除 `ELECTRON_RUN_AS_NODE / ELECTRON_NO_ASAR / VSCODE_DEV`，`open_file` 的 launch/CLI 打开路径均使用；`probe_env` 会检测并 warning + `unset_electron_node_mode`。

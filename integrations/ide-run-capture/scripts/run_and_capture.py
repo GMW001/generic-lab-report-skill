@@ -16,6 +16,7 @@ import datetime
 import hashlib
 import json
 from pathlib import Path
+import shutil
 import sys
 import time
 import uuid
@@ -28,6 +29,7 @@ from open_file import (  # noqa: E402
 )
 from next_actions import actions_for_error  # noqa: E402
 import ide_profile  # noqa: E402
+import image_diff  # noqa: E402
 
 
 def _sha256_file(path):
@@ -69,9 +71,13 @@ def merge_capture_state(existing_run, result, capture_path=None):
         "app": result.get("app"),
         "ide": result.get("ide"),
         "sha_unchanged_from_prev_shot": result.get("sha_unchanged_from_prev_shot"),
+        "change_detection": result.get("change_detection"),
+        "stability": result.get("stability"),
     })
     existing_run["sha_unchanged_from_prev_shot"] = result.get(
         "sha_unchanged_from_prev_shot")
+    existing_run["change_detection"] = result.get("change_detection")
+    existing_run["stability"] = result.get("stability")
     if capture_path:
         existing_run.setdefault("capture_files", []).append(Path(capture_path).name)
     return existing_run
@@ -115,6 +121,23 @@ def main(argv=None):
     ap.add_argument("--wait-after-run", type=float, help="等待运行/窗口出现秒数")
     ap.add_argument("--wait-app-timeout", type=float, default=12.0)
     ap.add_argument("--settle", type=float, help="截图前额外等待秒数")
+    ap.add_argument("--wait-stable", action="store_true",
+                    help="截图前等连续两帧稳定（替代固定 settle）；需 Pillow")
+    ap.add_argument("--stable-timeout", type=float, default=4.0)
+    ap.add_argument("--stable-interval", type=float, default=0.15)
+    ap.add_argument("--stable-initial-delay", type=float, default=0.15,
+                    help="稳定等待前的最小等待（避免抓到尚未绘制的空白第一帧）")
+    ap.add_argument("--stable-threshold", type=float, default=0.12,
+                    help="稳定判定：单像素最大通道差阈值（0-1）")
+    ap.add_argument("--stable-max-diff-pixels", type=int, default=120)
+    ap.add_argument("--stable-max-diff-ratio", type=float, default=0.0015)
+    ap.add_argument("--diff-roi", help="变化判定 ROI [x,y,w,h]（相对 app 窗口图）")
+    ap.add_argument("--diff-ignore", action="append", default=[],
+                    help="变化判定忽略区域 [x,y,w,h]（可重复）")
+    ap.add_argument("--diff-threshold", type=float, default=0.1)
+    ap.add_argument("--diff-max-pixels", type=int, default=0)
+    ap.add_argument("--diff-max-ratio", type=float, default=0.0)
+    ap.add_argument("--diff-out", help="把 before/after 差异图写到该 PNG")
     ap.add_argument("--app-title", action="append", help="期望的独立 GUI 窗口标题片段（可重复）")
     ap.add_argument("--wait-new-window", action="store_true",
                     help="没有指定 app-title 时，等待运行后新出现的非 IDE 窗口")
@@ -169,6 +192,14 @@ def main(argv=None):
             "wait_new_window": wait_new_window,
             "capture_only": bool(args.capture_only),
             "capture_ide": bool(capture_ide), "capture_app": bool(capture_app),
+            "wait_stable": bool(args.wait_stable),
+            "stable_timeout": args.stable_timeout,
+            "stable_initial_delay": args.stable_initial_delay,
+            "diff_roi": args.diff_roi,
+            "diff_ignore": args.diff_ignore,
+            "diff_threshold": args.diff_threshold,
+            "diff_max_pixels": args.diff_max_pixels,
+            "diff_max_ratio": args.diff_max_ratio,
         }
         if args.dry_run:
             print(json.dumps({"dry_run": True, "plan": plan}, ensure_ascii=False, indent=2))
@@ -265,7 +296,7 @@ def main(argv=None):
                     return 2
             else:
                 time.sleep(wait_after)
-            if app is not None:
+            if app is not None and not args.wait_stable:
                 time.sleep(settle)
         else:
             # Subsequent state capture.  --no-app-capture allows an IDE-only
@@ -284,21 +315,101 @@ def main(argv=None):
             else:
                 app = None
 
+        # Frame-stability wait (Playwright-style: two consecutive stable
+        # frames).  This replaces the fixed settle sleep when enabled and
+        # reuses the last stable probe as the raw_app evidence image.
+        stable_info = None
+        stability = None
+        probe_paths = []
+        if args.wait_stable and app is not None and capture_app \
+                and not args.no_app_capture:
+            try:
+                time.sleep(max(0.0, min(args.stable_initial_delay,
+                                        args.stable_timeout)))
+                probe_paths = [out_dir / "_stable_probe_a.png",
+                               out_dir / "_stable_probe_b.png"]
+
+                def _probe(index):
+                    p = probe_paths[index % 2]
+                    info = win_ui.capture_window(int(app["hwnd"]), str(p))
+                    return {"path": str(p), "info": info}
+
+                st = image_diff.wait_for_stable(
+                    _probe, timeout=args.stable_timeout,
+                    interval=args.stable_interval,
+                    threshold=args.stable_threshold,
+                    max_diff_pixels=args.stable_max_diff_pixels,
+                    max_diff_ratio=args.stable_max_diff_ratio)
+                stability = {k: v for k, v in st.items()
+                             if k not in ("path", "info")}
+                src = st.get("path")
+                if src and Path(src).is_file():
+                    final_app = out_dir / ("raw_app_%s.png" % args.shot_name)
+                    shutil.copyfile(src, final_app)
+                    info = dict((st.get("info") or {}).get("info") or {})
+                    info.update({
+                        "path": str(final_app.resolve()), "role": "app",
+                        "sha256": _sha256_file(final_app),
+                        "stability_reused": True,
+                    })
+                    stable_info = info
+                    stability["output"] = str(final_app.resolve())
+                else:
+                    stability["stable"] = False
+                    stability["error"] = "稳定等待未返回可用截图"
+            except Exception as exc:
+                stability = {"stable": False, "error": str(exc)}
+            finally:
+                for p in probe_paths:
+                    try:
+                        p.unlink()
+                    except OSError:
+                        pass
+
         captures = []
         if capture_ide:
             captures.append(_capture("ide", ide_hwnd, out_dir, args.shot_name))
         if app is not None and capture_app:
-            captures.append(_capture("app", int(app["hwnd"]), out_dir,
-                                     args.shot_name))
+            if stable_info is not None:
+                captures.append(stable_info)
+            else:
+                captures.append(_capture("app", int(app["hwnd"]), out_dir,
+                                         args.shot_name))
 
         unchanged = None
+        change_detection = None
         if args.capture_only:
-            prev_app = [c.get("sha256") for c in existing_run.get("captures", [])
+            prev_apps = [c for c in existing_run.get("captures", [])
+                         if c.get("role") == "app" and c.get("sha256")]
+            new_apps = [c for c in captures
                         if c.get("role") == "app" and c.get("sha256")]
-            new_app = [c.get("sha256") for c in captures
-                       if c.get("role") == "app" and c.get("sha256")]
-            if prev_app and new_app:
-                unchanged = new_app[-1] == prev_app[-1]
+            if prev_apps and new_apps:
+                unchanged = new_apps[-1]["sha256"] == prev_apps[-1]["sha256"]
+                sha_changed = not unchanged
+                change_detection = {"method": "sha256", "changed": sha_changed,
+                                    "sha_changed": sha_changed}
+                prev_path = prev_apps[-1].get("path")
+                new_path = new_apps[-1].get("path")
+                if prev_path and new_path and Path(prev_path).is_file() \
+                        and Path(new_path).is_file():
+                    try:
+                        diff = image_diff.compare_files(
+                            prev_path, new_path, roi=args.diff_roi,
+                            ignore=args.diff_ignore,
+                            threshold=args.diff_threshold,
+                            max_diff_pixels=args.diff_max_pixels,
+                            max_diff_ratio=args.diff_max_ratio,
+                            diff_out=args.diff_out)
+                        change_detection = {
+                            "method": "roi_tolerance",
+                            "changed": bool(diff["changed"]),
+                            "sha_changed": sha_changed,
+                            "roi": diff["roi"],
+                            "ignore": diff["ignore"],
+                            "diff": diff,
+                        }
+                    except Exception as exc:
+                        change_detection["error"] = str(exc)
 
         source_files = []
         if args.project and args.file:
@@ -334,21 +445,35 @@ def main(argv=None):
             "visual_review": {"reviewed": False, "code_visible": False,
                               "gui_visible": False},
             "sha_unchanged_from_prev_shot": unchanged,
+            "change_detection": change_detection,
+            "stability": stability,
         }
         if args.capture_only:
-            if unchanged:
+            effective_changed = None
+            if change_detection is not None and "changed" in change_detection:
+                effective_changed = bool(change_detection.get("changed"))
+            elif unchanged is not None:
+                effective_changed = not bool(unchanged)
+            if effective_changed is False:
                 result["warnings"] = [
-                    "app 截图 SHA 与上一状态相同：交互可能未生效（键盘焦点/坐标错误）。"]
+                    "app 截图与上一状态相比没有超过容差的变化：交互可能未生效"
+                    "（键盘焦点/坐标/定位错误）。"]
                 result["next_actions"] = [{
                     "action": "verify_interaction_effect",
                     "hint": "先做单字符/单次点击探针并立即截图；键盘到不了 Tk Entry 时改真实鼠标 "
-                            "click；坐标按物理像素或窗口 rect 校准。不要连发整串输入后才截图。",
+                            "click；用 uia/ocr/template 定位或按物理像素校准 button_map；"
+                            "检查 diff_<shot>.png 的变化区域；不要连发整串输入后才截图。",
                 }]
             else:
                 result["next_actions"] = [{
                     "action": "visual_review_and_continue",
                     "hint": "核对新截图中的显示内容；继续下一状态或收尾。",
                 }]
+            if stability and not stability.get("stable"):
+                result.setdefault("warnings", []).append(
+                    "截图在 %.2fs 内未达到稳定阈值（frames=%s）；已使用最后一帧，"
+                    "请检查动画/倒计时/光标闪烁或调大 --stable-timeout。"
+                    % (args.stable_timeout, stability.get("frames")))
             # Keep capture_<shot>.json for traceability, and merge into the
             # canonical run.json so the Agent no longer hand-merges 4 captures.
             capture_path = out_dir / ("capture_%s.json" % args.shot_name)
