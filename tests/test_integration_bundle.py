@@ -12,12 +12,14 @@ class IntegrationBundleTests(unittest.TestCase):
         for rel in ("SKILL.md", "README.md", "VERSION",
                     "scripts/probe_env.py", "scripts/run_and_capture.py",
                     "scripts/bundle_evidence.py", "scripts/verify.py",
+                    "scripts/gui-workflow.py", "scripts/focus_window.py",
+                    "scripts/next_actions.py",
                     "recipes/pycharm_tk_gui.json",
                     "recipes/pycharm_console.json",
                     "tests/test_ide_run_capture.py"):
             self.assertTrue((base / rel).is_file(), rel)
         self.assertEqual((base / "VERSION").read_text(encoding="ascii").strip(),
-                         "0.2.0")
+                         "0.3.0")
 
     def test_report_docs_use_bundled_relative_path_not_local_absolute_path(self):
         for rel in ("SKILL.md", "README.md", "docs/figure_evidence.md"):
@@ -33,6 +35,19 @@ class IntegrationBundleTests(unittest.TestCase):
         message = str(ctx.exception)
         self.assertIn("integrations", message)
         self.assertIn("run_and_capture.py", message)
+
+    def test_completion_next_actions_map_common_failures_to_commands(self):
+        from core.next_actions import completion_next_actions
+        acts = completion_next_actions([
+            "figure_policy 要求真实图证，但未提供 --evidence manifest",
+            "截图模式与 figure_policy 不一致：policy=ide_plus_gui，screenshot_mode=overlay",
+        ])
+        names = {a["action"] for a in acts}
+        self.assertIn("define_figure_policy", names)
+        self.assertIn("set_screenshot_mode", names)
+        self.assertIn("capture_and_bundle_evidence", names)
+        acts2 = completion_next_actions(["附录源码与 evidence.source_files[0] 不一致"])
+        self.assertTrue(any(a["action"] == "sync_source" for a in acts2))
 
 
 if __name__ == "__main__":

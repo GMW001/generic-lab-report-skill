@@ -101,3 +101,16 @@ python core/cli.py completion-check template.docx report_with_figs.docx contract
 - 仅有 `visual_count` 的旧方式不再足以宣称完成；旧档案缺 figure_policy 会 warning（strict 失败）。
 
 > GUI 实拍采集与合成使用内置 `integrations/ide-run-capture` 子 skill（也可单独使用）；PyCharm 2023.2.1 仅提供未验证配方示例，须先 probe/冒烟。
+
+推荐先跑 v0.3.0 单命令编排（已有 PyCharm 窗口、按钮坐标已校准后）：
+
+```bash
+python integrations/ide-run-capture/scripts/gui-workflow.py --project <项目> \
+  --file <目标.py> --out-dir evidence/gui --python <python.exe> \
+  --app-title "<GUI窗口标题>" --interactions evidence/gui/interactions.json \
+  --button-map evidence/gui/buttons.json
+python integrations/ide-run-capture/scripts/gui-workflow.py --finalize \
+  --out-dir evidence/gui --exit-code 0 --code-visible --gui-visible --cleanup-ok
+```
+
+`--finalize` 的三个人工确认字段必须来自真实截图/Run 面板，不能脚本猜测；脚本会在 SHA 未变/权限链失败/未找到窗口时停止并给出 `next_actions`。

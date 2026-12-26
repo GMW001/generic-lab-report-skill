@@ -21,6 +21,9 @@
 | `scripts/compose_evidence.py` | 裁剪/并排/标注“实拍/合成”，保留 raw 与 SHA-256 |
 | `scripts/verify.py` | manifest 门禁：raw/合成/退出码/交互/清理/SHA |
 | `scripts/bundle_evidence.py` | 把多张图的 run/capture JSON 汇总为报告 `completion-check --evidence` 用的 index |
+| `scripts/gui-workflow.py` | 单命令 GUI 证据编排：预检→开文件→Run→鼠标点击→补截→关窗→final_exit→自动合并/合成→停在人工复核 |
+| `scripts/focus_window.py` | AttachThreadInput 恢复/聚焦（最小化窗口、CUA 焦点循环） |
+| `scripts/next_actions.py` | 失败 → 结构化 `next_actions` 决策树 |
 | `scripts/win_ui.py`, `scripts/win_capture.py` | 纯 ctypes Win32 辅助（窗口枚举、焦点、键盘、剪贴板、DPI 抓屏） |
 | `recipes/` | PyCharm console / Tk GUI 两类可复用配方；另附 2023.2.1 路径示例（未实机验证） |
 | `references/pycharm_windows.md` | 实机经验、已知坑、边界 |
@@ -28,6 +31,30 @@
 | `tests/` | 合成图/manifest/verify 的自动化测试（不需要打开 IDE） |
 
 ## 快速开始
+
+### 最快路径（v0.3.0，推荐）
+
+```powershell
+# 0) 确认已有 PyCharm 窗口（不要从受限 shell 启动）；probe 先看 permission_probe
+python scripts/probe_env.py --project "D:\AI\ide-run-capture-demo" `
+  --python "D:\python\python.exe"
+
+# 1) 一条命令：开文件→Run→按按钮→每一步截图→关窗→抓退出码→自动合成
+python scripts/gui-workflow.py --project "D:\AI\ide-run-capture-demo" `
+  --file demo_tk_calculator.py --out-dir evidence\calculator `
+  --python "D:\python\python.exe" `
+  --app-title "IDE Capture Demo" `
+  --interactions examples\calculator_interactions.example.json `
+  --button-map evidence\calculator\buttons.json
+
+# 2) 看真实截图/raw_ide_final_exit.png，确认退出码和画面后再 finalize
+python scripts/gui-workflow.py --finalize --out-dir evidence\calculator `
+  --exit-code 0 --code-visible --gui-visible --cleanup-ok
+```
+
+`button_map` 是 `{按钮名:[dx,dy]}`，dx/dy 为相对 **app 窗口 rect 左上角的物理像素**；不同窗口/DPI/字体必须重校准。`--interactions` 每步 `{shot,label,clicks:[按钮名或绝对坐标],expected,expect_change}`。SHA 不变会立即停下并给校准下一步，不假装成功。`--finalize` 的 exit_code/可见/清理字段必须由 Agent 看真实截图后如实传入（脚本不 OCR）。
+
+### 手动分步（CUA 主路径/排障）
 
 ```powershell
 # 1) 只读环境探测；Agent 同时调用 cua.getCapabilities()
@@ -81,7 +108,7 @@ python -m unittest discover -s tests -v
 
 ### 当前验证状态
 
-- **离线测试**：`tests/` 12 项通过（合成图、SHA、manifest 通过/拒绝分支、probe_env、recipe dry-run、hotkey 解析、DPI 局部黑边 bbox 检测、evidence bundle/review 门禁）。
+- **离线测试**：`tests/` 16 项通过（合成图、SHA、manifest 通过/拒绝分支、probe_env、recipe dry-run、hotkey 解析、DPI 局部黑边 bbox 检测、evidence bundle/review 门禁、next_actions、gui-workflow dry-run/finalize、click 解析、状态自动合并）。
 - **真实操作经验**：来自 2026-12-26 的 PyCharm 2026.2.1 / Tk 8.6 实机实验（CUA 窗口操作 + Tab/Space + Window.Close + 实拍 + 退出码 + 清理），细节见 `references/pycharm_windows.md`。
 - **本轮整理为独立包时没有重新启动 PyCharm 跑脚本实机端到端**（遵循 CUA 优先，不在无人授权时用脚本发 UI 输入）；`open_file.py` / `run_and_capture.py` 的按键路径属于按已验证 CUA 步骤实现的 Win32 后备，**首次在目标机器使用前请做一次小规模冒烟并核对原始截图**。`compose_evidence.py` / `verify.py` / `probe_env.py` / `--dry-run` 已离线验证。
 

@@ -1,5 +1,16 @@
 # 更新记录
 
+## 0.37.0（2026-12-26）
+
+按 v0.36 实验5实机执行记录（30 min，其中 15 min 失败重试/诊断）做效率优化，内置采集器升 `ide-run-capture` v0.3.0：
+
+- 新增 `integrations/ide-run-capture/scripts/gui-workflow.py`：权限链预检 → 确认已有 IDE 窗口（默认不从受限 shell 启动）→ `pycharm64.exe <project> <file>` 直接开文件 → 初始双抓图 → 按 `button_map` 真实鼠标点击 + 每步截图 SHA 对比 → 关窗 → final_exit 抓图 → 自动合并 states/合成/交互 → 停在人工复核；`--finalize --exit-code 0 --code-visible --gui-visible --cleanup-ok` 写回诚实字段并 verify。
+- 新增 `focus_window.py` + `win_ui.focus_window` AttachThreadInput 恢复聚焦：解决最小化窗口 CUA 不可见/焦点循环；`probe_env.py` 增加 `permission_probe`（当前工具链 `python -V`），提前识别会引发 Run exit code 5 的受限令牌链并给 CUA open_app 重启建议。
+- `open_file.py --method cli`（auto 优先）直接 `pycharm64.exe <project> <file>`，绕开 PyCharm 2023.2.1 Go to File 浮层检测失效；`next_actions.py` 为权限链/焦点/弹窗/无窗口/DPI 黑边/SHA 未变/缺证据/人工字段未填输出结构化下一步；`run_and_capture` / `open_file` / `verify` / `gui-workflow` 接入。
+- `run_and_capture.py`：`--capture-only` 自动把 captures/states 合并回 `run.json`，输出 `sha_unchanged_from_prev_shot`；初始 `run.json` 自动 states/required_human_fields/next_actions；`gui-workflow` 自动合成有 ide+app 的状态。
+- 报告 `completion-check` / `verify` 输出增加 `next_actions`（figure_policy、ide_plus_gui、evidence、embed-figures、源码同步、空白/sections 等）；`docs/figure_evidence.md`、`SKILL.md`、`README.md`、`integrations/README.md` 同步最快路径。
+- 内置采集器离线测试 16 项、报告测试 162 项通过；独立 `ide-run-capture` 本地源仓升 v0.3.0。
+
 ## 0.36.0（2026-12-26）
 
 - **整合分发**：将独立 `ide-run-capture` v0.2.0 作为内置子 skill 随报告包分发到 `integrations/ide-run-capture/`（scripts / recipes / references / examples / tests 全套），不再要求用户另装两个包。

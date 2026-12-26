@@ -14,6 +14,9 @@ sys.path.insert(0, str(SCRIPTS))
 
 import win_ui  # noqa: E402
 import verify  # noqa: E402
+import next_actions  # noqa: E402
+import workflow_utils  # noqa: E402
+import run_and_capture  # noqa: E402
 
 try:
     from PIL import Image
@@ -62,6 +65,16 @@ class HotkeyTests(unittest.TestCase):
         coverage = win_ui._bbox_coverage(bbox, w, h)
         self.assertLess(coverage, 0.30)
         self.assertLess(coverage, 0.88)  # capture_window would trigger screen fallback
+
+    def test_next_actions_are_structured_for_known_failure_modes(self):
+        acts = next_actions.actions_for_error("exit code 5 permission denied")
+        self.assertTrue(any(a["action"] == "relaunch_ide_via_cua" for a in acts))
+        acts = next_actions.actions_for_error("没有出现独立 Go to File 弹窗")
+        self.assertTrue(any(a["action"] == "open_file_cli" for a in acts))
+        acts = next_actions.actions_for_error("无法聚焦 PyCharm")
+        self.assertTrue(any(a["action"] == "focus_restore" for a in acts))
+        acts = next_actions.actions_for_error("visual_review 未完成")
+        self.assertTrue(any(a["action"] == "fill_human_fields" for a in acts))
 
 
 @unittest.skipIf(Image is None, "Pillow 未安装；compose_evidence 需要 Pillow")
@@ -208,6 +221,23 @@ class ComposeAndVerifyTests(unittest.TestCase):
                             errors="replace")
         self.assertEqual(r2.returncode, 2)
 
+    def test_gui_workflow_finalize_human_fields_and_verify(self):
+        mp = self._manifest()
+        r = subprocess.run(
+            [sys.executable, str(SCRIPTS / "gui-workflow.py"),
+             "--finalize", "--out-dir", str(self.tmp),
+             "--exit-code", "0", "--code-visible", "--gui-visible", "--cleanup-ok"],
+            capture_output=True, text=True, encoding="utf-8", errors="replace",
+            timeout=60)
+        self.assertEqual(r.returncode, 0, r.stderr + r.stdout[-1000:])
+        data = json.loads(r.stdout)
+        self.assertTrue(data["ok"])
+        m = json.loads(mp.read_text(encoding="utf-8"))
+        self.assertEqual(m["run"]["exit_code"], 0)
+        self.assertTrue(m["run"]["exit_code_observed"])
+        self.assertTrue(m["visual_review"]["reviewed"])
+        self.assertTrue(m["cleanup"]["temp_files_removed"])
+
 
 @unittest.skipIf(Image is None, "Pillow 未安装")
 class BundleEvidenceTests(unittest.TestCase):
@@ -285,6 +315,35 @@ class BundleEvidenceTests(unittest.TestCase):
         self.assertIn("visual_review", r2.stderr)
 
 
+class RunCaptureMergeTests(unittest.TestCase):
+    def test_capture_only_state_automatically_merges_into_run_json(self):
+        existing = {
+            "run_id": "run-1",
+            "captures": [
+                {"role": "ide", "path": "raw_ide_start.png", "sha256": "i1"},
+                {"role": "app", "path": "raw_app_start.png", "sha256": "a1"},
+            ],
+            "states": [{"shot_name": "start", "captures": []}],
+        }
+        result = {
+            "shot_name": "calc35", "recorded_at": "2026-12-26T19:00:00+08:00",
+            "captures": [
+                {"role": "ide", "path": "raw_ide_calc35.png", "sha256": "i2"},
+                {"role": "app", "path": "raw_app_calc35.png", "sha256": "a2"},
+            ],
+            "app": {"hwnd": 2}, "ide": {"hwnd": 1},
+            "sha_unchanged_from_prev_shot": False,
+        }
+        merged = run_and_capture.merge_capture_state(existing, result, "capture_calc35.json")
+        self.assertEqual(len(merged["captures"]), 4)
+        self.assertEqual([s["shot_name"] for s in merged["states"]], ["start", "calc35"])
+        self.assertFalse(merged["sha_unchanged_from_prev_shot"])
+        self.assertIn("capture_calc35.json", merged["capture_files"])
+        # re-merging the same captures must be idempotent for captures (no dupes)
+        run_and_capture.merge_capture_state(merged, result, "capture_calc35.json")
+        self.assertEqual(len(merged["captures"]), 4)
+
+
 class ProbeAndPlanTests(unittest.TestCase):
     def setUp(self):
         self.tmp = ROOT / "tests" / "_probe_tmp"
@@ -309,6 +368,8 @@ class ProbeAndPlanTests(unittest.TestCase):
         self.assertIn("demo.py", data["project"]["py_files"])
         self.assertTrue(any(p["ok"] for p in data["python"]))
         self.assertIn("cua_note", data)
+        self.assertIn("permission_probe", data)
+        self.assertIn("ok", data["permission_probe"])
 
     def test_run_and_capture_dry_run_reads_tk_recipe(self):
         r = subprocess.run(
@@ -323,6 +384,35 @@ class ProbeAndPlanTests(unittest.TestCase):
         self.assertEqual(data["plan"]["kind"], "gui")
         self.assertIn("Canvas 图形绘制", data["plan"]["app_titles"])
         self.assertTrue(data["plan"]["capture_app"])
+
+    def test_gui_workflow_dry_run_and_click_resolution(self):
+        import json as _json
+        inter = self.tmp / "interactions.json"
+        buttons = self.tmp / "buttons.json"
+        inter.write_text(_json.dumps([
+            {"shot": "calc35", "label": "输入 3+5",
+             "clicks": ["clear", "3", "+", "5"]},
+        ], ensure_ascii=False), encoding="utf-8")
+        buttons.write_text(_json.dumps({
+            "clear": [10, 20], "3": [30, 40], "+": [50, 60], "5": [70, 80],
+        }), encoding="utf-8")
+        r = subprocess.run(
+            [sys.executable, str(SCRIPTS / "gui-workflow.py"),
+             "--project", str(self.project), "--file", "demo.py",
+             "--out-dir", str(self.tmp / "workflow_out"),
+             "--interactions", str(inter), "--button-map", str(buttons),
+             "--dry-run"],
+            capture_output=True, text=True, encoding="utf-8", errors="replace")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        data = json.loads(r.stdout)
+        self.assertTrue(data["dry_run"])
+        self.assertEqual(data["plan"]["button_map"]["3"], [30, 40])
+        # Relative button_map offsets are resolved against window rect.
+        self.assertEqual(
+            workflow_utils.resolve_click("3", [100, 200, 900, 700], {"3": [30, 40]}),
+            (130, 240))
+        self.assertEqual(workflow_utils.resolve_click([375, 480], [100, 200, 900, 700], {}),
+                         (375, 480))
 
 
 if __name__ == "__main__":

@@ -16,6 +16,8 @@
     "简易计算器"
   ],
   "capture": {"ide": true, "app": true},
+  "button_map": {},
+  "button_map_note": "本机窗口尺寸/DPI/字体不同，坐标不可通用。用 --button-map <json> 打表：{按钮名:[dx,dy]}，dx/dy 是相对 app 窗口 rect 左上角的物理像素；先用一张实拍或单次点击校准。",
   "interaction_rules": {
     "prefer": ["Tab focus", "Space activate"],
     "do_not_trust_alone": ["UIA Invoke", "coordinate click"],

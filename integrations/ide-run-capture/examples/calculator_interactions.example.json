@@ -1,0 +1,16 @@
+[
+  {
+    "shot": "calc35",
+    "label": "点击 清空 → 3 → + → 5",
+    "clicks": ["clear", "3", "+", "5"],
+    "expected": "显示区出现 3+5",
+    "sleep": 0.8
+  },
+  {
+    "shot": "result",
+    "label": "点击 =",
+    "clicks": ["="],
+    "expected": "显示区出现 8",
+    "sleep": 0.8
+  }
+]

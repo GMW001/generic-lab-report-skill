@@ -57,6 +57,38 @@ def launch_project(ide_exe, project, term=None, timeout=60.0):
     return {"pid": proc.pid, "windows": wins}
 
 
+def open_file_via_cli(ide_exe, project, filename, timeout=25.0):
+    """Open project+file directly: ``pycharm64.exe <project> <file>``.
+
+    Verified faster on PyCharm Community 2023.2.1 where Go-to-File overlay
+    detection is unreliable.  It also works with an already-running instance
+    (JetBrains forwards the command to the existing instance).
+    """
+    if not ide_exe or not Path(ide_exe).is_file():
+        raise FileNotFoundError("找不到 PyCharm 可执行文件；请传 --ide-exe")
+    project_path = Path(project).resolve()
+    if not project_path.is_dir():
+        raise FileNotFoundError("项目目录不存在：%s" % project)
+    file_path = project_path / filename
+    if not file_path.is_file():
+        raise FileNotFoundError("目标文件不存在：%s" % file_path)
+    proc = subprocess.Popen([str(ide_exe), str(project_path), str(file_path)],
+                            cwd=str(project_path))
+    opened = win_ui.wait_for_condition(
+        lambda: next((w for w in win_ui.find_windows(filename)), None), timeout=timeout)
+    if not opened:
+        raise RuntimeError(
+            "已用命令行打开项目+文件（pid=%s），但 %.0fs 内主窗口标题没有出现 %r。"
+            "请查看 PyCharm 是否被 Trust 对话框/已有实例/权限问题阻塞。" %
+            (proc.pid, timeout, filename))
+    return {
+        "opened": True, "file": filename, "method": "cli",
+        "title_after": opened.get("title"),
+        "ide": {k: opened.get(k) for k in ("hwnd", "title", "pid", "rect")},
+        "ide_exe": str(ide_exe),
+    }
+
+
 def _default_ide_exe():
     env_py = os.environ.get("PYCHARM_EXE")
     if env_py:
@@ -124,6 +156,8 @@ def main(argv=None):
     ap.add_argument("--project", help="专用项目目录")
     ap.add_argument("--file", required=True, help="要打开的文件名（建议唯一文件名）")
     ap.add_argument("--ide-exe", help="PyCharm 可执行文件（--launch 时使用）")
+    ap.add_argument("--method", choices=["auto", "cli", "goto"], default="auto",
+                    help="auto=优先 pycharm64.exe <project> <file>（2023.2.1 更可靠），失败可改用 goto")
     ap.add_argument("--launch", action="store_true", help="没有项目窗口时启动该专用项目")
     ap.add_argument("--no-activate", action="store_true", help="仅查询，不发送按键")
     ap.add_argument("--list-windows", action="store_true", help="列出当前可见窗口后退出")
@@ -140,28 +174,43 @@ def main(argv=None):
     try:
         if args.project and not Path(args.project).is_dir():
             raise FileNotFoundError("项目目录不存在：%s" % args.project)
-        try:
-            ide = locate_ide(args.ide_title, args.project)
-        except LookupError:
-            if not args.launch:
-                raise
-            ide = None
-        if ide is None:
-            if args.no_activate or not args.launch:
-                raise LookupError("当前没有 PyCharm 窗口；--no-activate 不启动项目")
-            exe = args.ide_exe or _default_ide_exe()
-            launched = launch_project(exe, args.project, args.ide_title)
-            ide = max(launched["windows"], key=_area)
-        result = {
-            "ide": {k: ide.get(k) for k in ("hwnd", "title", "pid", "rect")},
-            "file": args.file,
-            "opened": False,
-            "no_activate": bool(args.no_activate),
-        }
-        if not args.no_activate:
-            result.update(open_file_via_goto(
-                ide, args.file, popup_timeout=args.popup_timeout,
-                open_timeout=args.open_timeout, down_presses=args.down))
+        method = args.method
+        exe = args.ide_exe or _default_ide_exe()
+        if method == "auto":
+            method = "cli" if (args.project and exe) else "goto"
+        if method == "cli":
+            if args.no_activate:
+                ide = locate_ide(args.ide_title, args.project)
+                result = {"ide": {k: ide.get(k) for k in ("hwnd", "title", "pid", "rect")},
+                          "file": args.file, "opened": False,
+                          "no_activate": True, "method": "cli"}
+            else:
+                result = open_file_via_cli(exe, args.project, args.file,
+                                           timeout=args.open_timeout)
+                result["no_activate"] = False
+        else:
+            try:
+                ide = locate_ide(args.ide_title, args.project)
+            except LookupError:
+                if not args.launch:
+                    raise
+                ide = None
+            if ide is None:
+                if args.no_activate or not args.launch:
+                    raise LookupError("当前没有 PyCharm 窗口；--no-activate 不启动项目")
+                launched = launch_project(exe, args.project, args.ide_title)
+                ide = max(launched["windows"], key=_area)
+            result = {
+                "ide": {k: ide.get(k) for k in ("hwnd", "title", "pid", "rect")},
+                "file": args.file,
+                "opened": False,
+                "no_activate": bool(args.no_activate),
+                "method": "goto",
+            }
+            if not args.no_activate:
+                result.update(open_file_via_goto(
+                    ide, args.file, popup_timeout=args.popup_timeout,
+                    open_timeout=args.open_timeout, down_presses=args.down))
         text = json.dumps(result, ensure_ascii=False, indent=2)
         if args.out:
             Path(args.out).write_text(text + "\n", encoding="utf-8")

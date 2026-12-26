@@ -1,7 +1,7 @@
 ---
 name: ide-run-capture
 description: 在 Windows/PyCharm 中真实 Run 程序并采集可核查的实拍证据：CUA 窗口操作、专用项目、Go to File、Shift+F10、Tkinter 等 GUI 窗口真实交互（Tab+Space / Window.Close）、原始截图、带“实拍”标注的合成图、退出码与按钮级回归、SHA-256 manifest 校验。用于需要证明“代码确实在 IDE 里跑过、GUI 真的操作过”，或需要 IDE 运行截图、程序运行证据、PyCharm 自动化配方时；不用于伪造/占位/仅静态代码截图。
-version: "0.2.0"
+version: "0.3.0"
 license: MIT
 ---
 
@@ -39,6 +39,9 @@ ide-run-capture/
     open_file.py        # Ctrl+Shift+N + 弹窗确认 + 标题校验；可 --launch 专用项目
     run_and_capture.py  # Shift+F10 → 等 GUI 窗口 → 原始 PNG；支持 --capture-only
     close_window.py     # 按 hwnd/唯一标题 WM_CLOSE（IDE 默认拒绝）
+    gui-workflow.py     # 单命令编排（预检/开文件/Run/鼠标交互/补截/关窗/final_exit/自动合并合成）
+    focus_window.py     # IsIconic→SW_RESTORE→AttachThreadInput→SetForegroundWindow
+    next_actions.py     # 失败→结构化下一步决策树
     compose_evidence.py # 裁剪/并排/标注“实拍” + sidecar/更新 manifest
     bundle_evidence.py  # 汇总多图 run/capture → 报告 completion-check 用 evidence index
     verify.py           # manifest 门禁：raw/合成/退出码/交互/清理/SHA
@@ -59,7 +62,39 @@ ide-run-capture/
 
 ---
 
-## 标准流程
+## 最快路径（v0.3.0，推荐先试）
+
+如果 PyCharm 已有一个打开着专用项目的窗口（**不要从受限 agent shell 启动，否则可能 exit code 5**），用 `gui-workflow.py` 把记录里 15 次手工命令压成一条：
+
+```bash
+python scripts/gui-workflow.py --project "D:\AI\ide-run-capture-demo" \
+  --file demo_tk_calculator.py --out-dir evidence\calculator \
+  --python "D:\python\python.exe" --app-title "IDE Capture Demo" \
+  --interactions examples\calculator_interactions.example.json \
+  --button-map evidence\calculator\buttons.json
+
+# 看真实截图 / raw_ide_final_exit.png 后，人工确认退出码和画面
+python scripts/gui-workflow.py --finalize --out-dir evidence\calculator \
+  --exit-code 0 --code-visible --gui-visible --cleanup-ok
+```
+
+它内置：
+
+- `permission_probe` 预检（`python -V`）→ 若受限，直接提示 CUA `open_app` 独立桌面会话重启 IDE；
+- 确认已有 IDE 窗口才继续；默认不从 shell 启动；
+- `pycharm64.exe <project> <file>` 直接开文件（绕开 2023.2.1 Go to File 浮层检测失效）；
+- `AttachThreadInput` 聚焦（修复最小化窗口 CUA 不可见/焦点循环）；
+- 真实鼠标点击 `button_map`（相对 app 窗口 rect 的物理像素偏移）；每步后截图并比较 SHA，**SHA 不变立即停下**、输出校准 next_actions；
+- 自动把 `capture_*` 合并进 `run.json`、自动合成有 ide+app 的状态、自动填 `states/composites/interactions`；
+- 停在诚实人工字段：`exit_code`、`visual_review`、`cleanup` 必须由 Agent 看真实截图后通过 `--finalize` 显式确认（脚本不 OCR、不编造）。
+
+`button_map` 是 `{按钮名:[dx,dy]}`，dx/dy 相对 **app 窗口 rect 左上角**的物理像素；不同窗口/DPI/字号要重校准。`interactions` 每步 `{shot,label,clicks:[按钮名或绝对坐标],expected,expect_change,sleep}`。`expect_change` 默认 true；如果点击不该改变画面，可设 false。脚本不会猜按钮坐标，也不会在 SHA 未变时假装成功。
+
+需要 CUA 做特殊交互或 `gui-workflow` 不适用的窗口时序时，再走下面的手动分步；`gui-workflow --dry-run` 可只看计划。`exit code 5 / Permission denied` 时先看 `probe_env` 的 `permission_probe`，再用 CUA `open_app` 独立桌面会话重启 PyCharm。
+
+---
+
+## 标准流程（手动分步 / CUA 主路径）
 
 ### 0. 准备专用项目（先于任何输入）
 
@@ -91,6 +126,7 @@ python scripts/open_file.py --project "D:\AI\ide-run-capture-demo" \
 ```
 
 脚本在 Ctrl+Shift+N 后前台没有离开主窗口时会**直接报错退出，不粘贴文本**。
+若环境是 PyCharm 2023.2.1（Go to File 浮层枚举不到）或想更快，用 `--method cli`（默认 auto 在给了 project/exe 时走它）：直接 `pycharm64.exe <project> <file>`，按窗口标题确认，通常 10s 左右；不必走 Ctrl+Shift+N。失败时看 `next_actions` 的 `open_file_cli`。
 
 ### 2. 运行并抓取首次原始截图
 
@@ -144,6 +180,7 @@ python scripts/run_and_capture.py --project "D:\AI\ide-run-capture-demo" \
    - `run.exit_code = 0`、`run.exit_code_observed = true`；
    - `interactions[]` 每项：`step`、`expected`、`actual`、`pass: true`、`evidence`（真实原始截图路径）；
    - `cleanup`: `temp_files_removed: true`、`user_files_restored: true`（真的清理/恢复后才写）。
+   v0.3.0 起初始 `run.json` 已自动写 `states/required_human_fields/next_actions`；每次 `--capture-only` 会自动合并 `captures/states` 回 `run.json` 并给 `sha_unchanged_from_prev_shot`，不必再手拼 4 个 `capture_*.json`。若用 `gui-workflow`，这些字段都已自动处理，只剩 `--finalize` 的人工确认。
 
 ### 4. 带标注合成
 

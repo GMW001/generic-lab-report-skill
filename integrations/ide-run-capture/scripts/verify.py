@@ -20,6 +20,9 @@ from pathlib import Path
 import struct
 import sys
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from next_actions import actions_for_error  # noqa: E402
+
 
 def _sha256(path):
     h = hashlib.sha256()
@@ -244,7 +247,7 @@ def verify_manifest(manifest_path, strict=False, require_review=False):
             warnings.append("未记录 visual_review（recommended: --require-review 用于最终门禁）")
 
     ok = not errors and not (strict and warnings)
-    return {
+    report = {
         "ok": ok,
         "strict": bool(strict),
         "manifest": str(mp.resolve()),
@@ -259,6 +262,9 @@ def verify_manifest(manifest_path, strict=False, require_review=False):
             "interactions": len(interactions),
         },
     }
+    if errors:
+        report["next_actions"] = actions_for_error("\n".join(errors))
+    return report
 
 
 def main(argv=None):

@@ -104,6 +104,33 @@ def _probe_python(exe):
     return rec
 
 
+def _probe_permission(exe):
+    """Run ``python -V`` from this process to expose sandbox token restrictions.
+
+    The 2026-12-26 run showed PyCharm launched from a restricted agent shell
+    getting exit code 5 with zero output; idea.log said `python.exe -V →
+    Permission denied`.  A cheap -V probe here turns a 7-minute diagnosis into
+    a preflight warning.
+    """
+    if not exe:
+        return {"exe": None, "ok": False, "returncode": None,
+                "permission_denied": False, "output": None}
+    try:
+        proc = subprocess.run([str(exe), "-V"], capture_output=True, text=True,
+                              encoding="utf-8", errors="replace", timeout=15)
+        output = ((proc.stderr or "") + (proc.stdout or "")).strip()[-500:]
+        low = output.lower()
+        denied = ("permission denied" in low or "access is denied" in low
+                  or "拒绝访问" in output or "权限" in output)
+        return {"exe": str(exe), "ok": proc.returncode == 0,
+                "returncode": proc.returncode, "permission_denied": denied,
+                "output": output}
+    except Exception as exc:
+        return {"exe": str(exe), "ok": False, "returncode": None,
+                "permission_denied": "permission" in str(exc).lower()
+                or "access" in str(exc).lower(), "output": str(exc)}
+
+
 def _python_candidates(args):
     seen, out = set(), []
 
@@ -202,6 +229,12 @@ def main(argv=None):
         errors.append("未找到可导入 tkinter 的 Python 解释器（Tk GUI 实拍需要它）")
     if args.python and not any(p["ok"] for p in pythons):
         errors.append("显式指定的 Python 解释器不可用")
+    probe_py = (args.python[0] if args.python else
+                (tk_ok[0]["path"] if tk_ok else None))
+    permission_probe = _probe_permission(probe_py)
+    if not permission_probe["ok"]:
+        warnings.append("当前工具链启动 python -V 失败；PyCharm 子进程可能同样受限"
+                        "（历史表现：Run exit code 5、无输出）。")
 
     project = _project_info(args.project)
     if args.project and not project["exists"]:
@@ -224,6 +257,12 @@ def main(argv=None):
         "warnings": warnings,
         "ok": not errors,
         "recommended_python": (tk_ok[0]["path"] if tk_ok else None),
+        "permission_probe": permission_probe,
+        "next_actions": (
+            [{"action": "relaunch_ide_via_cua",
+              "hint": "当前工具链启动 python 子进程失败：请用 CUA open_app 在独立桌面会话"
+                      "重启 PyCharm，不要从受限 agent shell 启动；否则 Run 可能 exit 5 无输出。"}]
+            if not permission_probe["ok"] else []),
     }
     text = json.dumps(rec, ensure_ascii=False, indent=2)
     if args.out:

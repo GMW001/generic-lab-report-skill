@@ -96,15 +96,62 @@ def get_window(hwnd):
     return None
 
 
-def focus_window(hwnd):
-    """Focus a window; only restore if minimized (SW_RESTORE would unmaximize)."""
+def _thread_ids_for_window(hwnd):
+    user32 = _user32()
+    pid = wintypes.DWORD()
+    tid = user32.GetWindowThreadProcessId(wintypes.HWND(int(hwnd)), ctypes.byref(pid))
+    return int(tid or 0), int(pid.value)
+
+
+def focus_window(hwnd, allow_alt_trick=True):
+    """Focus a window even when it was minimized or belongs to another thread.
+
+    On Windows, a plain SetForegroundWindow from an agent process fails because
+    only the foreground process may change foreground focus.  The validated
+    workaround is:
+        IsIconic → SW_RESTORE (only when minimized)
+        AttachThreadInput(current, foreground) + AttachThreadInput(current, target)
+        BringWindowToTop → SetForegroundWindow
+    SW_RESTORE is never called for a merely unfocused maximized window.
+    """
     user32 = _user32()
     hwnd = int(hwnd)
-    if user32.IsIconic(hwnd):
+    was_iconic = bool(user32.IsIconic(hwnd))
+    if was_iconic:
         user32.ShowWindow(hwnd, 9)  # SW_RESTORE, only when minimized
-    user32.SetForegroundWindow(hwnd)
-    user32.BringWindowToTop(hwnd)
-    time.sleep(0.25)
+        time.sleep(0.2)
+    if get_foreground_window() == hwnd:
+        return True
+    current_tid = int(ctypes.windll.kernel32.GetCurrentThreadId())
+    attached = []
+    try:
+        foreground = user32.GetForegroundWindow()
+        for candidate in (foreground, hwnd):
+            if not candidate:
+                continue
+            tid, _pid = _thread_ids_for_window(candidate)
+            if tid and tid != current_tid and tid not in attached:
+                try:
+                    if user32.AttachThreadInput(current_tid, tid, True):
+                        attached.append(tid)
+                except Exception:
+                    pass
+        user32.BringWindowToTop(hwnd)
+        user32.SetForegroundWindow(hwnd)
+        time.sleep(0.25)
+        if get_foreground_window() != hwnd and allow_alt_trick:
+            # ALT tap lifts the foreground lock in some desktop sessions.
+            user32.keybd_event(0x12, 0, 0, 0)
+            user32.keybd_event(0x12, 0, 2, 0)
+            time.sleep(0.08)
+            user32.SetForegroundWindow(hwnd)
+            time.sleep(0.25)
+    finally:
+        for tid in attached:
+            try:
+                user32.AttachThreadInput(current_tid, tid, False)
+            except Exception:
+                pass
     return get_foreground_window() == hwnd
 
 
@@ -151,6 +198,25 @@ def send_hotkey(keys, hold=0.02):
     for vk in reversed(codes):
         user32.keybd_event(vk, 0, 2, 0)  # KEYEVENTF_KEYUP
         time.sleep(hold)
+
+
+def click_screen(x, y, button="left", hold=0.06):
+    """Send one real mouse click at physical screen coordinates."""
+    user32 = _user32()
+    down_up = {
+        "left": (0x0002, 0x0004),
+        "right": (0x0008, 0x0010),
+        "middle": (0x0020, 0x0040),
+    }
+    if button not in down_up:
+        raise ValueError("mouse button 不支持：%r" % button)
+    down, up = down_up[button]
+    user32.SetCursorPos(int(x), int(y))
+    time.sleep(0.05)
+    user32.mouse_event(down, 0, 0, 0, 0)
+    time.sleep(hold)
+    user32.mouse_event(up, 0, 0, 0, 0)
+    time.sleep(0.08)
 
 
 def set_clipboard_text(text):

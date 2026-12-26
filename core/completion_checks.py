@@ -254,6 +254,8 @@ def apply_completion_guards(base_report, template_path, out_path, contract,
     merged["structure_checks"] = structure_checks
     merged["asset_checks"] = asset_checks
     merged["figure_evidence"] = figure_evidence
+    from .next_actions import completion_next_actions
+    merged["next_actions"] = completion_next_actions(errors, warnings)
     merged["ok"] = (not errors) and not (strict and warnings)
     merged["strict"] = bool(strict)
     if strict and warnings and not errors:

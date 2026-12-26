@@ -83,3 +83,17 @@
 - 多显示器/负坐标/裁剪由 `crop` 参数自行确认；合成前检查原始截图。
 - 记录中的另一台机器为 **PyCharm Community Edition 2023.2.1**。本机只实机验证了 2026.2.1；`recipes/pycharm_community_2023_2.example.json` 的 `verified:false`，必须先 `probe_env.py --ide-exe` 指向实际 `pycharm64.exe` 并跑一次小规模冒烟。`Ctrl+Shift+N` / `Shift+F10` 与 Go to File 弹窗行为若不同，改用 CUA 观察流程，不要直接沿用 2026 的结论。
 - **与报告 skill 的交接**：报告中的“第五部分=题号+真实截图”由 `figure_policy` 定义；GUI 截图必须 `layout=ide_plus_gui`。`bundle_evidence.py` 生成 `evidence/index.json`，报告的 `completion-check --evidence` 再核对 docx 嵌入媒体的 SHA/顺序与源码绑定。裸 GUI 图、overlay/single_window 冒充、1×1 PNG、旧图/复用图、未确认 visual_review 都不应通过。
+
+## 9. v0.36 实机记录后的效率修复（v0.3.0）
+
+2026-12-26 18:43–19:12 的另一台机器实际执行记录（PyCharm Community 2023.2.1 / Python 3.8.2 / 200% DPI）暴露了 15 分钟失败重试，已固化以下改进：
+
+- **exit code 5 / Permission denied 权限链**：从 agent shell 启动的 PyCharm 可能继承受限令牌，Run 子进程 `python.exe -V → Permission denied`、零输出。现在 `probe_env.py` 增加 `permission_probe`；`run_and_capture` 无 GUI 窗口时 `next_actions` 会提示查 Run 面板/idea.log，并用 **CUA `open_app` 从独立桌面会话启动 PyCharm**；`gui-workflow` 默认不启动 IDE，找不到窗口就返回 `open_ide_via_cua`。
+- **最小化窗口 / CUA 焦点循环**：CUA 快照看不到最小化窗口 ≠ 窗口不存在。新增 `focus_window.py` 与 `win_ui.focus_window` 使用 `IsIconic → SW_RESTORE → AttachThreadInput(current, foreground/target) → BringWindowToTop → SetForegroundWindow`；CUA 连续 2 次视觉失败就改查窗口状态，不要重复点击。
+- **Go to File 2023.2.1 浮层检测失效**：`open_file.py --method cli` 直接 `pycharm64.exe <project> <file>`（实机约 12s 打开），绕开浮层；GoTo 仍是其他路径的安全后备。
+- **键盘到不了 Tk Entry**：Windows Tk 的焦点链可能让 SendInput 字符无效。用 mouse click 走 `button_map`；**任何交互先做单次点击/单字符探针并立即截图比 SHA**，不要连发整串再发现无效。`gui-workflow` 在 SHA 未变时立即返回 `interaction_no_effect` + 校准建议。
+- **run.json 手工合并**：`--capture-only` 现在自动把 `captures/states` 合并回 `run.json` 并输出 `sha_unchanged_from_prev_shot`；`gui-workflow` 自动生成 states/composites/interactions，只剩 `exit_code`、`visual_review`、`cleanup` 三个人工字段通过 `--finalize` 显式确认（仍必须看真实截图，不能猜）。
+- **失败输出**：`probe_env` / `open_file` / `run_and_capture` / `verify` / `gui-workflow` 输出 `next_actions`（权限、焦点、弹窗、无窗口、DPI 黑边、SHA 未变、缺证据、人工字段未填）；Agent 不必盲试。
+- **按钮坐标表**：`gui-workflow --button-map buttons.json`（或 recipe `button_map`）接受 `{按钮名:[dx,dy]}`，相对 **app 窗口 rect 左上角的物理像素**；不同 DPI/字号/窗口需重校准，不能跨机器照抄。示例见 `examples/calculator_interactions.example.json`。
+
+> 提醒：`gui-workflow` 是确定性加速器/后备；CUA 仍是需要视觉判断操作的主路径。`--finalize` 不能替代看真实截图；exit code、按钮结果语义、code_visible/gui_visible 必须实际确认。

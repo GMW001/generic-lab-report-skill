@@ -25,6 +25,7 @@ import win_ui  # noqa: E402
 from open_file import (  # noqa: E402
     _area, _default_ide_exe, launch_project, locate_ide, open_file_via_goto,
 )
+from next_actions import actions_for_error  # noqa: E402
 
 
 def _sha256_file(path):
@@ -48,6 +49,30 @@ def _load_recipe(path):
         return {}
     obj = json.loads(Path(path).read_text(encoding="utf-8-sig"))
     return obj if isinstance(obj, dict) else {}
+
+
+def merge_capture_state(existing_run, result, capture_path=None):
+    """Append one capture-only state to the canonical run.json (no manual merge)."""
+    seen = {(c.get("path"), c.get("sha256"))
+            for c in existing_run.get("captures", [])}
+    for cap in result.get("captures", []):
+        key = (cap.get("path"), cap.get("sha256"))
+        if key not in seen:
+            existing_run.setdefault("captures", []).append(cap)
+            seen.add(key)
+    existing_run.setdefault("states", []).append({
+        "shot_name": result.get("shot_name"),
+        "recorded_at": result.get("recorded_at"),
+        "captures": result.get("captures", []),
+        "app": result.get("app"),
+        "ide": result.get("ide"),
+        "sha_unchanged_from_prev_shot": result.get("sha_unchanged_from_prev_shot"),
+    })
+    existing_run["sha_unchanged_from_prev_shot"] = result.get(
+        "sha_unchanged_from_prev_shot")
+    if capture_path:
+        existing_run.setdefault("capture_files", []).append(Path(capture_path).name)
+    return existing_run
 
 
 def _resolve_term(value, project):
@@ -205,10 +230,24 @@ def main(argv=None):
                     err = {
                         "schema_version": 1, "kind": kind, "shot_name": args.shot_name,
                         "ok": False,
+                        "error_code": "gui_window_not_found",
                         "error": "运行后 %.1fs 内未找到期望的 GUI 窗口（%s）" %
                                  (args.wait_app_timeout, app_titles or "new window"),
                         "visible_windows": visible,
                         "captures": diagnostic,
+                        "next_actions": [
+                            {"action": "check_run_panel",
+                             "hint": "先看 PyCharm Run 面板：若 exit code 5 / Permission denied / "
+                                     "无输出，是受限工具链启动 IDE 的权限链问题；用 CUA open_app "
+                                     "在独立桌面会话重启 PyCharm，不要从受限 agent shell 启动。"},
+                            {"action": "focus_restore",
+                             "hint": "窗口可能最小化/失焦：python scripts/focus_window.py --list；"
+                                     "再用 focus_window.py --hwnd <hwnd>。CUA 看不到最小化窗口时"
+                                     "不要连续点击。"},
+                            {"action": "check_app_title",
+                             "hint": "确认 --app-title/recipe.app_titles 与真实窗口标题一致，"
+                                     "或使用 --wait-new-window。"},
+                        ],
                     }
                     (out_dir / "run.json").write_text(
                         json.dumps(err, ensure_ascii=False, indent=2) + "\n",
@@ -243,6 +282,15 @@ def main(argv=None):
             captures.append(_capture("app", int(app["hwnd"]), out_dir,
                                      args.shot_name))
 
+        unchanged = None
+        if args.capture_only:
+            prev_app = [c.get("sha256") for c in existing_run.get("captures", [])
+                        if c.get("role") == "app" and c.get("sha256")]
+            new_app = [c.get("sha256") for c in captures
+                       if c.get("role") == "app" and c.get("sha256")]
+            if prev_app and new_app:
+                unchanged = new_app[-1] == prev_app[-1]
+
         source_files = []
         if args.project and args.file:
             src = Path(args.project) / args.file
@@ -276,16 +324,69 @@ def main(argv=None):
             "final_verification_required": True,
             "visual_review": {"reviewed": False, "code_visible": False,
                               "gui_visible": False},
+            "sha_unchanged_from_prev_shot": unchanged,
         }
-        # Never overwrite the initial run.json with a later state capture.
-        run_path = (out_dir / ("capture_%s.json" % args.shot_name)
-                    if args.capture_only else out_dir / "run.json")
-        run_path.write_text(json.dumps(result, ensure_ascii=False, indent=2) + "\n",
-                            encoding="utf-8")
+        if args.capture_only:
+            if unchanged:
+                result["warnings"] = [
+                    "app 截图 SHA 与上一状态相同：交互可能未生效（键盘焦点/坐标错误）。"]
+                result["next_actions"] = [{
+                    "action": "verify_interaction_effect",
+                    "hint": "先做单字符/单次点击探针并立即截图；键盘到不了 Tk Entry 时改真实鼠标 "
+                            "click；坐标按物理像素或窗口 rect 校准。不要连发整串输入后才截图。",
+                }]
+            else:
+                result["next_actions"] = [{
+                    "action": "visual_review_and_continue",
+                    "hint": "核对新截图中的显示内容；继续下一状态或收尾。",
+                }]
+            # Keep capture_<shot>.json for traceability, and merge into the
+            # canonical run.json so the Agent no longer hand-merges 4 captures.
+            capture_path = out_dir / ("capture_%s.json" % args.shot_name)
+            capture_path.write_text(
+                json.dumps(result, ensure_ascii=False, indent=2) + "\n",
+                encoding="utf-8")
+            if existing_run:
+                merge_capture_state(existing_run, result, capture_path)
+                (out_dir / "run.json").write_text(
+                    json.dumps(existing_run, ensure_ascii=False, indent=2) + "\n",
+                    encoding="utf-8")
+        else:
+            result["states"] = [{
+                "shot_name": args.shot_name,
+                "recorded_at": result["recorded_at"],
+                "captures": captures,
+                "app": result.get("app"),
+                "ide": result.get("ide"),
+                "sha_unchanged_from_prev_shot": None,
+            }]
+            result["required_human_fields"] = [
+                "run.exit_code（看 raw_ide_final_exit 的 Run 面板，不猜）",
+                "run.exit_code_observed=true",
+                "interactions[]（step/expected/actual/pass/evidence）",
+                "visual_review（reviewed/code_visible/gui_visible）",
+                "cleanup（temp_files_removed/user_files_restored）",
+            ]
+            result["next_actions"] = [
+                {"action": "interact_and_capture",
+                 "hint": "用 CUA/鼠标完成真实 GUI 操作；每次状态变化后执行 "
+                         "run_and_capture.py --capture-only --app-title ... --shot-name <state>；"
+                         "SHA 不变即交互未生效。"},
+                {"action": "close_and_capture_exit",
+                 "hint": "close_window.py 关闭 GUI 窗口；再用 --capture-only --no-app-capture "
+                         "--shot-name final_exit 抓 PyCharm Run 面板退出码。"},
+                {"action": "fill_human_fields",
+                 "hint": "看真实截图后补 run.json 的 exit_code/observed、interactions、"
+                         "visual_review、cleanup；其余 metadata 已自动填好，严禁编造。"},
+            ]
+            (out_dir / "run.json").write_text(
+                json.dumps(result, ensure_ascii=False, indent=2) + "\n",
+                encoding="utf-8")
         print(json.dumps(result, ensure_ascii=False, indent=2))
         return 0
     except Exception as exc:
-        err = {"ok": False, "error": str(exc), "script": "run_and_capture.py"}
+        err = {"ok": False, "error": str(exc), "script": "run_and_capture.py",
+               "next_actions": actions_for_error(exc)}
         print(json.dumps(err, ensure_ascii=False, indent=2), file=sys.stderr)
         return 2
 

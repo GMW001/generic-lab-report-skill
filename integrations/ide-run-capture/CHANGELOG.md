@@ -1,5 +1,18 @@
 # 更新记录
 
+## 0.3.0（2026-12-26）
+
+基于实验5 v0.36 实机执行记录（30 min，其中 15 min 是失败重试/诊断）做效率优化：
+
+- 新增 `gui-workflow.py` 单命令编排：权限预检 → 确认 IDE 窗口 → `pycharm64.exe <project> <file>` 直接开文件 → 初始双抓图 → 按 `button_map` 鼠标点击 + 每步截图 SHA 对比 → `close_window` → final_exit 抓图 → 自动合并/合成 → 停在人工复核点；`--finalize --exit-code 0 --code-visible --gui-visible --cleanup-ok` 写回诚实字段并 verify。
+- 新增 `focus_window.py`：`IsIconic → SW_RESTORE → AttachThreadInput(current, foreground/target) → BringWindowToTop → SetForegroundWindow`；`win_ui.focus_window` 同步改用该方案，解决最小化窗口 CUA 不可见/焦点循环。
+- 新增 `next_actions.py`：所有主要失败（exit code 5 / 权限、Go to File 弹窗、焦点、无 GUI 窗口、DPI 黑边、SHA 未变、缺证据、人工字段未填）输出结构化 `next_actions`；`run_and_capture` / `open_file` / `verify` / `gui-workflow` 接入。
+- `probe_env.py` 增加 `permission_probe`（当前工具链运行 `python -V`），提前暴露会引发 exit code 5 的受限令牌链，并给 CUA `open_app` 重启建议。
+- `open_file.py` 新增 `--method cli`（默认 auto 优先）：直接 `pycharm64.exe <project> <file>`，绕开 2023.2.1 Go to File 浮层检测失效。
+- `run_and_capture.py`：`--capture-only` 自动把 captures/states 合并回 `run.json`（不再手拼 4 个 capture JSON），输出 `sha_unchanged_from_prev_shot` 与警告；初始 `run.json` 自动填 states/required_human_fields/next_actions。
+- `gui-workflow.py` 支持 `--button-map`（相对 app rect 的物理像素偏移）与 `--interactions` 步骤；交互后 SHA 未变立即返回 `interaction_no_effect` 和校准建议，不再连发整串才发现键盘/坐标失效。
+- 离线测试 16 项通过（新增 next_actions、gui-workflow dry-run/finalize、click 解析、状态自动合并）。
+
 ## 0.2.0（2026-12-26）
 
 - 修复 200% DPI 下 DPI 不感知 Tk 窗口的 `PrintWindow` 黑边/内容只占左上角问题：

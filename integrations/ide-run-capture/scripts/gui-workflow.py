@@ -1,0 +1,472 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""One-command GUI evidence workflow (preflight → run → clicks → final capture).
+
+It removes the 15-command manual chain from the 2026-12-26 execution log:
+  - preflight Python permission chain (avoid exit code 5);
+  - require an existing IDE window (do NOT launch from a restricted shell);
+  - open project+file via `pycharm64.exe <project> <file>`;
+  - run_and_capture initial state;
+  - execute mouse clicks via a button_map (relative to app window physical rect),
+    capturing after every step and comparing SHA;
+  - close the GUI window, capture the IDE final exit-code screenshot;
+  - auto-merge captures/states into run.json, auto-compose state composites,
+    auto-fill interactions from observed SHA changes;
+  - STOP at honest human review fields: exit_code, visual_review, cleanup.
+
+The finalize phase is explicit:
+  gui-workflow.py --finalize --out-dir evidence/calc --exit-code 0 \
+    --code-visible --gui-visible --cleanup-ok
+Only pass those after looking at the real screenshots / Run panel.
+
+It does not OCR the exit code, click arbitrary unconfigured controls, or hide
+human visual review.  CUA remains the primary way to perform UI actions when
+available; this script is the local deterministic accelerator/fallback.
+"""
+import argparse
+import json
+from pathlib import Path
+import subprocess
+import sys
+import time
+
+ROOT = Path(__file__).resolve().parent
+sys.path.insert(0, str(ROOT))
+import win_ui  # noqa: E402
+from open_file import _default_ide_exe, locate_ide, open_file_via_cli  # noqa: E402
+from probe_env import _probe_permission  # noqa: E402
+from next_actions import actions_for_error  # noqa: E402
+from workflow_utils import resolve_click as _resolve_click  # noqa: E402
+
+DEFAULT_RECIPE = ROOT.parent / "recipes" / "pycharm_tk_gui.json"
+
+
+def _json_arg(value, label):
+    if value is None:
+        return None
+    p = Path(value)
+    if p.is_file():
+        return json.loads(p.read_text(encoding="utf-8-sig"))
+    try:
+        return json.loads(value)
+    except Exception as exc:
+        raise ValueError("%s 既不是文件也不是有效 JSON：%s" % (label, exc))
+
+
+def _call(script, args, timeout=180):
+    """Run one bundled script; return (returncode, parsed JSON-ish, stdout/stderr)."""
+    proc = subprocess.run(
+        [sys.executable, str(ROOT / script)] + [str(a) for a in args],
+        capture_output=True, text=True, encoding="utf-8", errors="replace",
+        timeout=timeout)
+    data = None
+    for stream in (proc.stdout, proc.stderr):
+        text = (stream or "").strip()
+        if not text:
+            continue
+        try:
+            data = json.loads(text)
+        except Exception:
+            # stderr may have an error JSON; stdout may have warnings before it
+            for start in (text.find("{"), text.find("[")):
+                if start >= 0:
+                    try:
+                        data = json.loads(text[start:])
+                        break
+                    except Exception:
+                        pass
+    return proc.returncode, data, proc.stdout, proc.stderr
+
+
+def _run_json(out_dir):
+    path = Path(out_dir) / "run.json"
+    if not path.is_file():
+        return None
+    return json.loads(path.read_text(encoding="utf-8-sig"))
+
+
+def _write_run(out_dir, data):
+    path = Path(out_dir) / "run.json"
+    path.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n",
+                    encoding="utf-8")
+    return path
+
+
+def _app_window(app_titles):
+    for w in win_ui.list_windows():
+        if any(t and t.lower() in w["title"].lower() for t in app_titles):
+            return w
+    return None
+
+
+def _preflight_python(exe):
+    probe = _probe_permission(exe)
+    return probe
+
+
+def run_workflow(args):
+    recipe = _json_arg(args.recipe or str(DEFAULT_RECIPE), "--recipe") or {}
+    app_titles = args.app_title if args.app_title is not None else [
+        str(x) for x in recipe.get("app_titles", [])]
+    button_map = dict(recipe.get("button_map") or {})
+    extra_map = _json_arg(args.button_map, "--button-map")
+    if isinstance(extra_map, dict):
+        button_map.update(extra_map)
+    interactions = _json_arg(args.interactions, "--interactions") or []
+    if isinstance(interactions, dict):
+        interactions = interactions.get("interactions") or []
+    if not isinstance(interactions, list):
+        raise ValueError("--interactions 必须是步骤数组或 {interactions:[...]}")
+    out_dir = Path(args.out_dir).resolve()
+    out_dir.mkdir(parents=True, exist_ok=True)
+    project = Path(args.project).resolve()
+    ide_exe = args.ide_exe or recipe.get("ide_exe") or _default_ide_exe()
+    ide_title = args.ide_title or project.name
+    plan = {
+        "project": str(project), "file": args.file, "ide_exe": ide_exe,
+        "ide_title": ide_title, "app_titles": app_titles,
+        "interactions": interactions, "button_map": button_map,
+        "out_dir": str(out_dir),
+    }
+    if args.dry_run:
+        return 0, {"ok": True, "dry_run": True, "plan": plan}
+
+    # 1. preflight: permission chain + IDE window (never shell-launch by default)
+    probe = _preflight_python(args.python or sys.executable)
+    if not probe.get("ok"):
+        return 2, {
+            "ok": False, "error_code": "permission_chain",
+            "error": "当前工具链启动 python -V 失败：%s" % probe.get("output"),
+            "next_actions": [
+                {"action": "relaunch_ide_via_cua",
+                 "hint": "用 CUA open_app 从独立桌面会话启动/重启 PyCharm；"
+                         "不要从受限 agent shell 启动，否则 Run 可能 exit code 5 无输出。"},
+                {"action": "view_idea_log", "hint": "PyCharm idea.log 若出现 "
+                 "`python.exe -V → Permission denied` 即权限链问题。"},
+            ],
+        }
+    try:
+        ide = locate_ide(ide_title, project)
+    except LookupError as exc:
+        return 2, {
+            "ok": False, "error_code": "ide_window_missing",
+            "error": str(exc),
+            "next_actions": [
+                {"action": "open_ide_via_cua",
+                 "hint": "用 CUA open_app 在独立桌面会话打开 PyCharm 和专用项目 %s；"
+                         "如果从当前 shell 启动，可能继承受限令牌导致 Run exit code 5。"
+                         % project},
+                {"action": "retry_after_ide_open",
+                 "hint": "IDE 窗口出现、项目已打开后重跑 gui-workflow；不需要 --launch。"},
+            ],
+        }
+    if not ide_exe or not Path(ide_exe).is_file():
+        return 2, {"ok": False, "error_code": "ide_exe_missing",
+                   "error": "找不到 PyCharm exe：%r；请传 --ide-exe" % ide_exe,
+                   "next_actions": actions_for_error("ide exe missing")}
+
+    # 2. open project+file directly (verified faster than Go to File on 2023.2.1)
+    try:
+        opened = open_file_via_cli(ide_exe, project, args.file, timeout=args.open_timeout)
+    except Exception as exc:
+        return 2, {"ok": False, "error_code": "open_file_failed",
+                   "error": str(exc), "next_actions": actions_for_error(exc)}
+    ide = opened.get("ide") or ide
+
+    # 3. initial run + raw_ide/raw_app
+    init_args = [
+        "--project", project, "--file", args.file,
+        "--out-dir", out_dir, "--shot-name", args.shot_name,
+        "--recipe", args.recipe or str(DEFAULT_RECIPE),
+        "--no-open-file", "--ide-exe", ide_exe,
+        "--wait-app-timeout", args.wait_app_timeout,
+    ]
+    if args.ide_title:
+        init_args += ["--ide-title", args.ide_title]
+    if args.app_title is not None:
+        for t in app_titles:
+            init_args += ["--app-title", t]
+    rc, data, _out, err = _call("run_and_capture.py", init_args)
+    if rc != 0:
+        return 2, {
+            "ok": False, "error_code": "initial_run_failed",
+            "error": (data or {}).get("error") or err[-800:],
+            "next_actions": (data or {}).get("next_actions") or actions_for_error(err),
+            "run_json": str(out_dir / "run.json"),
+        }
+    run = _run_json(out_dir) or data
+    app = _app_window(app_titles)
+    if app is None:
+        return 2, {"ok": False, "error_code": "app_window_not_found",
+                   "error": "初始运行后找不到 app 窗口：%s" % app_titles,
+                   "next_actions": actions_for_error("app window not found")}
+
+    # 4. interactions: real mouse clicks from button_map; compare SHA after each.
+    auto_interactions = []
+    warnings = []
+    for idx, step in enumerate(interactions, 1):
+        if not isinstance(step, dict):
+            return 2, {"ok": False, "error": "interactions[%d] 必须是对象" % idx}
+        clicks = step.get("clicks") or []
+        label = str(step.get("label") or step.get("shot") or ("step%d" % idx))
+        shot = str(step.get("shot") or ("step%d" % idx))
+        if not clicks:
+            warnings.append("interactions[%d] 没有 clicks，跳过" % idx)
+            continue
+        app = _app_window(app_titles) or app
+        rect = app.get("rect") or [0, 0, 1, 1]
+        if not win_ui.focus_window(int(app["hwnd"])):
+            return 2, {"ok": False, "error_code": "focus_failed",
+                       "error": "无法聚焦 GUI 窗口：%s" % app.get("title"),
+                       "next_actions": actions_for_error("focus failed")}
+        for c in clicks:
+            x, y = _resolve_click(c, rect, button_map)
+            win_ui.click_screen(x, y)
+        time.sleep(float(step.get("sleep", args.settle)))
+        cap_args = [
+            "--project", project, "--file", args.file,
+            "--out-dir", out_dir, "--recipe", args.recipe or str(DEFAULT_RECIPE),
+            "--capture-only", "--shot-name", shot,
+            "--ide-exe", ide_exe, "--wait-app-timeout", args.wait_app_timeout,
+        ]
+        if args.ide_title:
+            cap_args += ["--ide-title", args.ide_title]
+        if args.app_title is not None:
+            for t in app_titles:
+                cap_args += ["--app-title", t]
+        rc, cdata, _out2, err2 = _call("run_and_capture.py", cap_args)
+        if rc != 0:
+            return 2, {
+                "ok": False, "error_code": "interaction_capture_failed",
+                "error": (cdata or {}).get("error") or err2[-800:],
+                "next_actions": (cdata or {}).get("next_actions") or actions_for_error(err2),
+                "interactions_so_far": auto_interactions,
+            }
+        changed = not bool((cdata or {}).get("sha_unchanged_from_prev_shot"))
+        expect = step.get("expect_change", True)
+        new_apps = [c for c in (cdata or {}).get("captures", [])
+                    if c.get("role") == "app"]
+        ev = new_apps[-1].get("path") if new_apps else None
+        record = {
+            "step": label, "shot": shot,
+            "expected": step.get("expected") or ("画面发生变化" if expect else "画面可保持不变"),
+            "actual": ("点击后画面 SHA 变化，见真实截图；语义正确性待 visual_review 复核"
+                       if changed else "点击后画面 SHA 与上一状态相同"),
+            "pass": bool(changed or not expect),
+            "evidence": ev,
+            "sha_changed": changed,
+            "needs_visual_review": True,
+        }
+        auto_interactions.append(record)
+        if expect and not changed:
+            # Leave window open for the Agent's one-shot probe/calibration; do
+            # not pretend the interaction succeeded.
+            run = _run_json(out_dir) or run
+            run["interactions"] = auto_interactions
+            _write_run(out_dir, run)
+            return 2, {
+                "ok": False, "error_code": "interaction_no_effect",
+                "error": "步骤 %r 点击后截图 SHA 未变化，交互可能未生效" % label,
+                "next_actions": [
+                    {"action": "verify_interaction_effect",
+                     "hint": "先检查窗口真实坐标/按钮映射；用单次点击或单字符探针，"
+                             "点后立即截图比对 SHA；不要连发整串后才发现失效。"
+                             "按钮坐标相对 app 窗口 rect，按物理像素提供；"
+                             "若坐标在标题栏，减去偏差或改用绝对坐标。"},
+                    {"action": "focus_restore",
+                     "hint": "确认 app 已到前台；可先运行 focus_window.py --title <title>。"},
+                ],
+                "interactions_so_far": auto_interactions,
+                "shot": shot,
+            }
+
+    # 5. close GUI, then capture the IDE Run panel final exit screenshot.
+    app = _app_window(app_titles) or app
+    closed = None
+    if not args.keep_open and app:
+        closed = win_ui.close_window(int(app["hwnd"]), timeout=5.0)
+        time.sleep(0.6)
+    if args.keep_open:
+        warnings.append("--keep-open：未关闭 GUI 窗口，未抓 final_exit；exit_code 不可确认")
+    else:
+        cap_args = [
+            "--project", project, "--file", args.file,
+            "--out-dir", out_dir, "--recipe", args.recipe or str(DEFAULT_RECIPE),
+            "--capture-only", "--no-app-capture", "--shot-name", "final_exit",
+            "--ide-exe", ide_exe,
+        ]
+        if args.ide_title:
+            cap_args += ["--ide-title", args.ide_title]
+        rc, cdata, _out3, err3 = _call("run_and_capture.py", cap_args)
+        if rc != 0:
+            warnings.append("final_exit 抓图失败：%s" % ((cdata or {}).get("error") or err3[-400:]))
+
+    run = _run_json(out_dir) or run
+    if auto_interactions:
+        run["interactions"] = auto_interactions
+    run.setdefault("visual_review", {})  # keep false; human fills after viewing
+    run["workflow"] = {
+        "status": "needs_review",
+        "generated_at": time.strftime("%Y-%m-%dT%H:%M:%S%z"),
+        "button_map": button_map,
+        "app_titles": app_titles,
+        "closed": closed,
+        "warnings": warnings,
+    }
+    if closed and closed.get("closed") is not True:
+        warnings.append("close_window 未能确认 GUI 窗口关闭；请检查再做 final_exit")
+    run["required_human_fields"] = [
+        "run.exit_code（查看 raw_ide_final_exit.png 的 Run 面板；不猜）",
+        "run.exit_code_observed=true",
+        "visual_review（reviewed/code_visible/gui_visible）",
+        "cleanup（temp_files_removed/user_files_restored）",
+    ]
+    run["next_actions"] = [
+        {"action": "visual_review",
+         "hint": "打开 raw_ide_final_exit.png、各 raw_app_*.png 与合成图核对真实结果；"
+                 "确认无误后运行 --finalize（见下）。"},
+        {"action": "finalize",
+         "hint": "python scripts/gui-workflow.py --finalize --out-dir <out-dir> "
+                 "--exit-code 0 --code-visible --gui-visible --cleanup-ok"},
+        {"action": "report_evidence",
+         "hint": "finalize 通过后写 report_spec.json → bundle_evidence.py → 报告 embed-figures / "
+                 "completion-check --evidence。"},
+    ]
+    _write_run(out_dir, run)
+
+    # 6. Auto-compose states that have ide+app raw captures (optional; crops
+    #    omitted by default; user can recompose with explicit crops).
+    composed = []
+    composite_by_shot = {}
+    if not args.no_compose:
+        for st in run.get("states", []):
+            caps = {c.get("role"): c for c in st.get("captures", [])}
+            if "ide" not in caps or "app" not in caps:
+                continue
+            if st.get("composite"):
+                composed.append(st["composite"])
+                continue
+            out = out_dir / ("fig_%s.png" % st.get("shot_name", "state"))
+            cargs = [
+                "--ide-image", caps["ide"]["path"],
+                "--app-image", caps["app"]["path"],
+                "--out", out, "--manifest", out_dir / "run.json",
+            ]
+            if args.ide_crop:
+                cargs += ["--ide-crop", args.ide_crop]
+            if args.app_crop:
+                cargs += ["--app-crop", args.app_crop]
+            c_rc, cdata, _co, _ce = _call("compose_evidence.py", cargs)
+            if c_rc == 0 and cdata:
+                st["composite"] = cdata.get("path") or str(out)
+                composite_by_shot[st.get("shot_name")] = st["composite"]
+                composed.append(st["composite"])
+            else:
+                warnings.append("auto-compose %s 失败：%s" % (st.get("shot_name"), _ce[-300:]))
+        run = _run_json(out_dir) or run
+        for st in run.get("states", []):
+            if st.get("shot_name") in composite_by_shot:
+                st["composite"] = composite_by_shot[st.get("shot_name")]
+        run["workflow"] = run.get("workflow", {})
+        run["workflow"]["auto_composed"] = composed
+        run["workflow"]["warnings"] = warnings
+        _write_run(out_dir, run)
+
+    return 0, {
+        "ok": True, "status": "needs_review", "run_json": str(out_dir / "run.json"),
+        "states": [s.get("shot_name") for s in run.get("states", [])],
+        "composites": composed, "interactions": auto_interactions,
+        "warnings": warnings,
+        "next_actions": run.get("next_actions", []),
+    }
+
+
+def finalize(args):
+    out_dir = Path(args.out_dir).resolve()
+    run = _run_json(out_dir)
+    if not run:
+        return 2, {"ok": False, "error": "run.json 不存在：%s" % out_dir}
+    if args.exit_code is None:
+        return 2, {"ok": False, "error": "finalize 需要 --exit-code（来自 raw_ide_final_exit.png 的 Run 面板）",
+                   "next_actions": [{"action": "read_exit_code",
+                                     "hint": "看 raw_ide_final_exit.png 的真实 Run 面板，不能猜。"}]}
+    run.setdefault("run", {})["exit_code"] = int(args.exit_code)
+    run["run"]["exit_code_observed"] = True
+    run["visual_review"] = {
+        "reviewed": bool(args.code_visible and args.gui_visible),
+        "code_visible": bool(args.code_visible),
+        "gui_visible": bool(args.gui_visible),
+    }
+    run["cleanup"] = {
+        "temp_files_removed": bool(args.cleanup_ok),
+        "user_files_restored": bool(args.cleanup_ok),
+    }
+    run["workflow"] = dict(run.get("workflow") or {}, status="finalized")
+    run["required_human_fields"] = []
+    run["next_actions"] = [
+        {"action": "bundle_evidence",
+         "hint": "写 report_spec.json（references/gui-workflow.md 有示例）后运行 "
+                 "bundle_evidence.py；再由报告 embed-figures + completion-check --evidence。"},
+    ]
+    _write_run(out_dir, run)
+    rc, data, out, err = _call("verify.py", [
+        "--manifest", out_dir / "run.json", "--require-review",
+        "--out", out_dir / "verification.json",
+    ])
+    result = {
+        "ok": rc == 0 and bool((data or {}).get("ok")),
+        "run_json": str(out_dir / "run.json"),
+        "verification": str(out_dir / "verification.json"),
+        "verify_ok": rc == 0,
+        "errors": (data or {}).get("errors", []),
+        "warnings": (data or {}).get("warnings", []),
+        "next_actions": (data or {}).get("next_actions", []),
+    }
+    return (0 if result["ok"] else 2), result
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(description="GUI 证据单命令编排（运行→点击→补截→关窗→退出码截图→骨架）")
+    ap.add_argument("--project")
+    ap.add_argument("--file")
+    ap.add_argument("--out-dir", required=True)
+    ap.add_argument("--recipe")
+    ap.add_argument("--ide-exe")
+    ap.add_argument("--ide-title")
+    ap.add_argument("--python", help="目标解释器；用于 permission -V 预检")
+    ap.add_argument("--app-title", action="append")
+    ap.add_argument("--interactions", help="JSON 字符串或文件：[{shot,label,clicks,expect_change}]")
+    ap.add_argument("--button-map", help="JSON 字符串或文件：{按钮名:[dx,dy],...}（相对 app rect 物理像素）")
+    ap.add_argument("--shot-name", default="start")
+    ap.add_argument("--wait-app-timeout", type=float, default=15.0)
+    ap.add_argument("--settle", type=float, default=0.8)
+    ap.add_argument("--open-timeout", type=float, default=30.0)
+    ap.add_argument("--ide-crop")
+    ap.add_argument("--app-crop")
+    ap.add_argument("--no-compose", action="store_true")
+    ap.add_argument("--keep-open", action="store_true")
+    ap.add_argument("--dry-run", action="store_true")
+    ap.add_argument("--finalize", action="store_true", help="人工复核后写入 exit_code/visual_review/cleanup 并 verify")
+    ap.add_argument("--exit-code", type=int)
+    ap.add_argument("--code-visible", action="store_true")
+    ap.add_argument("--gui-visible", action="store_true")
+    ap.add_argument("--cleanup-ok", action="store_true")
+    args = ap.parse_args(argv)
+    try:
+        if args.finalize:
+            rc, result = finalize(args)
+        else:
+            if not args.project or not args.file:
+                ap.error("运行模式需要 --project 和 --file")
+            rc, result = run_workflow(args)
+        print(json.dumps(result, ensure_ascii=False, indent=2))
+        return rc
+    except Exception as exc:
+        print(json.dumps({"ok": False, "error": str(exc),
+                          "next_actions": actions_for_error(exc)},
+                         ensure_ascii=False, indent=2), file=sys.stderr)
+        return 2
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
