@@ -20,7 +20,11 @@
   - `{"type":"wait_window","title_contains":"..."}`：等待窗口出现；
   - `{"type":"wait_file","path":".../done.txt","timeout_s":20}`：等待程序输出/标记文件。
 - `windows[]`：截图目标；`title_contains` 或 `hwnd`、可选 `crop`、
-  `method=auto|print|screen`；`layout=horizontal|vertical`、`gap_px`、背景色。
+  `method=auto|print|screen`；`layout=overlay|horizontal|vertical`。
+  `overlay`（默认推荐）时 `windows[0]` 是程序界面底图，`windows[1]` 是运行结果浮窗，
+  结果窗口直接覆盖在底图上、不拼接；可用 `overlay_anchor`（默认 `top-right`）、
+  `overlay_margin`（默认 24px）或 `overlay_position:[x,y]` 调整位置。
+  `horizontal` / `vertical` 才用 `gap_px` 拼接并支持背景色。
 - 其余字段与完整示例见 `../SKILL.md`。
 
 ## 用户侧 Agent 的适配步骤

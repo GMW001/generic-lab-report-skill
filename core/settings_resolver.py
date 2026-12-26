@@ -62,7 +62,7 @@ def resolve_defaults(contract):
                                   else "未检测到流程图要求，默认关闭")},
         "screenshot_mode": {"label": "截图方式", "value": "unset", "source": "default", "confidence": "low",
                             "status": "default",
-                            "display": "待选择（单窗截图 / 并排截图 / 整屏截图 / 已有截图直接插入）"},
+                            "display": "待选择（叠窗截图 / 单窗截图 / 并排截图 / 整屏截图 / 已有截图直接插入）"},
     }
     summary = [
         "模板：%s（结构指纹 %s）" % (contract.get("template_name", "未命名模板"),
@@ -74,7 +74,7 @@ def resolve_defaults(contract):
         "4. 写作风格：固定学术实验报告体",
         "5. 运行截图：%s" % ("自动生成" if has_screenshot else "不生成（未检测到相关要求）"),
         "6. 流程图：%s" % ("自动生成" if has_flowchart else "不生成（未检测到相关要求）"),
-        "7. 截图方式：待选择（单窗截图 / 并排截图 / 整屏截图 / 已有截图直接插入）",
+        "7. 截图方式：待选择（叠窗截图 / 单窗截图 / 并排截图 / 整屏截图 / 已有截图直接插入）",
         "无需确认，将按以上设置生成样品。如需调整，请直接回复编号。",
     ]
     return {

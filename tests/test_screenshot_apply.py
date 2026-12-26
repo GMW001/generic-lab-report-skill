@@ -78,6 +78,38 @@ class ScreenshotApplyTests(unittest.TestCase):
         finally:
             root.destroy()
 
+    def test_overlay_mode_puts_result_window_over_program_interface(self):
+        import tkinter as tk
+        suffix = uuid.uuid4().hex[:10]
+        one, two = "lab-apply-program-" + suffix, "lab-apply-result-" + suffix
+        root = tk.Tk()
+        top = tk.Toplevel(root)
+        try:
+            root.title(one)
+            root.geometry("300x180+120+120")
+            root.configure(bg="#336699")
+            top.title(two)
+            top.geometry("170x100+460+140")
+            top.configure(bg="#996633")
+            root.update()
+            top.update()
+            out = self.tmp / "with_overlay.docx"
+            shot = self.tmp / "overlay_shot.png"
+            result = apply_screenshot(
+                self.docx, self.contract, self.parts[2]["id"], "overlay",
+                out_path=out,
+                recipe={"windows": [{"title_contains": one},
+                                    {"title_contains": two}]},
+                image_out=shot)
+            self.assertTrue(out.is_file())
+            self.assertTrue(shot.is_file())
+            self.assertEqual(result["mode"], "overlay")
+            self.assertEqual(result["capture"]["layout"], "overlay")
+            self.assertTrue(result["capture"]["overlay"]["height"] > 0)
+            self.assertEqual(result["embed"]["count"], 1)
+        finally:
+            root.destroy()
+
     def test_unset_mode_rejected(self):
         with self.assertRaises(ValueError):
             apply_screenshot(self.docx, self.contract, self.parts[0]["id"], "unset")
@@ -87,6 +119,12 @@ class ScreenshotApplyTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             apply_screenshot(self.docx, self.contract, self.parts[0]["id"],
                              "side_by_side", images=[self.image], recipe=recipe)
+
+    def test_overlay_requires_two_windows(self):
+        recipe = {"windows": [{"title_contains": "does-not-matter"}]}
+        with self.assertRaises(ValueError):
+            apply_screenshot(self.docx, self.contract, self.parts[0]["id"],
+                             "overlay", recipe=recipe)
 
     def test_cli_screenshot_apply_existing_file(self):
         contract_path = self.tmp / "contract.json"

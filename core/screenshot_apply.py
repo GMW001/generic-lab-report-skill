@@ -5,7 +5,7 @@ from pathlib import Path
 from .image_embed import embed_pngs, png_size
 from .screenshots import capture_recipe, capture_screen
 
-SHOT_MODES = ("single_window", "side_by_side", "full_screen", "existing_file")
+SHOT_MODES = ("overlay", "single_window", "side_by_side", "full_screen", "existing_file")
 
 
 def apply_screenshot(docx_path, contract, part_id, mode, out_path=None,
@@ -13,6 +13,8 @@ def apply_screenshot(docx_path, contract, part_id, mode, out_path=None,
     """Capture/validate screenshot(s) and embed them into one table_cell part.
 
     mode is the user's screenshot_mode:
+      - overlay: recipe.windows must have 2 windows; first is the program
+        interface base, second is the run-result window floating on top;
       - single_window: recipe.windows must have 1 window;
       - side_by_side: recipe.windows must have 2 windows (editor + output);
       - full_screen: capture the primary screen;
@@ -44,6 +46,15 @@ def apply_screenshot(docx_path, contract, part_id, mode, out_path=None,
                 raise ValueError("single_window 的 recipe.windows 必须正好 1 个窗口")
             if mode == "side_by_side" and len(windows) != 2:
                 raise ValueError("side_by_side 的 recipe.windows 必须正好 2 个窗口（编辑器+输出）")
+            if mode == "overlay":
+                if len(windows) != 2:
+                    raise ValueError(
+                        "overlay 的 recipe.windows 必须正好 2 个窗口（第 1 个程序界面底图，第 2 个运行结果浮窗）")
+                recipe = dict(recipe)
+                recipe["layout"] = "overlay"
+            elif mode == "side_by_side":
+                recipe = dict(recipe)
+                recipe["layout"] = "horizontal"
             capture = capture_recipe(recipe, image_out)
         shot_paths = [Path(image_out)]
     for p in shot_paths:

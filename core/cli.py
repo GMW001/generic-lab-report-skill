@@ -329,7 +329,7 @@ def main(argv=None):
     p.add_argument("recipe", help="JSON：windows/title_contains/hwnd/crop/layout")
     p.add_argument("--out", help="输出路径；也可写在 recipe.out")
 
-    p = sub.add_parser("screenshot-choices", help="列出四种截图方式（让用户选择，不自动替用户决定）")
+    p = sub.add_parser("screenshot-choices", help="列出五种截图方式（让用户选择，不自动替用户决定）")
 
     p = sub.add_parser("screenshot-mode-question", help="screenshot 开启但截图方式未选时，给草稿添加确认题")
     p.add_argument("draft")
@@ -339,8 +339,8 @@ def main(argv=None):
     p.add_argument("--contract", required=True)
     p.add_argument("--part", required=True)
     p.add_argument("--draft", help="从该草稿的 settings.screenshot_mode.value 读取方式")
-    p.add_argument("--mode", choices=["single_window", "side_by_side", "full_screen", "existing_file"])
-    p.add_argument("--recipe", help="single_window/side_by_side 的 recipe JSON")
+    p.add_argument("--mode", choices=["overlay", "single_window", "side_by_side", "full_screen", "existing_file"])
+    p.add_argument("--recipe", help="overlay/single_window/side_by_side 的 recipe JSON")
     p.add_argument("--image", action="append", default=[], help="existing_file 的 PNG，可重复")
     p.add_argument("--image-out", help="可选：截图 PNG 输出路径")
     p.add_argument("--out", help="可选：输出 docx（省略则原地替换）")

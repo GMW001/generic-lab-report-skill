@@ -15,6 +15,7 @@ sys.path.insert(0, str(ROOT))
 from core.screenshots import (  # noqa: E402
     _parse_hotkey,
     _looks_blank_bgra,
+    _compose_overlay,
     capture_recipe,
     capture_window_by_title,
     is_supported,
@@ -112,6 +113,62 @@ class ScreenshotTests(unittest.TestCase):
             self.assertEqual([w["width"] for w in result["windows"]], [50, 60])
             self.assertEqual([w["height"] for w in result["windows"]], [40, 30])
             self.assertEqual(png_size(out), (60, 40 + 30 + 6))
+        finally:
+            root.destroy()
+
+    def test_recipe_overlays_result_window_on_program_interface(self):
+        root, top, one, two = self._two_windows()
+        try:
+            out = self.tmp / "overlay.png"
+            result = capture_recipe({
+                "windows": [{"name": "program", "title_contains": one},
+                            {"name": "result", "title_contains": two}],
+                "layout": "overlay", "overlay_anchor": "bottom-right",
+                "overlay_margin": 6,
+            }, out)
+            base_w, base_h = png_size(out)
+            self.assertEqual(result["layout"], "overlay")
+            self.assertEqual((base_w, base_h),
+                             (result["windows"][0]["width"],
+                              result["windows"][0]["height"]))
+            ov = result["overlay"]
+            expected_x = base_w - result["windows"][1]["width"] - 6
+            expected_y = base_h - result["windows"][1]["height"] - 6
+            self.assertEqual((ov["x"], ov["y"]), (expected_x, expected_y))
+            self.assertEqual((ov["width"], ov["height"]),
+                             (result["windows"][1]["width"],
+                              result["windows"][1]["height"]))
+        finally:
+            root.destroy()
+
+    def test_overlay_composite_replaces_only_result_rectangle(self):
+        base_w, base_h = 300, 200
+        front_w, front_h = 100, 50
+        base_row = bytes([0x33, 0x66, 0x99]) * base_w
+        front_row = bytes([0x99, 0x66, 0x33]) * front_w
+        rows, meta = _compose_overlay(
+            [base_row] * base_h, base_w, base_h,
+            [front_row] * front_h, front_w, front_h,
+            {"overlay_anchor": "top-left", "overlay_margin": 10})
+        self.assertEqual((meta["x"], meta["y"], meta["width"], meta["height"]),
+                         (10, 10, 100, 50))
+        self.assertEqual(rows[9][10 * 3:110 * 3], base_row[10 * 3:110 * 3])
+        self.assertEqual(rows[10][10 * 3:110 * 3], front_row)
+        self.assertEqual(rows[59][10 * 3:110 * 3], front_row)
+        self.assertEqual(rows[60][10 * 3:110 * 3], base_row[10 * 3:110 * 3])
+        self.assertEqual(rows[20][:30], base_row[:30])
+        self.assertEqual(rows[20][110 * 3:120 * 3], base_row[110 * 3:120 * 3])
+        self.assertTrue(all(len(r) == base_w * 3 for r in rows))
+
+    def test_recipe_overlay_position_is_configurable(self):
+        root, top, one, two = self._two_windows()
+        try:
+            out = self.tmp / "overlay_positioned.png"
+            result = capture_recipe({
+                "windows": [{"title_contains": one}, {"title_contains": two}],
+                "layout": "overlay", "overlay_position": [5, 7],
+            }, out)
+            self.assertEqual((result["overlay"]["x"], result["overlay"]["y"]), (5, 7))
         finally:
             root.destroy()
 

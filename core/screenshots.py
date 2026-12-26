@@ -373,6 +373,51 @@ def _run_actions(recipe):
             raise ValueError("未知 actions[%d] 类型：%r" % (i, kind))
 
 
+def _overlay_xy(base_w, base_h, over_w, over_h, recipe):
+    """Return top-left (x, y) and anchor for an overlay window on a base image."""
+    anchor = str(recipe.get("overlay_anchor", "top-right")).strip().lower()
+    margin = int(recipe.get("overlay_margin", 24))
+    pos = recipe.get("overlay_position")
+    if pos is not None:
+        if isinstance(pos, dict):
+            x, y = int(pos.get("x", 0)), int(pos.get("y", 0))
+        else:
+            if len(pos) != 2:
+                raise ValueError("overlay_position 需要 [x, y]")
+            x, y = int(pos[0]), int(pos[1])
+    else:
+        anchors = {
+            "top-left": (margin, margin),
+            "top-center": ((base_w - over_w) // 2, margin),
+            "top-right": (base_w - over_w - margin, margin),
+            "center": ((base_w - over_w) // 2, (base_h - over_h) // 2),
+            "bottom-left": (margin, base_h - over_h - margin),
+            "bottom-center": ((base_w - over_w) // 2, base_h - over_h - margin),
+            "bottom-right": (base_w - over_w - margin, base_h - over_h - margin),
+        }
+        if anchor not in anchors:
+            raise ValueError("overlay_anchor 只能是 %s：%r"
+                             % (" / ".join(anchors), anchor))
+        x, y = anchors[anchor]
+    x = max(0, min(x, max(0, base_w - 1)))
+    y = max(0, min(y, max(0, base_h - 1)))
+    return x, y, anchor
+
+
+def _compose_overlay(base_rows, base_w, base_h, front_rows, front_w, front_h, recipe):
+    """Draw ``front_rows`` over ``base_rows`` without stitching; return rows + meta."""
+    x, y, anchor = _overlay_xy(base_w, base_h, front_w, front_h, recipe)
+    rows = [bytearray(row) for row in base_rows]
+    clip_w = max(0, min(front_w, base_w - x))
+    clip_h = max(0, min(front_h, base_h - y))
+    for row_i in range(clip_h):
+        start = x * 3
+        rows[y + row_i][start:start + clip_w * 3] = front_rows[row_i][:clip_w * 3]
+    return [bytes(row) for row in rows], {
+        "x": x, "y": y, "width": clip_w, "height": clip_h, "anchor": anchor,
+    }
+
+
 def _capture_recipe_impl(recipe, out_path=None):
     """Capture one or more windows and compose them into one PNG.
 
@@ -384,6 +429,11 @@ def _capture_recipe_impl(recipe, out_path=None):
          ],
          "layout": "horizontal", "gap_px": 12,
          "background": [255, 255, 255], "gap_color": [200, 200, 200]}
+
+    For ``layout="overlay"`` the first window is the program-interface base
+    and the second window is the run-result overlay, drawn on top.  Optional
+    ``overlay_anchor`` (default ``top-right``), ``overlay_margin`` (24 px) or
+    ``overlay_position`` ([x, y] in base-image pixels) controls its position.
 
     Window method: "auto" (PrintWindow, falling back to screen when the result
     is blank/black; default), "print", or "screen". ``crop`` is window-relative
@@ -429,6 +479,7 @@ def _capture_recipe_impl(recipe, out_path=None):
     gap = int(recipe.get("gap_px", 12))
     layout = str(recipe.get("layout", "horizontal")).lower()
     rgb = [win_capture.bgra_to_rgb_rows(s["data"], s["width"], s["height"]) for s in shots]
+    overlay_meta = None
     if len(shots) == 1:
         rows = rgb[0]
         out_w, out_h = shots[0]["width"], shots[0]["height"]
@@ -452,12 +503,26 @@ def _capture_recipe_impl(recipe, out_path=None):
             if gap and s is not shots[-1]:
                 for _ in range(gap):
                     rows.append(gap_color * out_w)
+    elif layout in ("overlay", "overlap"):
+        if len(shots) != 2:
+            raise ValueError(
+                "overlay 需要正好 2 个窗口：第 1 个是程序界面底图，第 2 个是运行结果浮窗")
+        base, front = shots
+        base_rows, front_rows = rgb
+        out_w, out_h = base["width"], base["height"]
+        rows, overlay_meta = _compose_overlay(
+            base_rows, out_w, out_h, front_rows,
+            front["width"], front["height"], recipe)
     else:
-        raise ValueError("layout 只能是 horizontal 或 vertical：%r" % layout)
+        raise ValueError("layout 只能是 horizontal / vertical / overlay：%r" % layout)
     size = win_capture.save_rgb_png(rows, out_w, out_h, str(out))
-    return {"path": str(out), "width": out_w, "height": out_h, "bytes": size,
-            "layout": layout if len(shots) > 1 else "single",
-            "windows": [{k: v for k, v in s.items() if k != "data"} for s in shots]}
+    result = {"path": str(out), "width": out_w, "height": out_h, "bytes": size,
+              "layout": ("overlay" if layout in ("overlay", "overlap") else layout)
+                        if len(shots) > 1 else "single",
+              "windows": [{k: v for k, v in s.items() if k != "data"} for s in shots]}
+    if overlay_meta:
+        result["overlay"] = overlay_meta
+    return result
 
 
 def capture_recipe(recipe, out_path=None):
@@ -475,6 +540,12 @@ def capture_recipe(recipe, out_path=None):
 
 
 SCREENSHOT_MODES = [
+    {"id": "overlay", "name": "叠窗截图",
+     "description": "程序界面整窗作为底图，运行结果窗口浮在它上面；不拼接。",
+     "use_when": "代码和运行结果分属两个窗口，又希望保留 IDE 完整界面时（默认推荐）。",
+     "next_steps": ["打开/launch 程序窗口和结果窗口；先截底图窗口再截结果窗口",
+                    "写 2 窗 recipe：第 1 窗是程序界面，第 2 窗是运行结果；layout=overlay",
+                    "screenshot-apply --mode overlay --recipe ..."]},
     {"id": "single_window", "name": "单窗截图",
      "description": "代码和运行结果在同一个窗口内，直接截这个窗口。",
      "use_when": "IDE 在同一个窗口同时显示代码和终端/运行结果时。",
@@ -496,5 +567,5 @@ SCREENSHOT_MODES = [
 
 
 def screenshot_choices():
-    """The four screenshot choices to show the user (never auto-pick full screen)."""
+    """The five screenshot choices to show the user (never auto-pick full screen)."""
     return [dict(x) for x in SCREENSHOT_MODES]

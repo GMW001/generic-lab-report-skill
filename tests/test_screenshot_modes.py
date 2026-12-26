@@ -27,9 +27,11 @@ class ScreenshotModeChoiceTests(unittest.TestCase):
     def tearDown(self):
         shutil.rmtree(self.tmp, ignore_errors=True)
 
-    def test_four_choices(self):
+    def test_five_choices_include_overlay_default(self):
         ids = [c["id"] for c in screenshot_choices()]
-        self.assertEqual(ids, ["single_window", "side_by_side", "full_screen", "existing_file"])
+        self.assertEqual(ids, ["overlay", "single_window", "side_by_side",
+                               "full_screen", "existing_file"])
+        self.assertEqual(ids[0], "overlay")
         self.assertTrue(all(c["description"] for c in screenshot_choices()))
 
     def test_template_with_screenshot_creates_mode_question(self):
@@ -46,9 +48,10 @@ class ScreenshotModeChoiceTests(unittest.TestCase):
         self.assertEqual(draft["settings"]["screenshot"]["value"], "auto")
         qs = pending_confirmations(draft)
         question = next(q for q in qs if q.get("target") == "screenshot_mode")
-        self.assertEqual(question["setting_value"], "side_by_side")
+        self.assertEqual(question["setting_value"], "overlay")
         answer_confirmation(draft, question["id"])
-        self.assertEqual(draft["settings"]["screenshot_mode"]["value"], "side_by_side")
+        self.assertEqual(draft["settings"]["screenshot_mode"]["value"], "overlay")
+        self.assertIn("覆盖在程序界面上面", draft["settings"]["screenshot_mode"]["display"])
 
     def test_ensure_question_when_screenshot_enabled_later(self):
         generic = ROOT / "tests" / "fixtures" / "generic_chemistry_template.docx"
@@ -63,8 +66,18 @@ class ScreenshotModeChoiceTests(unittest.TestCase):
         self.assertEqual(ensure_screenshot_mode_question(draft), qid)
         self.assertTrue(any(q["target"] == "screenshot_mode" for q in pending_confirmations(draft)))
         answer_confirmation(draft, qid)
-        self.assertEqual(draft["settings"]["screenshot_mode"]["value"], "side_by_side")
+        self.assertEqual(draft["settings"]["screenshot_mode"]["value"], "overlay")
         self.assertIsNone(ensure_screenshot_mode_question(draft))
+
+    def test_overlay_aliases_are_accepted(self):
+        from core.onboarding import set_setting
+        generic = ROOT / "tests" / "fixtures" / "generic_chemistry_template.docx"
+        c = inspect_template(generic)
+        region_ids = [r["id"] for r in c["regions"] if r["type"] == "table_cell"]
+        draft = create_draft(generic, "化学", "实验报告", user="测试", region_ids=region_ids)
+        for text in ("叠窗截图", "运行结果在程序界面上面", "overlay", "浮窗"):
+            set_setting(draft, "screenshot_mode", text)
+            self.assertEqual(draft["settings"]["screenshot_mode"]["value"], "overlay")
 
 
 if __name__ == "__main__":

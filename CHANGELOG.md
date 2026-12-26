@@ -1,5 +1,15 @@
 # 更新记录
 
+## 0.30.0（2026-12-26）
+
+- 运行截图默认改为**叠窗截图**（`screenshot_mode=overlay`）：程序界面整窗作底图，运行结果窗口直接覆盖在上面，不再默认拼接；
+  - 新增 5 种截图方式：`overlay` / `single_window` / `side_by_side` / `full_screen` / `existing_file`；`screenshot-choices` 返回五项，确认题默认推荐 `overlay`；
+  - `capture_recipe` 新增 `layout=overlay`（也接受旧名 `overlap`）：`windows[0]` 是程序界面底图、`windows[1]` 是结果浮窗；`overlay_anchor` 默认 `top-right`，`overlay_margin` 默认 24px，`overlay_position:[x,y]` 可指定像素坐标；输出尺寸等于底图窗口；
+  - `screenshot-apply --mode overlay` 要求正好 2 窗 recipe 并自动切到 overlay 布局；`side_by_side` 仍保留为显式选项（2 窗水平拼接）；
+  - 增加“叠窗截图 / 运行结果在程序界面上面 / 浮窗 / overlap / overlay”等别名；设置汇总与错误提示同步更新；
+  - 旧档案里已存 `side_by_side` 的值仍合法，但本机已学习档案已按用户要求迁移为 `overlay` 并写入变更记录；
+- 新增 overlay 合成/定位、`screenshot-apply` overlay、默认推荐与别名测试；单元测试共 122 项通过。
+
 ## 0.29.0（2026-12-26）
 
 - 首次学习新增字体/字号/行间距确认题：

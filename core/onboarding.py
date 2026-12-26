@@ -142,6 +142,11 @@ def _normalize_asset_value(value):
 
 
 _SCREENSHOT_MODE_ALIASES = {
+    "overlay": "overlay", "overlap": "overlay", "overlay_result": "overlay",
+    "叠窗": "overlay", "叠窗截图": "overlay", "浮窗": "overlay",
+    "浮窗截图": "overlay", "结果浮窗": "overlay", "覆盖": "overlay",
+    "结果覆盖": "overlay", "运行结果在程序界面上面": "overlay",
+    "程序界面上面": "overlay", "结果在上面": "overlay",
     "single_window": "single_window", "single": "single_window",
     "单窗": "single_window", "单窗口": "single_window", "单窗截图": "single_window",
     "同一个窗口": "single_window", "同窗": "single_window",
@@ -156,11 +161,12 @@ _SCREENSHOT_MODE_ALIASES = {
     "unset": "unset", "auto": "unset", "待选择": "unset",
 }
 _SCREENSHOT_MODE_DISPLAY = {
+    "overlay": "叠窗截图（运行结果窗口覆盖在程序界面上面，不拼接）",
     "single_window": "单窗截图（代码和运行结果在同一窗口）",
     "side_by_side": "并排截图（编辑器 + 控制台两窗口拼接）",
     "full_screen": "整屏截图",
     "existing_file": "已有截图直接插入",
-    "unset": "待选择（单窗截图 / 并排截图 / 整屏截图 / 已有截图直接插入）",
+    "unset": "待选择（叠窗截图 / 单窗截图 / 并排截图 / 整屏截图 / 已有截图直接插入）",
 }
 
 
@@ -170,7 +176,7 @@ def _normalize_screenshot_mode(value):
         return _SCREENSHOT_MODE_ALIASES[key]
     if key.lower() in _SCREENSHOT_MODE_ALIASES:
         return _SCREENSHOT_MODE_ALIASES[key.lower()]
-    raise ValueError("未知截图方式：%r（single_window/side_by_side/full_screen/existing_file）" % value)
+    raise ValueError("未知截图方式：%r（overlay/single_window/side_by_side/full_screen/existing_file）" % value)
 
 
 def set_setting(draft, key, value, display=None, note=None):
@@ -493,11 +499,11 @@ def ensure_screenshot_mode_question(draft):
             return q.get("id")
     return add_confirmation(
         draft,
-        "模板或样例提到了运行截图。请选择截图方式：单窗截图 / 并排截图 / 整屏截图 / 已有截图直接插入。",
-        "并排截图（编辑器 + 控制台两窗口拼接）",
+        "模板或样例提到了运行截图。请选择截图方式：叠窗截图（运行结果窗口覆盖在程序界面上面）/ 单窗截图 / 并排截图 / 整屏截图 / 已有截图直接插入。",
+        "叠窗截图（运行结果窗口覆盖在程序界面上面，不拼接）",
         target="screenshot_mode",
         impact="运行截图方式",
-        setting_value="side_by_side",
+        setting_value="overlay",
     )
 
 
