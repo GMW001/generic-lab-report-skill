@@ -1,0 +1,25 @@
+{
+  "run_id": "vis5-calculator",
+  "source_files": [
+    "D:/AI/ide-run-capture-demo/exp5_calculator.py"
+  ],
+  "figures": [
+    {
+      "slot": "3.",
+      "part_id": "part_018",
+      "task": "2",
+      "run_json": "evidence/calculator/run.json",
+      "capture_json": "evidence/calculator/capture_calc.json",
+      "composite": "evidence/calculator/fig_calculator.png",
+      "visual_review": {
+        "reviewed": true,
+        "code_visible": true,
+        "gui_visible": true
+      }
+    }
+  ],
+  "cleanup": {
+    "temp_files_removed": true,
+    "user_files_restored": true
+  }
+}

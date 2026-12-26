@@ -1,0 +1,31 @@
+{
+  "name": "pycharm_tk_gui",
+  "kind": "gui",
+  "layout": "ide_plus_gui",
+  "verified_on": "PyCharm 2026.2.1 / Windows / Tk 8.6 (实验5 Canvas + Turtle + 计算器, 2026-12-26)",
+  "description": "Tkinter 等 GUI 程序：PyCharm 代码+Run 面板与真实 GUI 窗口分别实拍，再带标注合成。",
+  "ide_exe": "D:\\PyCharm\\PyCharm\\PyCharm 2026.2.1\\bin\\pycharm64.exe",
+  "ide_title": "<PROJECT>",
+  "open_file": true,
+  "run_hotkey": ["shift", "f10"],
+  "wait_after_run_s": 2.5,
+  "settle_s": 1.0,
+  "app_titles": [
+    "Canvas 图形绘制",
+    "Python Turtle Graphics",
+    "简易计算器"
+  ],
+  "capture": {"ide": true, "app": true},
+  "interaction_rules": {
+    "prefer": ["Tab focus", "Space activate"],
+    "do_not_trust_alone": ["UIA Invoke", "coordinate click"],
+    "close_extra_windows": "Window.Close / close_window.py (WM_CLOSE)",
+    "verify_each_step": "重新截图确认显示区/图形变化"
+  },
+  "notes": [
+    "app_titles 是本次实验验证过的三个窗口标题；不同程序请用 --app-title 覆盖，或 --wait-new-window。",
+    "首次运行截图后，GUI 交互由 CUA 完成；之后用 run_and_capture.py --capture-only --shot-name <state> 补截下一状态。",
+    "Canvas 关闭后同一进程继续 Turtle；计算器按“退出”后读 Run 面板退出码 0。",
+    "single_window 只适合控制台型程序，GUI 不得硬塞进 Run 面板。"
+  ]
+}

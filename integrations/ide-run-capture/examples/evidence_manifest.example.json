@@ -1,0 +1,85 @@
+{
+  "schema_version": 1,
+  "kind": "gui",
+  "layout": "ide_plus_gui",
+  "run_id": "20261226-1830-vis5",
+  "shot_name": "calculator",
+  "recorded_at": "2026-12-26T18:30:00+08:00",
+  "project": "D:/AI/ide-run-capture-demo",
+  "file": "demo_tk_calculator.py",
+  "ide": {
+    "hwnd": 123456,
+    "title": "ide-run-capture-demo – demo_tk_calculator.py",
+    "pid": 12345,
+    "rect": [0, 0, 1920, 1080]
+  },
+  "app": {
+    "hwnd": 234567,
+    "title": "IDE Capture Demo",
+    "pid": 23456,
+    "rect": [500, 300, 960, 600]
+  },
+  "run": {
+    "hotkey": ["shift", "f10"],
+    "started_at": "2026-12-26T18:29:00+08:00",
+    "capture_only": false,
+    "exit_code": 0,
+    "exit_code_observed": true
+  },
+  "captures": [
+    {
+      "role": "ide",
+      "path": "raw_ide_calculator.png",
+      "sha256": "填真实 SHA-256；run_and_capture.py 会自动计算",
+      "width": 1920,
+      "height": 1080
+    },
+    {
+      "role": "app",
+      "path": "raw_app_calculator.png",
+      "sha256": "填真实 SHA-256",
+      "width": 460,
+      "height": 300
+    }
+  ],
+  "composites": [
+    {
+      "path": "fig_calculator.png",
+      "sha256": "填真实 SHA-256；compose_evidence.py 会写",
+      "composite": true,
+      "inputs": [
+        {"role": "ide", "path": "raw_ide_calculator.png", "label": "PyCharm：代码 + Run 面板（实拍）"},
+        {"role": "app", "path": "raw_app_calculator.png", "label": "真实 GUI 运行窗口（实拍）"}
+      ]
+    }
+  ],
+  "interactions": [
+    {
+      "step": "Tab 聚焦“3 + 5”按钮并 Space 触发",
+      "expected": "显示 3 + 5 = 8",
+      "actual": "显示 3 + 5 = 8（见 app 截图）",
+      "pass": true,
+      "evidence": "raw_app_calculator.png"
+    },
+    {
+      "step": "Tab 聚焦“退出”并 Space 关闭",
+      "expected": "进程结束，退出码 0",
+      "actual": "进程已结束，退出代码为 0（见 IDE 截图）",
+      "pass": true,
+      "evidence": "raw_ide_calculator.png"
+    }
+  ],
+  "cleanup": {
+    "temp_files_removed": true,
+    "user_files_restored": true,
+    "notes": "只使用独立 demo 项目；未修改用户原有项目。"
+  },
+  "visual_review": {
+    "reviewed": true,
+    "code_visible": true,
+    "gui_visible": true
+  },
+  "source_files": [
+    {"path": "D:/AI/ide-run-capture-demo/demo_tk_calculator.py", "sha256": "填真实 SHA-256"}
+  ]
+}

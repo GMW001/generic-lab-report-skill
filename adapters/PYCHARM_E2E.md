@@ -71,4 +71,4 @@
 
 当前 `screenshot-recipe` 的 `actions[]` 没有通用鼠标点击/`Tab`/`Space`，所以 GUI 交互由 Agent 用其 CUA/桌面能力真实完成；已打开的 PyCharm + GUI 窗口仍可用 `side_by_side` recipe（`windows` 只列窗口、不写 actions）抓取与合成，最后用 `completion-check --draft draft.json` 校验截图是否真的落地。
 
-> v0.35.0 起 GUI 正式模式为 `screenshot_mode=ide_plus_gui` + `figure_policy`：由独立 `ide-run-capture` 采集 raw_ide/raw_app/composite 与 evidence index；`completion-check --evidence` 校验媒体 SHA/图数/源码绑定。此前“side_by_side 手动拼图 + completion-check 仅数 visual_count”的写法已不再足够；裸 GUI 图、overlay 和 1×1 PNG 都不能通过。
+> v0.35.0 起 GUI 正式模式为 `screenshot_mode=ide_plus_gui` + `figure_policy`：由内置 `integrations/ide-run-capture` 采集 raw_ide/raw_app/composite 与 evidence index；`completion-check --evidence` 校验媒体 SHA/图数/源码绑定。此前“side_by_side 手动拼图 + completion-check 仅数 visual_count”的写法已不再足够；裸 GUI 图、overlay 和 1×1 PNG 都不能通过。

@@ -1,0 +1,294 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""Run the current file in PyCharm and capture raw evidence windows.
+
+What it can do automatically (PyCharm 2026.2.1 verified shortcuts):
+  * launch/attach to a dedicated project window;
+  * open a file via Go to File (safe popup detection);
+  * send Shift+F10, wait for a real app window (Tkinter etc.), capture raw PNGs;
+  * capture-only mode for subsequent GUI states after real CUA interactions.
+
+It cannot click arbitrary Tk buttons, read the IDE exit code, or decide whether
+a GUI state is correct.  Those remain CUA/Agent evidence steps.
+"""
+import argparse
+import datetime
+import hashlib
+import json
+from pathlib import Path
+import sys
+import time
+import uuid
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import win_ui  # noqa: E402
+from open_file import (  # noqa: E402
+    _area, _default_ide_exe, launch_project, locate_ide, open_file_via_goto,
+)
+
+
+def _sha256_file(path):
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        for block in iter(lambda: f.read(1024 * 1024), b""):
+            h.update(block)
+    return h.hexdigest()
+
+
+def _sha256(path):
+    return _sha256_file(path)
+
+
+def _now():
+    return datetime.datetime.now().astimezone().isoformat(timespec="seconds")
+
+
+def _load_recipe(path):
+    if not path:
+        return {}
+    obj = json.loads(Path(path).read_text(encoding="utf-8-sig"))
+    return obj if isinstance(obj, dict) else {}
+
+
+def _resolve_term(value, project):
+    if not value:
+        return None
+    if project:
+        value = value.replace("<PROJECT>", Path(project).name)
+    return value
+
+
+def _find_app_window(app_titles, before_hwnds, ide_hwnd, new_window=False):
+    """Find a visible non-IDE app window matching title list or newly appeared."""
+    wins = win_ui.list_windows()
+    for w in wins:
+        if int(w["hwnd"]) == int(ide_hwnd):
+            continue
+        if app_titles:
+            if any(t.lower() in w["title"].lower() for t in app_titles):
+                return w
+        elif new_window and int(w["hwnd"]) not in before_hwnds:
+            if "pycharm" not in w["title"].lower():
+                return w
+    return None
+
+
+def _capture(role, hwnd, out_dir, shot_name):
+    path = out_dir / ("raw_%s_%s.png" % (role, shot_name))
+    info = win_ui.capture_window(hwnd, path)
+    info["role"] = role
+    info["sha256"] = _sha256(path)
+    return info
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(
+        description="PyCharm 运行 + 原始窗口截图（Windows 实机辅助；GUI 交互仍需 CUA）")
+    ap.add_argument("--recipe", help="recipes/*.json")
+    ap.add_argument("--project", help="专用项目目录（建议绝对路径）")
+    ap.add_argument("--ide-title", help="主窗口标题片段；默认用项目目录名")
+    ap.add_argument("--ide-exe", help="PyCharm 可执行文件（--launch 时使用）")
+    ap.add_argument("--file", help="要打开的 .py 文件名")
+    ap.add_argument("--out-dir", required=True, help="证据目录（raw PNG / run.json）")
+    ap.add_argument("--shot-name", default="run", help="截图/证据短名，如 canvas")
+    ap.add_argument("--launch", action="store_true", help="没有项目窗口时启动专用项目")
+    ap.add_argument("--no-open-file", action="store_true", help="不要执行 Go to File")
+    ap.add_argument("--run-hotkey", help="默认 shift+f10")
+    ap.add_argument("--wait-after-run", type=float, help="等待运行/窗口出现秒数")
+    ap.add_argument("--wait-app-timeout", type=float, default=12.0)
+    ap.add_argument("--settle", type=float, help="截图前额外等待秒数")
+    ap.add_argument("--app-title", action="append", help="期望的独立 GUI 窗口标题片段（可重复）")
+    ap.add_argument("--wait-new-window", action="store_true",
+                    help="没有指定 app-title 时，等待运行后新出现的非 IDE 窗口")
+    ap.add_argument("--capture-only", action="store_true",
+                    help="不运行：只截当前 PyCharm/指定 app 窗口（用于交互后的后续状态）")
+    ap.add_argument("--no-ide-capture", action="store_true")
+    ap.add_argument("--no-app-capture", action="store_true")
+    ap.add_argument("--dry-run", action="store_true", help="只打印计划，不发送任何输入")
+    args = ap.parse_args(argv)
+
+    try:
+        recipe = _load_recipe(args.recipe)
+        kind = recipe.get("kind") or ("gui" if recipe.get("app_titles") else "console")
+        recipe_project = args.project
+        ide_title = _resolve_term(args.ide_title or recipe.get("ide_title"), recipe_project)
+        app_titles = (args.app_title if args.app_title is not None
+                      else [str(x) for x in recipe.get("app_titles", [])])
+        wait_new_window = bool(args.wait_new_window or recipe.get("wait_new_window"))
+        wait_after = (args.wait_after_run if args.wait_after_run is not None
+                      else float(recipe.get("wait_after_run_s", 3.0)))
+        settle = (args.settle if args.settle is not None
+                  else float(recipe.get("settle_s", 0.8)))
+        run_hotkey = args.run_hotkey or recipe.get("run_hotkey") or ["shift", "f10"]
+        capture_cfg = recipe.get("capture") or {}
+        capture_ide = (not args.no_ide_capture) and capture_cfg.get("ide", True)
+        capture_app = (not args.no_app_capture) and capture_cfg.get("app", kind == "gui")
+        open_file = (bool(args.file) and not args.no_open_file
+                     and not args.capture_only
+                     and (recipe.get("open_file", True) if args.file else False))
+        out_dir = Path(args.out_dir)
+        out_dir.mkdir(parents=True, exist_ok=True)
+        existing_run = {}
+        if args.capture_only and (out_dir / "run.json").is_file():
+            try:
+                existing_run = json.loads((out_dir / "run.json").read_text(encoding="utf-8-sig"))
+            except Exception:
+                existing_run = {}
+        run_id = existing_run.get("run_id") or (
+            datetime.datetime.now().strftime("%Y%m%d-%H%M%S") + "-" + uuid.uuid4().hex[:6])
+        layout = recipe.get("layout") or ("ide_plus_gui" if kind == "gui" else "single_window")
+        plan = {
+            "kind": kind, "project": recipe_project, "ide_title": ide_title,
+            "file": args.file, "open_file": open_file,
+            "run_hotkey": run_hotkey, "app_titles": app_titles,
+            "wait_new_window": wait_new_window,
+            "capture_only": bool(args.capture_only),
+            "capture_ide": bool(capture_ide), "capture_app": bool(capture_app),
+        }
+        if args.dry_run:
+            print(json.dumps({"dry_run": True, "plan": plan}, ensure_ascii=False, indent=2))
+            return 0
+
+        if args.project and not Path(args.project).is_dir():
+            raise FileNotFoundError("项目目录不存在：%s" % args.project)
+        ide = None
+        try:
+            ide = locate_ide(ide_title, args.project)
+        except LookupError:
+            if not args.launch:
+                raise
+        if ide is None:
+            exe = args.ide_exe or recipe.get("ide_exe") or _default_ide_exe()
+            launched = launch_project(exe, args.project, ide_title)
+            ide = max(launched["windows"], key=_area)
+        ide_hwnd = int(ide["hwnd"])
+
+        open_info = None
+        if open_file:
+            open_info = open_file_via_goto(ide, args.file)
+            refreshed = win_ui.get_window(ide_hwnd)
+            if refreshed:
+                ide = refreshed
+
+        before_run = win_ui.list_windows()
+        before_hwnds = {int(w["hwnd"]) for w in before_run}
+        started_at = _now()
+        app = None
+        run_meta = {
+            "hotkey": run_hotkey if not args.capture_only else None,
+            "started_at": started_at,
+            "capture_only": bool(args.capture_only),
+            "exit_code": None,
+            "exit_code_observed": False,
+        }
+        if not args.capture_only:
+            if not win_ui.focus_window(ide_hwnd):
+                raise RuntimeError("无法聚焦 PyCharm（可能锁屏/权限不同）；未发送运行热键")
+            win_ui.send_hotkey(run_hotkey)
+            want_app = bool(app_titles) or wait_new_window or kind == "gui"
+            if want_app and not args.no_app_capture:
+                def _look():
+                    return _find_app_window(app_titles, before_hwnds, ide_hwnd,
+                                            new_window=wait_new_window or not app_titles)
+                app = win_ui.wait_for_condition(_look, timeout=args.wait_app_timeout)
+                if app is None:
+                    # Save a diagnostic screenshot of the IDE, but do not claim success.
+                    diagnostic = []
+                    try:
+                        if capture_ide:
+                            diagnostic.append(_capture("ide", ide_hwnd, out_dir,
+                                                       args.shot_name))
+                    except Exception:
+                        pass
+                    visible = [{"hwnd": w["hwnd"], "title": w["title"]}
+                               for w in win_ui.list_windows()[:30]]
+                    err = {
+                        "schema_version": 1, "kind": kind, "shot_name": args.shot_name,
+                        "ok": False,
+                        "error": "运行后 %.1fs 内未找到期望的 GUI 窗口（%s）" %
+                                 (args.wait_app_timeout, app_titles or "new window"),
+                        "visible_windows": visible,
+                        "captures": diagnostic,
+                    }
+                    (out_dir / "run.json").write_text(
+                        json.dumps(err, ensure_ascii=False, indent=2) + "\n",
+                        encoding="utf-8")
+                    print(json.dumps(err, ensure_ascii=False, indent=2), file=sys.stderr)
+                    return 2
+            else:
+                time.sleep(wait_after)
+            if app is not None:
+                time.sleep(settle)
+        else:
+            # Subsequent state capture.  --no-app-capture allows an IDE-only
+            # screenshot (e.g. final Run-panel exit code after the GUI closed).
+            if args.no_app_capture:
+                app = None
+            elif app_titles:
+                app = _find_app_window(app_titles, before_hwnds, ide_hwnd,
+                                       new_window=wait_new_window)
+                if app is None:
+                    raise LookupError("当前没有匹配的 app 窗口：%s" % app_titles)
+            elif wait_new_window:
+                app = _find_app_window([], before_hwnds, ide_hwnd, new_window=True)
+                if app is None:
+                    raise LookupError("当前没有新的非 IDE 窗口")
+            else:
+                app = None
+
+        captures = []
+        if capture_ide:
+            captures.append(_capture("ide", ide_hwnd, out_dir, args.shot_name))
+        if app is not None and capture_app:
+            captures.append(_capture("app", int(app["hwnd"]), out_dir,
+                                     args.shot_name))
+
+        source_files = []
+        if args.project and args.file:
+            src = Path(args.project) / args.file
+            if src.is_file():
+                source_files.append({"path": str(src.resolve()),
+                                     "sha256": _sha256_file(src)})
+
+        result = {
+            "schema_version": 1,
+            "tool": "ide-run-capture/run_and_capture.py",
+            "kind": kind,
+            "run_id": run_id,
+            "layout": layout,
+            "shot_name": args.shot_name,
+            "recorded_at": _now(),
+            "recipe": {"path": str(Path(args.recipe).resolve()) if args.recipe else None,
+                       "name": recipe.get("name")},
+            "project": str(Path(args.project).resolve()) if args.project else None,
+            "file": args.file,
+            "ide": {k: ide.get(k) for k in ("hwnd", "title", "pid", "rect")},
+            "open_file": open_info,
+            "app": ({k: app.get(k) for k in ("hwnd", "title", "pid", "rect")}
+                    if app else None),
+            "run": run_meta,
+            "captures": captures,
+            "source_files": source_files,
+            "composites": [],
+            "interactions": [],
+            "cleanup": {},
+            "capture_ok": True,
+            "final_verification_required": True,
+            "visual_review": {"reviewed": False, "code_visible": False,
+                              "gui_visible": False},
+        }
+        # Never overwrite the initial run.json with a later state capture.
+        run_path = (out_dir / ("capture_%s.json" % args.shot_name)
+                    if args.capture_only else out_dir / "run.json")
+        run_path.write_text(json.dumps(result, ensure_ascii=False, indent=2) + "\n",
+                            encoding="utf-8")
+        print(json.dumps(result, ensure_ascii=False, indent=2))
+        return 0
+    except Exception as exc:
+        err = {"ok": False, "error": str(exc), "script": "run_and_capture.py"}
+        print(json.dumps(err, ensure_ascii=False, indent=2), file=sys.stderr)
+        return 2
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

@@ -1,0 +1,238 @@
+---
+name: ide-run-capture
+description: 在 Windows/PyCharm 中真实 Run 程序并采集可核查的实拍证据：CUA 窗口操作、专用项目、Go to File、Shift+F10、Tkinter 等 GUI 窗口真实交互（Tab+Space / Window.Close）、原始截图、带“实拍”标注的合成图、退出码与按钮级回归、SHA-256 manifest 校验。用于需要证明“代码确实在 IDE 里跑过、GUI 真的操作过”，或需要 IDE 运行截图、程序运行证据、PyCharm 自动化配方时；不用于伪造/占位/仅静态代码截图。
+version: "0.2.0"
+license: MIT
+---
+
+# ide-run-capture — IDE 真实运行与可核查实拍
+
+**定位**：独立于报告生成/排版 skill 的通用「运行—观察—实拍—校验」能力。输入是 **IDE + 专用项目目录 + 目标文件 + 程序类型（console / GUI）**；输出是原始窗口截图、带标注合成图、`run.json` 与 `verify.py` 报告。
+
+已验证环境：Windows 11、PyCharm **2026.2.1**、Python 3.10.20 / Tk 8.6。其他 IDE/版本只按通用规则迁移，未实机验证前不得声称已通过。
+
+> **CUA 优先 / 权限边界**：在带 computer-use/CUA 的运行环境（如 DeepSeek Harness）中，**所有 UI 观察、聚焦、按键与截图都按 computer-use 规则走 CUA**；不要用本 skill 的 Win32 脚本去绕过 `systemInput=false`、`sessionLocked`、权限拒绝或用户拒绝。脚本用于没有 CUA 的本地自动化、或用户明确允许你在本机运行脚本的场景；使用前确认桌面已解锁、脚本与 IDE 同权限，并告知用户。CUA 报 `systemInput` 不可用时，不要改用脚本偷偷发系统输入。
+
+---
+
+## 不可违反的硬规则
+
+1. **先探测能力**：在任何 CUA 调用前执行 `cua.getCapabilities()`；尊重 `sessionLocked`、`systemInput`、键盘作用域与 approvals。`sessionLocked=true` 立即停止。CUA 报告无系统输入权限时，不要绕过它去发系统键盘/鼠标；本 skill 的 Win32 脚本同样是真实系统输入，只能在你有权限、桌面已解锁、与 IDE 同权限级别时使用，并先告知用户。锁屏或权限不一致时停止并报告。
+2. **每一步后重新观察**：操作后重新取 `getWindows()` / 截图 / 前台窗口；`dispatched=true`、`Invoke` 返回、脚本退出 0 **都不等于成功**。成功判据只能是：真实窗口截图里的变化、主窗口标题、IDE Run 面板输出/退出码、按钮级回归。
+3. **原生文件/项目对话框不可靠**：不用它做关键路径。使用**专用项目目录 + 确定的启动/打开方式**（`open_file.py --project ... --launch`、CLI 参数、已打开的专用项目或 recent-projects），**绝不把待测文件塞进用户已有项目**。必须临时触碰用户文件时，先备份并记录 SHA-256，结束后恢复并复核。
+4. **GUI 不能用 single_window 硬塞**：Tkinter/Qt/WinForms 的真实结果在独立应用窗口。分别截「IDE 代码 + Run 面板」和「真实 GUI 窗口」，用 `compose_evidence.py` 带标注合成，并注明“实拍/合成”。不得把 GUI 截图塞进 Run 面板、不得用空窗口/旧图/重绘图/代码截图冒充。**GUI 报告证据统一 `layout=ide_plus_gui`**，不得用 overlay 假装修成；`completion-check --evidence` 会拒收不匹配的 layout。
+5. **Tk 按钮优先 Tab + Space**：UIA `Invoke` / `performAction` / 像素坐标点击可能返回 `dispatched=true` 但界面无变化。真实键盘焦点链 + 每步截图确认。Canvas 等额外窗口用 `Window.Close` / `close_window.py`（WM_CLOSE），让同一进程继续到后续阶段。
+6. **只相信四类证据**：真实窗口截图（raw）、实际按键后的显示结果、IDE 退出码、按钮级回归。没有读到“退出代码为 0”之前，`exit_code` 必须留空并继续处理；不能猜。
+7. **失败即停止**：程序没运行、解释器缺失、Trust/模态框、窗口未出现、焦点不对、文件未打开、截图空白、退出码非 0 → 收集当前状态并报告。**禁止**用“待运行/稍后插入”文字、占位图、重绘图或旧截图代替；不要修图。
+8. **不盲发按键**：只在确认焦点/弹窗正确后粘贴或输入。Go to File 弹窗未确认时绝不能粘贴文件名（会写进编辑器）。只关闭自己启动的窗口/进程，不用 `taskkill /IM python.exe` 清场。
+9. **先清理再声称完成**：关闭自己启动的窗口，删除临时项目/文件和 workspace 记录；清理与用户文件恢复写入 manifest，并通过 `verify.py` 才算完成。
+
+---
+
+## 目录
+
+```text
+ide-run-capture/
+  SKILL.md
+  scripts/
+    probe_env.py        # 只读探测：PyCharm / Python+Tk / 专用项目 / 当前窗口
+    open_file.py        # Ctrl+Shift+N + 弹窗确认 + 标题校验；可 --launch 专用项目
+    run_and_capture.py  # Shift+F10 → 等 GUI 窗口 → 原始 PNG；支持 --capture-only
+    close_window.py     # 按 hwnd/唯一标题 WM_CLOSE（IDE 默认拒绝）
+    compose_evidence.py # 裁剪/并排/标注“实拍” + sidecar/更新 manifest
+    bundle_evidence.py  # 汇总多图 run/capture → 报告 completion-check 用 evidence index
+    verify.py           # manifest 门禁：raw/合成/退出码/交互/清理/SHA
+    win_ui.py / win_capture.py  # 纯 ctypes Win32 辅助（DPI 感知）
+  recipes/
+    pycharm_console.json
+    pycharm_tk_gui.json
+    pycharm_community_2023_2.example.json  # verified:false，先 probe/smoke
+  references/pycharm_windows.md
+  examples/
+    demo_console.py
+    demo_tk_calculator.py
+    evidence_manifest.example.json
+  tests/
+```
+
+脚本只依赖 Python 标准库；只有 `compose_evidence.py` 需要 Pillow。它们是 **CUA 的确定性补充/后备**：CUA 负责观察与 GUI 交互，脚本负责可重复的打开/运行/抓取/合成/校验。
+
+---
+
+## 标准流程
+
+### 0. 准备专用项目（先于任何输入）
+
+- 新建专用目录（例如 `D:\AI\ide-run-capture-demo`），只放本次要运行的 `.py` 与自己的资源；不要用用户现有项目当试验场。
+- 在 `probe_env.py` 中确认解释器有 `tkinter`/`turtle`；首次 PyCharm 打开若出现 **Trust Project** 或 **未配置 Python 解释器**，先处理并截图，完成后才继续。
+- 已有可用项目窗口时可直接使用；没有窗口时用 `--launch` 或让用户打开专用项目。原生对话框不稳时停在这里，不要猜焦点。
+
+```bash
+python scripts/probe_env.py --ide-exe "D:\PyCharm\PyCharm\PyCharm 2026.2.1\bin\pycharm64.exe" \
+  --project "D:\AI\ide-run-capture-demo" --python "<python.exe>" --out evidence/probe.json
+```
+
+Agent 另外执行 `cua.getCapabilities()`；脚本无法读取 CUA capabilities。`probe_env.py` 返回 `ok=false` 时不要继续发送输入。
+
+### 1. 打开目标文件
+
+**CUA 方式**（可观察每一步）：
+1. `app.getWindows()` 找主窗口，`activate()` 后重新截图；
+2. `Ctrl+Shift+N`；
+3. 重新 `getWindows()`：应出现独立 Go to File 弹窗；
+4. 在弹窗 `typeText/paste` 唯一文件名 → `Down` → `Enter`；
+5. 主窗口标题出现目标文件名。
+
+**脚本方式**（含安全弹窗检测）：
+
+```bash
+python scripts/open_file.py --project "D:\AI\ide-run-capture-demo" \
+  --file demo_tk_calculator.py --launch --ide-exe "<pycharm64.exe>"
+```
+
+脚本在 Ctrl+Shift+N 后前台没有离开主窗口时会**直接报错退出，不粘贴文本**。
+
+### 2. 运行并抓取首次原始截图
+
+```bash
+# GUI（Tkinter）：真实 GUI 窗口 + IDE 分别截图
+python scripts/run_and_capture.py --project "D:\AI\ide-run-capture-demo" \
+  --file demo_tk_calculator.py --out-dir evidence\calculator \
+  --shot-name start --recipe recipes\pycharm_tk_gui.json
+
+# 控制台：只截 IDE 代码+Run 同窗
+python scripts/run_and_capture.py --project "D:\AI\ide-run-capture-demo" \
+  --file demo_console.py --out-dir evidence\console --shot-name console \
+  --recipe recipes\pycharm_console.json
+```
+
+- 脚本：聚焦 PyCharm → 确认打开文件（如指定）→ `Shift+F10` → 等待标题匹配的真实 GUI 窗口（`--app-title`/recipe，或 `--wait-new-window`）→ 用 DPI 感知的 PrintWindow/屏幕回退截原始 PNG。
+- 若 GUI 窗口未出现，脚本保存诊断截图和可见窗口列表，返回失败（exit 2）；**不要直接手动伪造成成功**，先看 Run 面板/弹窗。
+- 想完全走 CUA 时：按同样顺序操作并调用 `getScreenshot()` 保存；注意 CUA 预览可能是 WebP，转 PNG 只做格式转换、不修改像素内容。
+
+### 3. GUI 交互 + 逐状态补截（CUA 主责）
+
+1. 每次交互后重新截图，先确认焦点框/显示区；
+2. 用 `Tab` 移动焦点、`Space` 触发；不要盲信 UIA Invoke 或坐标点击；
+3. 需要多张状态图时，每完成一个真实状态，用 `--capture-only` 补截：
+
+```bash
+python scripts/run_and_capture.py --project "D:\AI\ide-run-capture-demo" \
+  --file demo_tk_calculator.py --out-dir evidence\calculator \
+  --shot-name calc --capture-only --app-title "IDE Capture Demo" \
+  --recipe recipes\pycharm_tk_gui.json
+```
+
+   写文件为 `capture_calc.json`，**不会覆盖首次的 `run.json`**。
+
+4. Canvas 等额外窗口关闭：优先 CUA 无障碍根元素 `Window.Close`；或
+
+```bash
+python scripts/close_window.py --title "Canvas 图形绘制" --timeout 5
+```
+
+5. 退出 GUI（如 Tab 到“退出” + Space）；回到 PyCharm 看 Run 面板，确认出现真实输出与“进程已结束，退出代码为 0”，再补截最终 IDE 状态：
+
+```bash
+python scripts/run_and_capture.py --project "D:\AI\ide-run-capture-demo" \
+  --file demo_tk_calculator.py --out-dir evidence\calculator \
+  --shot-name final_exit --capture-only --no-app-capture \
+  --recipe recipes\pycharm_tk_gui.json
+```
+
+6. 把真实看到的结果写入 `run.json`（后续 `verify.py` 会强制）：
+   - `run.exit_code = 0`、`run.exit_code_observed = true`；
+   - `interactions[]` 每项：`step`、`expected`、`actual`、`pass: true`、`evidence`（真实原始截图路径）；
+   - `cleanup`: `temp_files_removed: true`、`user_files_restored: true`（真的清理/恢复后才写）。
+
+### 4. 带标注合成
+
+```bash
+python scripts/compose_evidence.py \
+  --ide-image evidence\calculator\raw_ide_start.png \
+  --app-image evidence\calculator\raw_app_start.png \
+  --ide-crop "520,60,980,980" --app-crop "0,0,460,300" \
+  --ide-label "PyCharm：代码 + Run 面板（实拍）" \
+  --app-label "Tkinter 真实运行窗口（实拍）" \
+  --out evidence\calculator\fig_calculator.png \
+  --manifest evidence\calculator\run.json
+```
+
+- 原始 PNG 不改；输出 PNG 与 sidecar（`fig_calculator.png.json`）；`--manifest` 会把 composite 追加到 `run.json`。
+- 多个状态可分别合成多张图；不要用合成图覆盖原始截图。
+- 面板标签必须包含“实拍”或“合成”；合成记录保留来源、裁剪、SHA-256。
+
+### 5. 最终校验（交付前必须）
+
+```bash
+python scripts/verify.py --manifest evidence\calculator\run.json --require-review --out evidence\calculator\verification.json
+```
+
+`--require-review` 要求 `visual_review.reviewed/code_visible/gui_visible` 都经 Agent/人工看真实截图确认。必须 **exit 0 且 `ok=true`**。检查项与常见失败：
+
+- `captures`：PNG 存在、非空白小图、SHA 一致；GUI 必须同时有 `role=ide` 与 `role=app`，且不能同图复用；
+- `composites`：GUI 必须有带 `inputs` 的合成图，且同时引用 ide+app 原始证据；
+- `run.exit_code==0` 且 `exit_code_observed==true`；
+- GUI 的 `interactions` 非空、全部 `pass=true`、有真实 evidence 文件；
+- `cleanup.temp_files_removed`、`cleanup.user_files_restored` 都为 true；
+- 若有 `source_files`，校验文件与 SHA-256；建议用 `sha256sum`/PowerShell `Get-FileHash` 加入本次源码哈希。
+- `content_coverage < 0.88` 或 `capture_warning`（DPI 黑边/内容只占左上角）→ error；`layout` 必须是 `ide_plus_gui`；`run_id`、`raw_ide`、`raw_app`、`composite` 必须同一次运行。`win_ui.capture_window` 现已做非黑 content bbox 检测并自动回退屏幕抓取，但仍会被 `verify` 复核。
+
+`verify.py` **不 OCR、不判断屏幕里的数字/图形是否正确**；它阻止的是“没图、旧图、空图、没退出码、没交互证据、没清理”的假完成。真实内容由 Agent 看真实截图核对。
+
+### 6. 汇总为报告证据（与 lab-report-skill 对接）
+
+报告类 skill 的 `figure_policy` / `completion-check --evidence` 需要一份 index。写 `report_spec.json`（示例见 `examples`）：
+
+```json
+{
+  "run_id": "vis5-calc",
+  "source_files": ["project/exp5_calculator.py"],
+  "figures": [
+    {"slot": "1.", "part_id": "part_018", "task": "1",
+     "run_json": "evidence/calc/run.json",
+     "capture_json": "evidence/calc/capture_calc.json",
+     "composite": "evidence/calc/fig_calculator.png"}
+  ]
+}
+```
+
+```bash
+python scripts/bundle_evidence.py --spec evidence\report_spec.json --out evidence\index.json
+```
+
+`bundle_evidence.py` 只汇总已存在证据，不制造截图/退出码；未完成 `visual_review` 的 GUI 证据默认拒绝（`--allow-unreviewed` 仅调试，不建议最终交付）。最终由 `lab-report-skill completion-check --evidence evidence/index.json` 再将 index 与 docx 中实际嵌入媒体的 SHA/顺序、图数/题号、源码绑定交叉核对。
+
+---
+
+## 证据目录约定
+
+```text
+evidence/<name>/
+  run.json                    # 首次运行 + captures + 后续填的 exit/interactions/cleanup
+  capture_calc.json           # --capture-only 的状态补截记录
+  raw_ide_start.png           # PyCharm 原始截图
+  raw_app_start.png           # 真实 GUI 窗口原始截图
+  raw_app_calc.png
+  fig_start.png / .png.json   # 带标注合成图 + 来源/SHA
+  verification.json           # verify.py 输出
+```
+
+不要把 `dispatched` 日志、脚本 stdout 或“待运行”占位句当截图；不要删除 raw 只保留合成图。
+
+---
+
+## 与其他 skill 的分工
+
+- 本 skill 只负责 **IDE 内真实运行 + 实拍证据**；报告排版、插图位置、占位句/字数控管仍由调用方（如 lab-report 类 skill）负责。
+- 报告类 skill 调用本 skill 后，应持有最终 `raw_app` / `raw_ide` / composite / `verification.json`，并在最终完成门禁里核对图片确实嵌入、不再有“待实际运行/截图待插入”等文字。
+- 不要在本 skill 中写死课程、实验章节或报告模板。
+
+## 常见问题
+
+- **`open_file.py` 报“没有出现独立 Go to File 弹窗”**：先看当前窗口截图；可能版本不同（内联搜索）、焦点不在主窗口或模态框挡着。不要重试盲粘贴；改用 CUA 观察/操作，或确认项目已正确打开后重试。
+- **`--launch` 超时**：旧 PyCharm 实例、Trust 对话框或启动慢。查看 `probe_env.py` 的 `running_windows` 和桌面；确认专用项目可打开后再试，不要切换到用户项目。
+- **Tk 按键没反应**：焦点可能不在窗口；先截图看焦点框，确认 `Tab` 次数/顺序。不要连续按 Space；必要时先 `Window.Close` 重新进入。
+- **Run 面板退出码找不到**：窗口被挡住/未滚到底；重新截图；没看到就保持 `exit_code_observed=false`，不能猜 0。
+- **截图局部黑边/内容只占左上角**：DPI 虚拟化（DPI 不感知的 Tk 窗口按逻辑尺寸自绘，抓图端拿物理矩形）。`win_ui.capture_window` 现在用 `content_bbox/content_coverage` 检测并自动回退屏幕抓取；`verify` 对 `content_coverage<0.88` 拒收。若仍出现，检查是否 target 被其他窗口遮挡，用 CUA 重抓，不要手工裁掉黑边冒充完整窗口。
+- **多显示器/150% 或 200% DPI**：脚本已启用 DPI 感知并记录 `content_coverage`；若裁剪坐标不对，先用 `--ide-crop` 调整或用 CUA 重新取图。200% 下 DPI 不感知 Tk 的原始图必须验证无黑边。

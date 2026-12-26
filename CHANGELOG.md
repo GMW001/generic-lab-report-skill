@@ -1,5 +1,12 @@
 # 更新记录
 
+## 0.36.0（2026-12-26）
+
+- **整合分发**：将独立 `ide-run-capture` v0.2.0 作为内置子 skill 随报告包分发到 `integrations/ide-run-capture/`（scripts / recipes / references / examples / tests 全套），不再要求用户另装两个包。
+- `SKILL.md` / `README.md` / `docs/figure_evidence.md` / `adapters/PYCHARM_E2E.md` 的引用与命令统一改为包内相对路径（`integrations/ide-run-capture/...`）；`screenshot-apply --mode ide_plus_gui` 的报错指向包内采集器；`pipeline` 的 next_actions 也指向内置采集器。
+- 报告包 `lab-report-skill-v0.36.0.zip` 现在包含 GUI 采集器；独立 `ide-run-capture/` 源仓库/zip 仍保留，可单独复用。GUI 采集的 CUA 交互与人工复核边界不变。
+- 新增 `integrations/README.md` 说明子 skill 版本与交接流程。
+
 ## 0.35.0（2026-12-26）
 
 - 修复实验5残留的“文字代替截图、裸 GUI 窗口无代码、overlay 名不副实、门禁只数图”问题：

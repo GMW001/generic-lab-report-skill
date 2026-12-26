@@ -28,10 +28,12 @@ def apply_screenshot(docx_path, contract, part_id, mode, out_path=None,
         raise ValueError("截图方式必须是 %s；当前=%r。请先让用户选择截图方式。"
                          % (" / ".join(SHOT_MODES), mode))
     if mode == "ide_plus_gui":
+        bundled = Path(__file__).resolve().parent.parent / "integrations" / "ide-run-capture"
         raise ValueError(
-            "ide_plus_gui 是 GUI 实拍合成模式：请用独立 ide-run-capture skill "
+            "ide_plus_gui 是 GUI 实拍合成模式：请用内置采集器 %s "
             "采集 raw_ide + raw_app + composite 并生成 evidence index，"
-            "再 embed-figures + completion-check --evidence；不能走旧的单窗/叠窗抓图。")
+            "再 embed-figures + completion-check --evidence；不能走旧的单窗/叠窗抓图。" %
+            (bundled / "scripts" / "run_and_capture.py"))
     images = [Path(p) for p in (images or [])]
     capture = None
     if mode == "existing_file":

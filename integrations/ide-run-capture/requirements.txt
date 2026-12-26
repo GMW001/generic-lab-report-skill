@@ -1,0 +1,2 @@
+# 只有 scripts/compose_evidence.py 需要 Pillow；其余脚本使用 Python 标准库。
+Pillow>=9

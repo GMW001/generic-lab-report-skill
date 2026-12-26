@@ -1,0 +1,90 @@
+# ide-run-capture
+
+独立通用 skill：**在 Windows/PyCharm 中真实运行程序并采集可核查的实拍证据**。它把「CUA 窗口操作 + 可复用 recipe + 外部校验」沉淀为可复用流程，不依赖报告模板，也不把课程/实验章节写死。
+
+## 解决什么问题
+
+- 程序有没有真的在 IDE 里运行？Run 面板输出和退出码是什么？
+- Tkinter/Qt 等 GUI 窗口是否真实出现、按钮是否真的操作过？
+- 截图是不是当前这次运行的真实窗口，而不是旧图、重绘图、空窗口或文字描述？
+- 原始截图、合成图、退出码、按钮级回归、清理记录是否齐全且未被篡改？
+
+## 组成
+
+| 文件 | 作用 |
+|---|---|
+| `SKILL.md` | Agent 必读规则与标准流程（硬规则、停止条件、CUA/脚本分工） |
+| `scripts/probe_env.py` | 只读探测 PyCharm 路径、Python/Tk、专用项目、可见窗口 |
+| `scripts/open_file.py` | 专用项目启动 + `Ctrl+Shift+N` 弹窗安全检测 + 文件打开校验 |
+| `scripts/run_and_capture.py` | `Shift+F10` → 等真实 GUI 窗口 → 原始 PNG；支持交互后 `--capture-only` |
+| `scripts/close_window.py` | 按 hwnd/唯一标题 `WM_CLOSE`；关闭 Canvas 窗口让 Turtle 继续 |
+| `scripts/compose_evidence.py` | 裁剪/并排/标注“实拍/合成”，保留 raw 与 SHA-256 |
+| `scripts/verify.py` | manifest 门禁：raw/合成/退出码/交互/清理/SHA |
+| `scripts/bundle_evidence.py` | 把多张图的 run/capture JSON 汇总为报告 `completion-check --evidence` 用的 index |
+| `scripts/win_ui.py`, `scripts/win_capture.py` | 纯 ctypes Win32 辅助（窗口枚举、焦点、键盘、剪贴板、DPI 抓屏） |
+| `recipes/` | PyCharm console / Tk GUI 两类可复用配方；另附 2023.2.1 路径示例（未实机验证） |
+| `references/pycharm_windows.md` | 实机经验、已知坑、边界 |
+| `examples/` | 控制台/Tk 演示程序与 evidence manifest 示例 |
+| `tests/` | 合成图/manifest/verify 的自动化测试（不需要打开 IDE） |
+
+## 快速开始
+
+```powershell
+# 1) 只读环境探测；Agent 同时调用 cua.getCapabilities()
+python scripts/probe_env.py --project "D:\AI\ide-run-capture-demo" --python "<python.exe>"
+
+# 2) 启动/打开专用项目里的文件（不会往用户已有项目塞文件）
+python scripts/open_file.py --project "D:\AI\ide-run-capture-demo" `
+  --file demo_tk_calculator.py --launch
+
+# 3) 在 PyCharm 内 Run，并截真实 IDE + GUI 原始窗口
+python scripts/run_and_capture.py --project "D:\AI\ide-run-capture-demo" `
+  --file demo_tk_calculator.py --out-dir evidence\calculator `
+  --shot-name start --recipe recipes\pycharm_tk_gui.json
+
+# 4) 用 CUA 真实 Tab 聚焦 + Space 操作；每次状态变化后补截
+python scripts/run_and_capture.py --project "D:\AI\ide-run-capture-demo" `
+  --file demo_tk_calculator.py --out-dir evidence\calculator `
+  --shot-name calc --capture-only --app-title "IDE Capture Demo"
+
+# 5) 读 Run 面板退出码、填 interactions/cleanup，再合成 + 门禁校验
+python scripts/compose_evidence.py --ide-image evidence\calculator\raw_ide_start.png `
+  --app-image evidence\calculator\raw_app_start.png `
+  --ide-crop "520,60,980,980" --app-crop "0,0,460,300" `
+  --out evidence\calculator\fig_calculator.png --manifest evidence\calculator\run.json
+python scripts/verify.py --manifest evidence\calculator\run.json
+
+# 6) 多张图汇总为报告 skill 的 evidence index；最终门禁再 --require-review
+python scripts/bundle_evidence.py --spec evidence\report_spec.json --out evidence\index.json
+```
+
+完整规则与步骤见 [`SKILL.md`](SKILL.md)；PyCharm 2026.2.1 的实测细节与坑见 [`references/pycharm_windows.md`](references/pycharm_windows.md)。
+
+## 设计边界
+
+- **CUA 是主路径，脚本是确定性补充/后备**。Agent 必须先读 CUA capabilities 并遵守 `systemInput`/`sessionLocked`；在 DSH/CUA 环境中不要用脚本绕过 CUA 的权限/拒绝去发系统输入。脚本使用 Win32 系统输入，只在桌面解锁、有权限、与目标 IDE 同权限、且没有 CUA 或用户明确允许在本机运行脚本时使用。
+- `capture_window` 现在会检测 PrintWindow 内容的非黑 bbox：`content_coverage < 0.88` 或全黑时自动回退屏幕抓取并记录 `method/content_bbox/fallback_reason`；`verify.py` 拒收仍有局部黑边（coverage 低）的 raw。`--require-review` 要求 `visual_review.code_visible/gui_visible/reviewed` 均由 Agent/人工看图确认。
+- GUI 产出 `layout=ide_plus_gui`：raw IDE（代码+Run）+ raw app（真实 GUI）+ 带“实拍/合成”的 composite；`bundle_evidence.py` 汇总 `part_id/slot` 与 SHA，供 lab-report `figure_policy` / `completion-check --evidence` 核对。
+- 已验证：Windows 11 + PyCharm 2026.2.1 + Python 3.10.20/Tk 8.6；命令行程序与 Tk Canvas/Turtle/计算器。
+- `verify.py` 不做 OCR，也不判断截图像素语义；真实退出码/按钮结果必须由 Agent 看真实截图后写入 manifest。它阻止的是没图、空图、旧图、没退出码、没按钮回归、没清理的“假完成”。
+- 原生文件/项目对话框不可靠；必须用专用项目 + 确定性打开方式。**不得把待测文件混入用户已有项目**；必须触碰时先备份 + 记录 SHA-256，结束后恢复并复核。
+- GUI 不得用 `single_window` 塞进 Run 面板；必须分别截 IDE 与真实 GUI 窗口，带“实拍/合成”标注。
+- 其他 IDE/版本未实机验证；`open_file.py` 依赖“Go to File 弹窗独立成为前台窗口”，不满足时会安全中止，走 CUA 观察流程。记录中另一台机器的 PyCharm Community 2023.2.1 仅提供 `recipes/pycharm_community_2023_2.example.json`（`verified:false`），须先 `probe_env.py --ide-exe` 并小规模冒烟。
+
+## 测试
+
+```powershell
+python -m unittest discover -s tests -v
+```
+
+测试用合成 PNG 验证合成/哈希/manifest 门禁，不需要打开 PyCharm。真实 PyCharm/Tk 的验收方法见 SKILL.md 和 references。
+
+### 当前验证状态
+
+- **离线测试**：`tests/` 12 项通过（合成图、SHA、manifest 通过/拒绝分支、probe_env、recipe dry-run、hotkey 解析、DPI 局部黑边 bbox 检测、evidence bundle/review 门禁）。
+- **真实操作经验**：来自 2026-12-26 的 PyCharm 2026.2.1 / Tk 8.6 实机实验（CUA 窗口操作 + Tab/Space + Window.Close + 实拍 + 退出码 + 清理），细节见 `references/pycharm_windows.md`。
+- **本轮整理为独立包时没有重新启动 PyCharm 跑脚本实机端到端**（遵循 CUA 优先，不在无人授权时用脚本发 UI 输入）；`open_file.py` / `run_and_capture.py` 的按键路径属于按已验证 CUA 步骤实现的 Win32 后备，**首次在目标机器使用前请做一次小规模冒烟并核对原始截图**。`compose_evidence.py` / `verify.py` / `probe_env.py` / `--dry-run` 已离线验证。
+
+## 许可
+
+MIT。`win_capture.py` / `win_ui.py` 的 Win32 抓屏与输入辅助来自同一作者在 `GMW001/generic-lab-report-skill` 中已验证的实现，拆出为独立 skill；`references/pycharm_windows.md` 记录 2026-12-26 的 PyCharm 2026.2.1 实机经验。

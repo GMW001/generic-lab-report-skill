@@ -100,4 +100,4 @@ python core/cli.py completion-check template.docx report_with_figs.docx contract
 - 附录源码与 `source_files` SHA/归一化文本一致；
 - 仅有 `visual_count` 的旧方式不再足以宣称完成；旧档案缺 figure_policy 会 warning（strict 失败）。
 
-> GUI 实拍采集与合成使用独立 `ide-run-capture` skill；PyCharm 2023.2.1 仅提供未验证配方示例，须先 probe/冒烟。
+> GUI 实拍采集与合成使用内置 `integrations/ide-run-capture` 子 skill（也可单独使用）；PyCharm 2023.2.1 仅提供未验证配方示例，须先 probe/冒烟。

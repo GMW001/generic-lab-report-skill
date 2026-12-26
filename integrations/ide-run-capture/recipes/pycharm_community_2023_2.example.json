@@ -1,0 +1,25 @@
+{
+  "name": "pycharm_community_2023_2",
+  "kind": "gui",
+  "layout": "ide_plus_gui",
+  "verified": false,
+  "verified_on": "NOT YET SMOKE-TESTED on this machine; observed from the 2026-12-26 experiment record (PyCharm Community Edition 2023.2.1)",
+  "description": "记录中实验环境的 PyCharm Community 2023.2.1 GUI 配方示例；本机只有 2026.2.1，不能把 2026 实机结论当作 2023 已验证。",
+  "ide_exe": "D:\\PyCharm Community Edition 2023.2.1\\bin\\pycharm64.exe",
+  "ide_title": "<PROJECT>",
+  "open_file": true,
+  "run_hotkey": ["shift", "f10"],
+  "wait_after_run_s": 2.5,
+  "settle_s": 1.0,
+  "app_titles": [
+    "Canvas 图形绘制",
+    "Python Turtle Graphics",
+    "简易计算器"
+  ],
+  "capture": {"ide": true, "app": true},
+  "notes": [
+    "先在目标机器运行 probe_env.py --ide-exe 指向实际 pycharm64.exe 并做一次小规模冒烟；弹窗行为/快捷键可能不同。",
+    "若该路径不存在，覆盖 --ide-exe 或复制并修改本文件；不要把未实机验证的适配标成 verified。",
+    "GUI 只能 ide_plus_gui：raw_ide（代码+Run）+ raw_app（真实 Tk 窗口）+ composite，不用 single_window/overlay。"
+  ]
+}

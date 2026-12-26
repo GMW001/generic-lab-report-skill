@@ -3,7 +3,7 @@
 > 中文别名：**通用实验报告生成助手** / 通用实验报告生成 Skill / 通用实验报告 Skill / 实验报告生成器。
 > 仓库名：`generic-lab-report-skill`；英文别名：Generic Lab Report Skill。
 
-通用实验报告生成助手（v0.35.0 原型）：上传 Word 模板，学习版式、可填部分、字体/字号/行距和截图/流程图要求，再生成任意课程的实验报告或课程设计报告。
+通用实验报告生成助手（v0.36.0 原型）：上传 Word 模板，学习版式、可填部分、字体/字号/行距和截图/流程图要求，再生成任意课程的实验报告或课程设计报告。
 
 目标：不再绑定数据结构课程。AI 从用户上传的模板学习版式、可填部分、字体行距、截图/流程图选项和少量正式表达偏好，保存到用户本地档案；后续同一模板直接复用。学术风格固定，个人文风弱化；只在与其他人的报告比较时做防雷同检查。
 
@@ -210,7 +210,17 @@ python -m unittest discover -s tests -v
 
 `codeblocks-capture` 需要 Windows + Code::Blocks 17 + 自带 MinGW，且源码目录必须纯 ASCII；先 `codeblocks-env` 检查。不可用时必须如实提示用户，绝不伪造截图。
 
-**GUI 程序**：Tkinter/Qt/WinForms 等程序的实际运行结果在独立应用窗口，`single_window` 只能截到 IDE 的代码+Run 面板，`overlay` 也只定义“程序界面+外部控制台”，都不适用于 GUI。GUI 必须用 `screenshot_mode=ide_plus_gui`：由独立 [ide-run-capture](<D:/AI/DeepSeekWorkSpace/ide-run-capture/SKILL.md>)（同工作区 `ide-run-capture/`）分别采集 raw IDE 与真实 GUI 窗口，再带“实拍/合成”标注合成；不能用裸 GUI 窗口、空窗口、代码截图或文字冒充。交互控件可真实操作（如 Tab 聚焦 + Space 触发）后截图。`screenshot-apply --mode ide_plus_gui` 会明确拒绝并指向新流程。
+**GUI 程序**：Tkinter/Qt/WinForms 等程序的实际运行结果在独立应用窗口，`single_window` 只能截到 IDE 的代码+Run 面板，`overlay` 也只定义“程序界面+外部控制台”，都不适用于 GUI。GUI 必须用 `screenshot_mode=ide_plus_gui`：由内置 [ide-run-capture](integrations/ide-run-capture/SKILL.md) 子 skill（也可单独使用）分别采集 raw IDE 与真实 GUI 窗口，再带“实拍/合成”标注合成；不能用裸 GUI 窗口、空窗口、代码截图或文字冒充。交互控件可真实操作（如 Tab 聚焦 + Space 触发）后截图。`screenshot-apply --mode ide_plus_gui` 会明确拒绝并指向新流程。
+
+内置采集器路径：`integrations/ide-run-capture/`（`scripts/`、`recipes/`、`references/`、`tests/` 全在报告包内）。在 `lab-report-skill` 根目录直接运行例如：
+
+```bash
+python integrations/ide-run-capture/scripts/probe_env.py --project <专用项目目录> --python <python.exe>
+python integrations/ide-run-capture/scripts/run_and_capture.py --project <专用项目目录> \
+  --file <目标.py> --out-dir evidence/gui --shot-name start \
+  --recipe integrations/ide-run-capture/recipes/pycharm_tk_gui.json
+python integrations/ide-run-capture/scripts/bundle_evidence.py --spec evidence/report_spec.json --out evidence/index.json
+```
 
 **最终门禁（0.35.0）**：`figure_slots` 的 `generate` 只返回 `needs_assets`（不是 `passed`）。必须用 `ide-run-capture` 采集 raw_ide+raw_app+composite，`bundle_evidence.py` 生成 evidence index，`embed-figures` 按 slot 嵌入，然后运行 `completion-check --evidence evidence/index.json`。它会核对：题号/图位与形态、图数、长描述文字、扩展占位句、连续空白段、sections 布局、append/只读、截图模式/证据 layout、raw evidence、退出码/interactions/visual_review、cleanup、**docx 新增媒体 SHA/顺序与 composite 一致**、附录源码与 `source_files` 一致。1×1 PNG、裸 GUI 图、错图、复用图、图数不符、源码不一致都失败。`ok=true` 且退出码 0 才算完成；`--allow-append` / `--allow-readonly` / `--allow-warnings` 只能用于用户明确同意的例外。
 

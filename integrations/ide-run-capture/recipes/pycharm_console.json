@@ -1,0 +1,21 @@
+{
+  "name": "pycharm_console",
+  "kind": "console",
+  "layout": "single_window",
+  "verified_on": "PyCharm 2026.2.1 / Windows 11 / 150% DPI (2026-12-26)",
+  "description": "控制台型程序：PyCharm 自己 Run，代码与 Run 输出同窗；只截 PyCharm 窗口。",
+  "ide_exe": "D:\\PyCharm\\PyCharm\\PyCharm 2026.2.1\\bin\\pycharm64.exe",
+  "ide_title": "<PROJECT>",
+  "open_file": true,
+  "run_hotkey": ["shift", "f10"],
+  "wait_after_run_s": 3.0,
+  "settle_s": 0.8,
+  "app_titles": [],
+  "capture": {"ide": true, "app": false},
+  "notes": [
+    "ide_exe 是本机实机路径；其他机器用 --ide-exe 或 probe_env.py 覆盖。",
+    "<PROJECT> 会被 run_and_capture.py 替换为 --project 的目录名。",
+    "代码+Run 必须在同一张 PyCharm 原始窗口截图中；退出码从 Run 面板读取后写回 run.json。",
+    "若程序需要 stdin：在 CUA 中聚焦 Run 控制台后 type_text/paste_text；不要粘到编辑器。"
+  ]
+}

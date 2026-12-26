@@ -31,8 +31,8 @@ def _pending_assets(parts, selected):
             "kind": policy.get("kind", "screenshots"),
             "layout": policy.get("layout", "ide_plus_gui"),
             "slots": [x["slot"] for x in policy_items(policy)],
-            "next": "用 ide-run-capture 采集 raw_ide+raw_app+composite/evidence 后 "
-                    "embed-figures，再运行 completion-check --evidence",
+            "next": "用内置 integrations/ide-run-capture 采集 raw_ide+raw_app+composite/"
+                    "evidence 后 embed-figures，再运行 completion-check --evidence",
         })
     return pending
 
