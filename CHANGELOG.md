@@ -1,5 +1,14 @@
 # 更新记录
 
+## 0.39.1（2026-12-26）
+
+- **修复通用截图主路径的真实 DPI 黑边 bug**：本机 150% 缩放 + Tk 窗口实测，`core/screenshots.py` 的 `capture_window`/`capture_recipe` 之前只在 PrintWindow 全黑时回退；局部 DPI 裁剪（内容只在左上角、右/下黑边，覆盖率 0.42）被当作正常截图交付且无 warning。
+  - 现在 `method=auto` 同时检测内容覆盖率（`<0.88` 回退 screen；`blank` 也回退），screen 回退改用 AttachThreadInput 前置 + 恢复；`capture_window`、`screenshot-recipe`、`screenshot-apply` 统一走该逻辑；
+  - 返回/输出新增 `content_coverage`、`fallback_reason`、`method=screen(auto:partial_content_0.42)`；仍低覆盖时 `capture_warning`/`warnings` 暴露，不静默交付；
+  - 真实回归：`demo_tk_calculator.py` 714×509 截图由覆盖率 0.42（黑边）修复为 1.0；修复前后对比保存在工作区 `screenshot_dpi_fix_evidence/`。
+  - 新增 `tests/test_screenshots.py` 的局部 PrintWindow 回退单测与真实 Tk 覆盖率断言；`screenshot-apply --mode ide_plus_gui` 报错改为指向 `gui-workflow.py`/`screenshot_pipeline.md` 的可执行路径。
+- 报告测试 163 项通过（含真实 Tk 窗口与局部 PrintWindow 回归）。
+
 ## 0.39.0（2026-12-26）
 
 - 按 GitHub 调研（Playwright 稳定截图、Airtest 模板等待、FlaUI/pywinauto UIA、pixelmatch、windows-capture）落地截图 P0 改进；内置 `ide-run-capture` 升 v0.5.0：

@@ -70,21 +70,31 @@ def find_windows(title_contains):
 
 
 def capture_window(hwnd, out_path):
-    """PrintWindow-based capture; works when the window is not covered/minimized."""
+    """Capture a window, falling back to a screen grab when PrintWindow is
+    blank or DPI-clipped (partial black border on non-100% scaling).
+
+    Returns content_coverage / method / fallback_reason so callers can reject
+    a still-partial capture.  ``capture_window_by_title`` uses this path.
+    """
     _require_windows()
-    user32 = ctypes.windll.user32
-    rect = wintypes.RECT()
-    if not user32.GetWindowRect(wintypes.HWND(hwnd), ctypes.byref(rect)):
-        raise OSError("GetWindowRect 失败：hwnd=%r" % hwnd)
-    width, height = int(rect.right - rect.left), int(rect.bottom - rect.top)
+    rect = _window_rect(hwnd)
+    width, height = rect[2] - rect[0], rect[3] - rect[1]
     if width <= 0 or height <= 0:
         raise ValueError("窗口尺寸无效：%dx%d" % (width, height))
     from . import win_capture
-    data = win_capture.grab_window(hwnd, width, height)
+    shot = _capture_window_data(hwnd, rect, method="auto")
+    data, width, height = shot["data"], shot["width"], shot["height"]
     out_path = Path(out_path)
     out_path.parent.mkdir(parents=True, exist_ok=True)
     size = win_capture.save_png(data, width, height, str(out_path))
-    return {"path": str(out_path), "width": width, "height": height, "bytes": size}
+    out = {"path": str(out_path), "width": width, "height": height,
+           "bytes": size, "method": shot["method_used"],
+           "content_coverage": shot["content_coverage"],
+           "fallback_reason": shot["fallback_reason"]}
+    warning = _capture_warning(shot)
+    if warning:
+        out["capture_warning"] = warning
+    return out
 
 
 def capture_window_by_title(title_contains, out_path, require_unique=True):
@@ -181,17 +191,141 @@ def _looks_blank_bgra(data, width, height):
     return dark / total > 0.999
 
 
+def _content_bbox_bgra(data, width, height, threshold=10):
+    """Bounding box of painted (non-black) pixels; detects clipped PrintWindow."""
+    if width <= 0 or height <= 0 or len(data) < width * height * 4:
+        return None
+    step = 2 if width * height > 1_000_000 else 1
+    min_x, min_y, max_x, max_y = width, height, -1, -1
+    for y in range(0, height, step):
+        base = y * width * 4
+        for x in range(0, width, step):
+            i = base + x * 4
+            if max(data[i], data[i + 1], data[i + 2]) > threshold:
+                if x < min_x:
+                    min_x = x
+                if x > max_x:
+                    max_x = x
+                if y < min_y:
+                    min_y = y
+                if y > max_y:
+                    max_y = y
+    if max_x < 0:
+        return None
+    return [min_x, min_y, max_x - min_x + 1, max_y - min_y + 1]
+
+
+def _bbox_coverage(bbox, width, height):
+    if not bbox or not width or not height:
+        return 0.0
+    return min(1.0, (bbox[2] / float(width)) * (bbox[3] / float(height)))
+
+
+def _content_coverage(data, width, height):
+    return _bbox_coverage(_content_bbox_bgra(data, width, height), width, height)
+
+
+def _capture_warning(shot):
+    if shot.get("content_coverage", 1.0) < 0.88:
+        return ("window capture fills only %.0f%% of the window rect; possible "
+                "DPI clipping/black border (method=%s)"
+                % (shot["content_coverage"] * 100, shot.get("method_used")))
+    return None
+
+
+def _capture_window_data(hwnd, rect, method="auto"):
+    """Capture BGRA with auto fallback on blank OR partial (DPI-clipped) output.
+
+    Explicit method='print' keeps the raw PrintWindow output; method='screen'
+    always screen-grabs.  Returns width/height/method_used/content_coverage and
+    fallback_reason.  Screen fallback can still be occluded/blocked, so callers
+    should surface a low coverage warning instead of silently delivering it.
+    """
+    from . import win_capture
+    width, height = rect[2] - rect[0], rect[3] - rect[1]
+    if width <= 0 or height <= 0:
+        raise ValueError("窗口尺寸无效：%dx%d (hwnd=%s)" % (width, height, hwnd))
+    method = str(method or "auto").lower()
+    used = method
+    fallback = None
+    blank = False
+    coverage = 1.0
+    if method in ("print", "auto"):
+        data = win_capture.grab_window(hwnd, width, height)
+        coverage = _content_coverage(data, width, height)
+        blank = _looks_blank_bgra(data, width, height)
+        if method == "auto":
+            if blank:
+                fallback = "blank_printwindow"
+            elif coverage < 0.88:
+                fallback = "partial_content_%.2f" % coverage
+            if fallback:
+                data = _capture_window_screen(hwnd, rect)
+                used = "screen(auto:%s)" % fallback
+                coverage = _content_coverage(data, width, height)
+                blank = _looks_blank_bgra(data, width, height)
+        else:
+            used = "print"
+    elif method == "screen":
+        data = _capture_window_screen(hwnd, rect)
+        used = "screen"
+        coverage = _content_coverage(data, width, height)
+        blank = _looks_blank_bgra(data, width, height)
+    else:
+        raise ValueError("窗口 method 只能是 auto / print / screen：%r" % method)
+    return {"data": data, "width": width, "height": height,
+            "method_used": used, "content_coverage": round(coverage, 4),
+            "fallback_reason": fallback, "blank": bool(blank)}
+
+
+def _force_foreground(hwnd):
+    """AttachThreadInput foreground trick (same as ide-run-capture win_ui)."""
+    user32 = ctypes.windll.user32
+    hwnd = int(hwnd)
+    if user32.IsIconic(hwnd):
+        user32.ShowWindow(hwnd, 9)  # restore only when minimized
+        time.sleep(0.2)
+    current_tid = int(ctypes.windll.kernel32.GetCurrentThreadId())
+    attached = []
+    try:
+        foreground = user32.GetForegroundWindow()
+        for candidate in (foreground, hwnd):
+            if not candidate:
+                continue
+            pid = wintypes.DWORD()
+            tid = user32.GetWindowThreadProcessId(wintypes.HWND(int(candidate)),
+                                                  ctypes.byref(pid))
+            if tid and int(tid) != current_tid and int(tid) not in attached:
+                try:
+                    if user32.AttachThreadInput(current_tid, int(tid), True):
+                        attached.append(int(tid))
+                except Exception:
+                    pass
+        user32.BringWindowToTop(hwnd)
+        user32.SetForegroundWindow(hwnd)
+        time.sleep(0.25)
+        if user32.GetForegroundWindow() != hwnd:
+            user32.keybd_event(0x12, 0, 0, 0)
+            user32.keybd_event(0x12, 0, 2, 0)
+            time.sleep(0.08)
+            user32.SetForegroundWindow(hwnd)
+            time.sleep(0.25)
+    finally:
+        for tid in attached:
+            try:
+                user32.AttachThreadInput(current_tid, tid, False)
+            except Exception:
+                pass
+    return user32.GetForegroundWindow() == hwnd
+
+
 def _capture_window_screen(hwnd, rect):
-    """Bring window forward briefly, screen-grab its rect, then restore focus."""
+    """Bring window forward briefly (AttachThreadInput), screen-grab, restore."""
     from . import win_capture
     user32 = ctypes.windll.user32
     previous = user32.GetForegroundWindow()
     try:
-        if user32.IsIconic(int(hwnd)):
-            user32.ShowWindow(int(hwnd), 9)  # SW_RESTORE only if minimized
-        user32.SetForegroundWindow(int(hwnd))
-        user32.BringWindowToTop(int(hwnd))
-        time.sleep(0.2)
+        _force_foreground(hwnd)
         data, _w, _h = win_capture.grab(rect[0], rect[1],
                                          rect[2] - rect[0], rect[3] - rect[1])
         return data
@@ -614,21 +748,19 @@ def _capture_recipe_impl(recipe, out_path=None):
         if width <= 0 or height <= 0:
             raise ValueError("窗口尺寸无效：%dx%d (hwnd=%s)" % (width, height, hwnd))
         method = str(spec.get("method", "auto")).lower()
-        used_method = method
-        if method in ("print", "auto"):
-            data = win_capture.grab_window(hwnd, width, height)
-            if method == "auto" and _looks_blank_bgra(data, width, height):
-                data = _capture_window_screen(hwnd, rect)
-                used_method = "screen(auto)"
-        elif method == "screen":
-            data, _grab_w, _grab_h = win_capture.grab(rect[0], rect[1], width, height)
-        else:
-            raise ValueError("窗口 method 只能是 auto / print / screen：%r" % method)
+        shot = _capture_window_data(hwnd, rect, method=method)
+        data = shot["data"]
+        used_method = shot["method_used"]
         if spec.get("crop") is not None:
             data, width, height = _crop_bgra(data, width, height, spec["crop"])
         shots.append({"name": spec.get("name") or "window%d" % i,
                       "hwnd": hwnd, "width": width, "height": height,
-                      "data": data, "method_used": used_method})
+                      "data": data, "method_used": used_method,
+                      "content_coverage": shot["content_coverage"],
+                      "fallback_reason": shot["fallback_reason"]})
+        warning = _capture_warning(shot)
+        if warning:
+            shots[-1]["capture_warning"] = warning
     bg = bytes(int(v) for v in recipe.get("background", [255, 255, 255]))
     gap_color = bytes(int(v) for v in recipe.get("gap_color", [200, 200, 200]))
     gap = int(recipe.get("gap_px", 12))
@@ -678,6 +810,9 @@ def _capture_recipe_impl(recipe, out_path=None):
               "layout": ("overlay" if layout in ("overlay", "overlap") else layout)
                         if len(shots) > 1 else "single",
               "windows": [{k: v for k, v in s.items() if k != "data"} for s in shots]}
+    warnings = [s.get("capture_warning") for s in shots if s.get("capture_warning")]
+    if warnings:
+        result["warnings"] = warnings
     if overlay_meta:
         result["overlay"] = overlay_meta
     if fit_info:

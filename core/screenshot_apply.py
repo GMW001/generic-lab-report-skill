@@ -30,10 +30,15 @@ def apply_screenshot(docx_path, contract, part_id, mode, out_path=None,
     if mode == "ide_plus_gui":
         bundled = Path(__file__).resolve().parent.parent / "integrations" / "ide-run-capture"
         raise ValueError(
-            "ide_plus_gui 是 GUI 实拍合成模式：请用内置采集器 %s "
-            "采集 raw_ide + raw_app + composite 并生成 evidence index，"
-            "再 embed-figures + completion-check --evidence；不能走旧的单窗/叠窗抓图。" %
-            (bundled / "scripts" / "run_and_capture.py"))
+            "ide_plus_gui 是 GUI 实拍合成模式，不能走 screenshot-apply 的单窗/叠窗抓图。"
+            "推荐：用 %s --project <项目> --file <目标.py> --out-dir evidence/gui "
+            "--profile <profile.json> --app-title <GUI标题> --interactions <steps.json> "
+            "（先 --dry-run；详见 %s）；只有现成窗口时用 %s 采集 raw_ide/raw_app，"
+            "再 compose_evidence.py → bundle_evidence.py → embed-figures → "
+            "completion-check --evidence。"
+            % (bundled / "scripts" / "gui-workflow.py",
+               bundled / "references" / "screenshot_pipeline.md",
+               bundled / "scripts" / "run_and_capture.py"))
     images = [Path(p) for p in (images or [])]
     capture = None
     if mode == "existing_file":

@@ -17,6 +17,9 @@ sys.path.insert(0, str(ROOT))
 from core.screenshots import (  # noqa: E402
     _parse_hotkey,
     _looks_blank_bgra,
+    _content_bbox_bgra,
+    _content_coverage,
+    _capture_window_data,
     _compose_overlay,
     _resize_rgb_rows,
     _focus_window,
@@ -85,6 +88,10 @@ class ScreenshotTests(unittest.TestCase):
             self.assertTrue(out.read_bytes().startswith(b"\x89PNG"))
             self.assertGreater(result["width"], 0)
             self.assertGreater(result["height"], 0)
+            # 150% DPI: PrintWindow can return content in the top-left only
+            # (black right/bottom).  The capture must auto-fallback to screen.
+            self.assertGreaterEqual(result["content_coverage"], 0.88,
+                                    result.get("capture_warning"))
             self.assertTrue(any(w["title"] == title for w in list_windows(title)))
         finally:
             root.destroy()
@@ -307,10 +314,43 @@ class ScreenshotTests(unittest.TestCase):
         }, out)
         self.assertTrue(out.is_file())
         self.assertEqual(len(result["launch"]), 1)
+        self.assertGreaterEqual(
+            result["windows"][0]["content_coverage"], 0.88,
+            result["windows"][0].get("capture_warning"))
         deadline = time.time() + 4
         while time.time() < deadline and any(w["title"] == title for w in list_windows()):
             time.sleep(0.1)
         self.assertFalse(any(w["title"] == title for w in list_windows()))
+
+    def test_partial_printwindow_auto_falls_back_to_screen(self):
+        """Reproduce DPI-clipped PrintWindow: 20% content must not be accepted."""
+        width = height = 100
+        partial = bytearray(width * height * 4)
+        for y in range(40):
+            for x in range(50):
+                i = (y * width + x) * 4
+                partial[i:i + 4] = b"\xff\xff\xff\xff"
+        full = b"\xff" * (width * height * 4)
+        self.assertLess(_content_coverage(bytes(partial), width, height), 0.88)
+        self.assertEqual(_content_coverage(full, width, height), 1.0)
+        self.assertEqual(_content_bbox_bgra(bytes(partial), width, height),
+                         [0, 0, 50, 40])
+        with patch("core.win_capture.grab_window", return_value=bytes(partial)), \
+                patch("core.screenshots._capture_window_screen", return_value=full) as sc:
+            shot = _capture_window_data(123, [0, 0, width, height], method="auto")
+            self.assertTrue(shot["method_used"].startswith("screen(auto:partial_content_"))
+            self.assertEqual(shot["fallback_reason"], "partial_content_0.20")
+            self.assertEqual(shot["content_coverage"], 1.0)
+            self.assertEqual(shot["data"], full)
+            self.assertEqual(sc.call_count, 1)
+        # explicit print must remain raw (no hidden fallback)
+        with patch("core.win_capture.grab_window", return_value=bytes(partial)), \
+                patch("core.screenshots._capture_window_screen", return_value=full) as sc:
+            shot = _capture_window_data(123, [0, 0, width, height], method="print")
+            self.assertEqual(shot["method_used"], "print")
+            self.assertEqual(shot["fallback_reason"], None)
+            self.assertEqual(shot["content_coverage"], 0.2)
+            self.assertEqual(sc.call_count, 0)
 
     def test_launch_wait_finishes_before_next_step(self):
         marker = self.tmp / "compiled.txt"
