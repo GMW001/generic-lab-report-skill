@@ -1,5 +1,12 @@
 # 更新记录
 
+## 0.33.2（2026-12-26）
+
+- 与数据结构实验报告旧版 Skill 建立双向入口：
+  - 旧版 [dsa-lab-report / pdsu-lab-report](https://github.com/GMW001/pdsu-lab-report) README/SKILL/description 增加通用项目入口与“什么是数据结构实验报告、为什么引导到通用项目”的说明；旧仓库 GitHub homepage 指向通用项目；
+  - 通用项目 README/SKILL 增加反向溯源：旧仓库是数据结构实验 1–4 的领域专用实现/前身，通用项目保留 `domains/pdsu-data-structures/` 领域包；写数据结构实验可继续旧专用流程，其他课程/新模板统一到通用项目；
+  - 旧仓库版本 1.3.42（文档入口更新，不改数据结构流水线）；通用项目版本 0.33.2。
+
 ## 0.33.1（2026-12-26）
 
 - 可发现性修正：仓库中文展示名/搜索别名统一加入“**通用实验报告生成助手**”，README 首屏、SKILL 描述与 GitHub 描述/topics 同步补充关键词；仓库英文 URL 保持 `generic-lab-report-skill`，已有链接不失效。

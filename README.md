@@ -3,7 +3,7 @@
 > 中文别名：**通用实验报告生成助手** / 通用实验报告生成 Skill / 通用实验报告 Skill / 实验报告生成器。
 > 仓库名：`generic-lab-report-skill`；英文别名：Generic Lab Report Skill。
 
-通用实验报告生成助手（v0.33.1 原型）：上传 Word 模板，学习版式、可填部分、字体/字号/行距和截图/流程图要求，再生成任意课程的实验报告或课程设计报告。
+通用实验报告生成助手（v0.33.2 原型）：上传 Word 模板，学习版式、可填部分、字体/字号/行距和截图/流程图要求，再生成任意课程的实验报告或课程设计报告。
 
 目标：不再绑定数据结构课程。AI 从用户上传的模板学习版式、可填部分、字体行距、截图/流程图选项和少量正式表达偏好，保存到用户本地档案；后续同一模板直接复用。学术风格固定，个人文风弱化；只在与其他人的报告比较时做防雷同检查。
 
@@ -14,6 +14,12 @@
 - 搜索关键词：`通用实验报告生成助手`、`实验报告生成`、`实验报告自动生成`、`Word 实验报告模板`、`DOCX 模板学习`、`课程设计报告`、`多模板档案`、`自动编号`、`流程图`、`运行截图`、`PyCharm`、`Code::Blocks`、`AI Agent Skill`、`Python`。
 - 在 GitHub 搜不到时，请使用 owner 限定：`user:GMW001 实验报告`、`user:GMW001 通用实验报告生成助手`、`user:GMW001 lab-report`；或直接打开 GMW001 的仓库列表/本仓库链接。站内搜索对 0 星新仓库的中文短句排名不稳定。
 - 仓库 topics：`lab-report`、`experiment-report`、`report-generator`、`lab-report-generator`、`word`、`docx`、`word-template`、`docx-template`、`python`、`ai-agent`、`agent-skill`、`llm`、`automation`、`office-automation`、`pycharm`、`course-design`、`template`、`report-automation`、`agent`、`skill`。
+
+## 与数据结构实验报告 Skill 的关系
+
+- 旧的 [dsa-lab-report / 平顶山学院数据结构实验报告助手](https://github.com/GMW001/pdsu-lab-report) 是**数据结构实验 1–4 的课程专用领域包和本项目前身**：固定 golden 模板逐格填充、七阶段流水线、正文宋体五号 / 固定值 20 磅等专用规范，见其 `README.md` 的“什么是数据结构实验报告？为什么引导到通用项目？”。
+- 本通用项目从旧流程抽取、演化而来：保留了 `domains/pdsu-data-structures/` 领域包，并增加任意模板学习、多模板档案、可读字体字号行距确认（宋体 / 小四 / 固定值 20 磅）、同软件运行截图、Word 自动编号、通用 DOCX 区域与审计/验证。
+- 结论：**写数据结构实验 1–4 可以继续用旧仓库的一键专用流程；新课程、新模板，或需要通用能力时统一用本项目。** 旧仓库首屏已加通用版入口，并把 GitHub homepage 指向本项目。
 
 完整设计见 [docs/通用实验报告Skill设计方案.md](docs/通用实验报告Skill设计方案.md)。
 
