@@ -1,0 +1,20 @@
+{
+  "when": "2026-12-27",
+  "version": "0.42.0",
+  "what": "real Tk messagebox (#32770) auto-answered by generic default action (Enter)",
+  "found": [
+    {
+      "title": "Popup Auto Answer SelfTest",
+      "class_name": "#32770"
+    }
+  ],
+  "texts": [
+    "是(&Y)",
+    "否(&N)",
+    "Continue with the lab report?"
+  ],
+  "answerable": true,
+  "sent": true,
+  "answer": true,
+  "note": "default button = 是(Y) -> askyesno returned True; no app-specific branch"
+}

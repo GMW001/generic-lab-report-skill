@@ -215,5 +215,53 @@ class PopupWatchdogIntegrationTests(unittest.TestCase):
         self.assertTrue((self.tmp / "out_benign" / "run.json").is_file())
 
 
+
+class GenericDialogAutoAnswerTests(unittest.TestCase):
+    """0.42.0: generic (app-agnostic) default-action auto answer."""
+
+    def test_auto_answer_verdict_is_content_based_not_app_based(self):
+        open_project = _win(hwnd=551, title="Open Project", class_name="SunAwtDialog")
+        # Existing classifier still marks generic modal dialogs as user_required;
+        # auto-answering is decided separately, by dialog content only.
+        self.assertEqual(classify_popup(open_project)["kind"], "user_required")
+        self.assertTrue(popup_guard.is_auto_answerable(open_project)[0])
+        self.assertTrue(popup_guard.is_auto_answerable(
+            {"hwnd": 1, "title": "Some App", "class_name": "#32770",
+             "process": "excel.exe"}, ["Do you want to continue?"])[0])
+        for title in ("Sign in to JetBrains Account", "License Activation",
+                      "Enter Password", "登录"):
+            self.assertFalse(popup_guard.is_auto_answerable(_win(title=title))[0], title)
+        self.assertFalse(popup_guard.is_auto_answerable(
+            open_project, ["Please enter your password"])[0])
+
+    def test_watch_auto_answers_generic_dialog_then_blocks_if_it_persists(self):
+        win = _win(hwnd=552, pid=500, title="Open Project", class_name="SunAwtDialog")
+        watch = popup_guard.PopupWatch(root_pid=500)
+        watch._allowed_pids = lambda: {500}
+        with mock.patch.object(popup_guard, "list_top_windows", return_value=[win]), \
+             mock.patch.object(popup_guard, "dialog_texts", return_value=["This Window"]), \
+             mock.patch.object(popup_guard, "send_default_action", return_value=True) as sent:
+            self.assertIsNone(watch.poll_once(now=100.0))   # inside grace
+            self.assertEqual(sent.call_count, 0)
+            self.assertIsNone(watch.poll_once(now=106.0))   # grace passed -> default action
+            self.assertEqual(sent.call_count, 1)
+            self.assertTrue(watch.handled and watch.handled[-1].get("auto_answered"))
+            item = watch.poll_once(now=112.0)
+            self.assertIsNotNone(item)                      # still there -> blocked
+            self.assertEqual(item["hwnd"], 552)
+
+    def test_watch_does_not_auto_answer_credential_dialogs(self):
+        win = _win(hwnd=553, pid=500, title="Sign in to JetBrains Account",
+                   class_name="SunAwtDialog")
+        watch = popup_guard.PopupWatch(root_pid=500)
+        watch._allowed_pids = lambda: {500}
+        with mock.patch.object(popup_guard, "list_top_windows", return_value=[win]), \
+             mock.patch.object(popup_guard, "dialog_texts", return_value=["Sign in"]), \
+             mock.patch.object(popup_guard, "send_default_action", return_value=True) as sent:
+            watch.poll_once(now=100.0)
+            item = watch.poll_once(now=106.0)
+            self.assertIsNotNone(item)
+            self.assertEqual(sent.call_count, 0)
+
 if __name__ == "__main__":
     unittest.main()

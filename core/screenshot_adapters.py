@@ -1566,9 +1566,14 @@ def run_adapter(adapter, requirement, context, out_dir, *,
         state["warnings"] = _normalize_warnings(raw.get("warnings"))
         for item in outcome.get("popup_handled") or []:
             if isinstance(item, Mapping):
-                state["warnings"].append(
-                    "已自动关闭无害弹窗：%s（%s）"
-                    % (item.get("title") or "无标题", item.get("process") or "?"))
+                if item.get("auto_answered"):
+                    state["warnings"].append(
+                        "已按默认按钮自动应答弹窗：%s（%s）"
+                        % (item.get("title") or "无标题", item.get("process") or "?"))
+                else:
+                    state["warnings"].append(
+                        "已自动关闭无害弹窗：%s（%s）"
+                        % (item.get("title") or "无标题", item.get("process") or "?"))
         raw_timings = raw.get("timings")
         if isinstance(raw_timings, Mapping):
             state["adapter_timings"] = _json_clone(dict(raw_timings), None)

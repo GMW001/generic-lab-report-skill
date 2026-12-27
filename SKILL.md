@@ -1,7 +1,7 @@
 ---
 name: lab-report-skill
 description: 通用实验报告生成助手（通用实验报告生成 Skill / Generic Lab Report Skill；仓库 generic-lab-report-skill）。第一次使用时学习用户上传的 Word 模板、可填部分、字体行距、截图/流程图选项和少量正式表达偏好；保存到本地档案，后续同一模板直接复用。支持任意课程的实验报告或课程设计，不限于数据结构。当用户要求写实验报告、课程设计报告，或上传新的报告模板时使用；数据结构实验 1–4 的旧版专用领域包见 https://github.com/GMW001/pdsu-lab-report 。这是 v0.41.0 开发版（新增 screenshot-memory 截图记忆 / 首次完整报告确认门 / 通用弹窗看门狗）：模板解析（含嵌套表格/文本框/内容控件/页眉页脚）、默认设置、字体/字号/行间距首次确认、草稿/确认/设置与部分编辑、样品预览与修订确认、保存档案、档案修改/生命周期/历史回滚、后续使用回显（每次回复强制可读参数回显：宋体/小四/固定值20磅式字体行距、档案版本与填充范围）与样式变更检测、填充计划、通用 DOCX 填充器与字体行距/Word 自动编号应用、按小标题分层填充（write_mode=sections，自动清除空白占位段）、结构提示（subheadings/blank run/模板自带内容候选）、append 与只读默认拦截、图形槽 figure_policy（实验结果等按题号+截图形态、禁止长描述文字）、ide_plus_gui GUI 实拍模式、通用完成门禁（占位句/连续空白段/sections 布局/截图与流程图必须真实嵌入；completion-check --evidence 校验 raw/composite/媒体 SHA/源码绑定）、内容级审计、渲染后验证、接入渲染的范围感知 deai、流程图渲染/嵌入与资产计划、Windows 截屏、Agent 可自适配的截图配方/截图方式选择（默认同软件运行截图：在编程软件内 Run 后截同一窗口；支持 type_text 喂 stdin；并排截图默认等高适配）/统一截图流程、PNG 嵌入与题注、Code::Blocks 自动截图适配和一键 generate 管线已实现，并用化学实验报告模板做了非数据结构端到端验证；PyCharm 2026.2.1 已完成实机验收；v0.36.0 已将 GUI 实拍采集器 ide-run-capture 作为内置 integrations/ide-run-capture 子 skill 随包分发；v0.37.0 进一步内置 gui-workflow 单命令编排、AttachThreadInput 聚焦、权限链预检与结构化 next_actions；v0.38.0 将 IDE 接入改为通用 profile（PyCharm 仅已验证 profile，VS Code 等换 profile 即可）；v0.40.0 把 GUI 截图改为自动单帧重叠（自动 z-order 重排/遮挡处理/重叠校验，拒绝横向拼接），完整领域适配仍在开发中。
-version: "0.41.0"
+version: "0.42.0"
 license: MIT
 ---
 
@@ -46,8 +46,8 @@ license: MIT
 - 共享发布必须用户确认：`screenshot-memory-publish --shared-root screenshot_memory/shared` 先预览，用户明确同意后加 `--user-confirmed`；发布时脱敏本机路径/账号/题目数据；导入默认不信任 verified（需 `--accept-verified`）。导出/导入：`screenshot-memory-export` / `screenshot-memory-import`。
 - 非 IDE 软件（Excel/浏览器）本轮不做；不承诺未经适配的任意软件。
 - 不设固定分钟 SLA；记录 `timings`，避免无谓 CUA 定位与返工。真实 PyCharm 首次冷启动可能 2–3 分钟（隔离 profile/索引），后续复用需实测。
-- **弹窗阻塞（通用，不针对单一应用）**：适配器 runner 带弹窗看门狗；任意目标应用/新出现的 native modal 弹窗都会被识别。有标题阻塞弹窗约 4.5s、无标题启动/进度弹窗约 20s 后快速中止（避免误杀 PyCharm 冷启动空标题 `SunAwtDialog`）。若返回 `error_code=popup_blocking`，停止当前重试，把 `details.popups` 的标题/进程/提示展示给用户，请用户关闭或处理（Trust/登录/许可/权限/SDK 配置/更新/Start Failed 等只能用户处理；不要用 CUA 反复点弹窗）；关闭后重跑 `first-report-run` 或 `screenshot-memory-revalidate`。无害提示（Tip of the Day/Release Notes）会自动关闭并记 warning。详见 `docs/screenshot_memory_workflow.md` §6。
-- **任意应用弹窗通用入口**：在任何阶段（包括不是适配器 runner 的操作）发现弹窗卡住时，先 `python core/cli.py popup-scan` 获取弹窗标题/进程/kind/hwnd；无害提示可 `popup-dismiss --hwnd <id>`；`user_required`（Trust/登录/许可/权限/更新等）必须请用户处理，工具会拒绝自动关闭。不要反复用 CUA 点击。
+- **弹窗阻塞（通用，不针对单一应用）**：适配器 runner 带弹窗看门狗；任意目标应用/新出现的 native modal 弹窗都会被识别。有标题阻塞弹窗约 4.5s、无标题启动/进度弹窗约 20s 后，**先做一次通用「默认动作」**：把弹窗置前按 Enter（= 弹窗自己的默认按钮，如「Open Project」的 This Window、确认框的「确定」），等价于用户按回车；不看应用名/不按窗口类分支，弹窗消失就继续跑（记 `auto_answered` warning）；仍不消失才中止。凭据/付款/许可类（password、sign in、登录、license、激活、支付…）不代答，返回 `error_code=popup_blocking` → 请用户处理；关闭后重跑 `first-report-run` 或 `screenshot-memory-revalidate`。无害提示（Tip of the Day/Release Notes）自动关闭并记 warning。详见 `docs/screenshot_memory_workflow.md` §6。
+- **任意应用弹窗通用入口**：在任何阶段（包括不是适配器 runner 的操作）发现弹窗卡住时，先 `python core/cli.py popup-scan` 获取弹窗标题/进程/kind/hwnd；无害提示可 `popup-dismiss --hwnd <id>`；`user_required` 里除凭据/付款/许可类外，适配器运行期间的阻塞弹窗会由看门狗以**通用默认动作**自动应答（不看应用名）。仍 `popup_blocking` 才请用户处理。不要反复用 CUA 点击。
 
 ## 每次回复的强制参数回显（含演示/实拍）
 

@@ -254,7 +254,7 @@ python core/cli.py screenshot-memory-import --bundle <导出目录>
 - 测试：`python -m unittest discover -s tests -q`（需 UTF-8 环境）；真实 PyCharm smoke 证据在
   `adapters/pycharm_tk/acceptance/smoke_2026-12-27/`。
 
-## 6. 弹窗阻塞与卡死防护（ticket 13）
+## 6. 弹窗阻塞与卡死防护（ticket 13；0.42.0 起通用默认动作自动应答）
 
 截图过程中 IDE/应用出现弹窗（Trust Project、登录、许可证、权限、SDK 选择、更新提示、
 Start Failed、Tip of the Day、Tk messagebox 等）时，不能让 Agent 无限等待或用 CUA 在弹窗上反复点击。
@@ -265,13 +265,18 @@ Start Failed、Tip of the Day、Tk messagebox 等）时，不能让 Agent 无限
   （例如 `#32770` 对话框、owned modal frame、带 Trust/登录/许可/更新等标题的窗口），适用于 Excel/Qt/Tk/
   任意未来适配器；启动前已存在窗口、普通主窗口、Go to File 等瞬时窗口、OS shell 窗口不误报。
 - 持久阻塞弹窗超过 grace（**有标题**默认约 4.5s；**无标题**启动/进度类默认 20s，可用
-  `popup_guard.untitled_grace_s` 配置；避免误杀 PyCharm 冷启动的空白 `SunAwtDialog`）→ 立即终止适配器进程树，返回
-  `error_code="popup_blocking"`，`error`/`details.popups` 含标题、进程、窗口类与原因；
-  `next_actions` 指引用户处理并重跑；**不会等到 300s timeout**。
-- 无害提示（Tip of the Day / Release Notes / What's New 等）可自动 `WM_CLOSE` 并作为 warning 记录；
-  Trust、登录、许可、权限、SDK、更新、Start Failed 等**必须由用户本人处理**，绝不自动回答。
-- Agent 遇到 `popup_blocking` 时：停止当前重试，把弹窗标题/提示给用户看，请用户关闭或处理
-  （安全/登录/许可/权限提示只能用户操作）；弹窗关闭后重跑 `first-report-run` 或
+  `popup_guard.untitled_grace_s` 配置；避免误杀 PyCharm 冷启动的空白 `SunAwtDialog`）→
+  **0.42.0 起先做一次通用「默认动作」**：把弹窗置前并按 Enter（= 弹窗自己的默认按钮，如「Open Project」的
+  「This Window」、提示框的「确定」），等价于用户按回车；不看应用名、不按窗口类分支。弹窗消失就继续跑，
+  `popup_handled` 里记 `auto_answered: true` 并在 warnings 里显示「已按默认按钮自动应答弹窗」；
+  若再等一个 grace 仍在 → 立即终止适配器进程树，返回 `error_code="popup_blocking"`，
+  `error`/`details.popups` 含标题、进程、窗口类与原因；`next_actions` 指引用户处理并重跑；**不会等到 300s timeout**。
+- 无害提示（Tip of the Day / Release Notes / What's New 等）仍自动 `WM_CLOSE` 并作为 warning 记录；
+  **凭据/付款/许可类**（标题或控件文字含 password、sign in、登录、license、激活、支付、验证码…）
+  需要只有用户才有的信息，**不代答**，仍按 `popup_blocking` 交给用户。
+- 多数阻塞弹窗（Open Project、确认框、提示框、Trust 等）现在会被**通用默认动作自动答掉**，Agent 不需要
+  再手工点。只有遇到 `popup_blocking`（凭据/付款/许可类，或按过默认按钮仍不消失）时：停止当前重试，
+  把弹窗标题/提示给用户看，请用户关闭或处理；弹窗关闭后重跑 `first-report-run` 或
   `screenshot-memory-revalidate`。不要用 CUA 在弹窗界面反复点击/等待。
 - 任意应用/阶段（即使不是适配器 runner）发现阻塞弹窗时，可用通用 CLI：
   `python core/cli.py popup-scan` → 返回任意应用阻塞弹窗的标题/进程/类/hwnd/kind/next_actions；
@@ -281,5 +286,5 @@ Start Failed、Tip of the Day、Tk messagebox 等）时，不能让 Agent 无限
   `--disable-workspace-trust --skip-welcome --skip-release-notes`（以及隔离 `--user-data-dir`）；
   适配器内部程序化方式优先，不把弹窗处理变成 Agent 的手工步骤。
 - 适配器通过 descriptor 的 `popup_guard` 配置（`target_processes`/`target_pids`、`allowed_processes`、
-  `ignore_title_substrings`、`grace_s`、`global_fallback`）接入；默认开启、默认 global fallback；
-  任意新适配器/任何软件都走同一套；调试时可 `"popup_guard": false`。
+  `ignore_title_substrings`、`grace_s`、`global_fallback`、`auto_answer`）接入；默认开启、默认 global fallback、
+  默认 `auto_answer: true`；任意新适配器/任何软件都走同一套；调试时可 `"popup_guard": false`。

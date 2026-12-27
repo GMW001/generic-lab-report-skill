@@ -8,11 +8,17 @@ subprocess, watches only windows owned by the adapter/IDE process tree, and:
 
 * auto-closes a small allow-list of harmless informational popups (Tip of the
   Day / release notes / what's new) and records that it did so;
-* for every other persistent blocking dialog, kills the adapter process tree
-  and records the window info so ``run_adapter`` returns ``popup_blocking``
-  immediately with actionable next steps instead of waiting for the timeout.
+* for any other persistent blocking dialog, **generically answers it with the
+  Windows default action** (Enter = the dialog's default button) — the same
+  thing a user pressing Enter would do.  There is no per-application branch:
+  the decision is based only on the dialog's own title + visible control text.
+  If the dialog disappears the adapter keeps going; if it persists after
+  ``grace_s`` it is killed and ``run_adapter`` returns ``popup_blocking``;
+* only dialogs asking for credentials / payment / licence data (password,
+  sign in, 登录, license, 激活, 支付, ...) are never auto-answered.
 
-Security/login/license/trust/permission prompts are **never** auto-answered.
+The watchdog also writes an ``auto_answered`` entry into ``handled`` so the
+caller can report which window was answered (and with what).
 """
 from __future__ import annotations
 
@@ -81,6 +87,34 @@ def classify_popup(window):
         return {"kind": "user_required",
                 "reason": "模态对话框（%s）阻塞了当前操作" % class_name}
     return {"kind": "unknown", "reason": "新出现的可疑阻塞窗口"}
+
+
+# 0.42.0 通用弹窗自决：这些主题的弹窗需要只有用户才有的信息（密码/验证码/
+# 许可/付款），不能靠「按默认按钮」回答。其余弹窗一律先试默认动作。
+NO_AUTO_ANSWER_PHRASES = (
+    "password", "passcode", "密码", "sign in", "sign-in", "login", "log in",
+    "登录", "two-factor", "2fa", "verification code", "验证码", "license",
+    "许可证", "许可协议", "激活", "activate", "activation", "payment",
+    "支付", "购买", "purchase", "subscription", "订阅", "credit card",
+    "信用卡",
+)
+
+
+def is_auto_answerable(window, texts=()):
+    """Can a blocking dialog be answered by its default action? (app-agnostic)
+
+    Only the dialog's own title + visible control texts are inspected; there
+    is no dependency on an application name or class.  Credential / payment /
+    licence dialogs need data only the user has -> False.  Everything else is
+    treated as answerable with Windows' default action (Enter / default button).
+    """
+    blob = " ".join(
+        [_norm(window.get("title"))] + [str(t or "") for t in (texts or ())],
+    ).lower()
+    for phrase in NO_AUTO_ANSWER_PHRASES:
+        if phrase in blob:
+            return False, "需要用户提供凭据/授权/付款信息（命中 %r）" % phrase
+    return True, "按默认按钮（Enter）自动应答"
 
 
 def popup_grace_seconds(window, grace_s=4.5, untitled_grace_s=20.0):
@@ -316,11 +350,89 @@ if IS_WINDOWS:
         except Exception:
             return False
 
+    _user32.IsIconic.argtypes = [wintypes.HWND]
+    _user32.ShowWindow.argtypes = [wintypes.HWND, ctypes.c_int]
+    _user32.BringWindowToTop.argtypes = [wintypes.HWND]
+    _user32.SetForegroundWindow.argtypes = [wintypes.HWND]
+    _user32.GetForegroundWindow.restype = wintypes.HWND
+    _user32.AttachThreadInput.argtypes = [wintypes.DWORD, wintypes.DWORD, wintypes.BOOL]
+    _user32.keybd_event.argtypes = [wintypes.BYTE, wintypes.BYTE, wintypes.DWORD,
+                                    ctypes.c_void_p]
+    _EnumChildProc = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+    _user32.EnumChildWindows.argtypes = [wintypes.HWND, _EnumChildProc, wintypes.LPARAM]
+
+    def dialog_texts(hwnd):
+        """Visible text of a dialog's child controls (best effort, any app)."""
+        out = []
+
+        def _cb(child, _lparam):
+            try:
+                n = _user32.GetWindowTextLengthW(child)
+                if n > 0:
+                    buf = ctypes.create_unicode_buffer(n + 2)
+                    _user32.GetWindowTextW(child, buf, n + 2)
+                    txt = buf.value.strip()
+                    if txt:
+                        out.append(txt)
+            except Exception:
+                pass
+            return True
+
+        try:
+            _user32.EnumChildWindows(wintypes.HWND(int(hwnd)), _EnumChildProc(_cb), 0)
+        except Exception:
+            pass
+        return out[:60]
+
+    def _bring_to_front(hwnd):
+        hwnd = int(hwnd)
+        try:
+            if _user32.IsIconic(hwnd):
+                _user32.ShowWindow(hwnd, 9)  # SW_RESTORE
+                time.sleep(0.15)
+            if _user32.GetForegroundWindow() == hwnd:
+                return True
+            tid = ctypes.windll.kernel32.GetCurrentThreadId()
+            fg = _user32.GetForegroundWindow()
+            for w in (fg, hwnd):
+                if not w:
+                    continue
+                wtid = _user32.GetWindowThreadProcessId(w, None)
+                if wtid and wtid != tid:
+                    try:
+                        _user32.AttachThreadInput(tid, wtid, True)
+                    except Exception:
+                        pass
+            _user32.BringWindowToTop(hwnd)
+            _user32.SetForegroundWindow(hwnd)
+            time.sleep(0.2)
+            return _user32.GetForegroundWindow() == hwnd
+        except Exception:
+            return False
+
+    def send_default_action(hwnd, key="enter"):
+        """Press the dialog's default action (Enter) or Escape. App-agnostic."""
+        vk = 0x0D if key == "enter" else 0x1B
+        try:
+            _bring_to_front(hwnd)
+            _user32.keybd_event(vk, 0, 0, 0)
+            time.sleep(0.03)
+            _user32.keybd_event(vk, 0, 2, 0)
+            return True
+        except Exception:
+            return False
+
 else:  # pragma: no cover - non-Windows
     def list_top_windows():
         return []
 
     def dismiss_window(hwnd):
+        return False
+
+    def dialog_texts(hwnd):
+        return []
+
+    def send_default_action(hwnd, key="enter"):
         return False
 
     def _process_table():
@@ -343,6 +455,8 @@ class PopupWatch:
         self.grace_s = float(config.get("grace_s", grace_s or 4.5))
         self.untitled_grace_s = float(config.get("untitled_grace_s", 20.0))
         self.auto_dismiss_benign = bool(config.get("auto_dismiss_benign", True))
+        # 0.42.0: 通用弹窗自决（默认开）。关掉后回到旧行为：非无害弹窗直接中止。
+        self.auto_answer = bool(config.get("auto_answer", True))
         self.allowed_processes = {
             str(x).lower() for x in
             (config.get("allowed_processes") or ALLOWED_IDE_PROCESSES)}
@@ -355,6 +469,7 @@ class PopupWatch:
         self._thread = None
         self._lock = threading.Lock()
         self._seen = {}
+        self._answered = {}
         self._baseline = set()
         self.blocked = []
         self.handled = []
@@ -398,6 +513,7 @@ class PopupWatch:
         for hwnd in list(self._seen):
             if hwnd not in current:
                 self._seen.pop(hwnd, None)
+                self._answered.pop(hwnd, None)
         for hwnd, (first_seen, cand) in current.items():
             if now - first_seen < popup_grace_seconds(
                     cand, self.grace_s, self.untitled_grace_s):
@@ -409,7 +525,26 @@ class PopupWatch:
                     self.handled.append(item)
                 self._seen.pop(hwnd, None)
                 continue
+            # 0.42.0 通用自决：任何应用的阻塞弹窗，先用 Windows 默认动作（Enter）
+            # 试一次 —— 不按应用名分类，只看弹窗自己的标题与控件文字。
+            if self.auto_answer and hwnd not in self._answered:
+                texts = dialog_texts(hwnd)
+                answerable, why = is_auto_answerable(cand, texts)
+                if answerable and send_default_action(hwnd):
+                    self._answered[hwnd] = now
+                    item = dict(cand, auto_answered=True,
+                                method="default_button", texts=list(texts)[:8],
+                                reason=why, at=time.time())
+                    with self._lock:
+                        self.handled.append(item)
+                    continue
+            if hwnd in self._answered:
+                # 已经按过默认按钮，仍卡在同一个弹窗：再等一个 grace 就判阻塞。
+                if now - self._answered[hwnd] < self.grace_s:
+                    continue
             item = dict(cand, first_seen=first_seen, detected_at=time.time())
+            if hwnd in self._answered:
+                item["auto_answer_tried"] = True
             with self._lock:
                 self.blocked = [item]
             return item
@@ -417,6 +552,7 @@ class PopupWatch:
 
     def _run(self):
         self._seen = {}
+        self._answered = {}
         try:
             while not self._stop.wait(self.interval):
                 item = self.poll_once()
@@ -433,6 +569,7 @@ class PopupWatch:
 
     def start(self):
         self._seen = {}
+        self._answered = {}
         try:
             self._baseline = {w.get("hwnd") for w in list_top_windows()}
         except Exception:

@@ -1,5 +1,21 @@
 # 更新记录
 
+## 0.42.0（2026-12-27）
+
+按用户反馈「弹窗防护只做检测和报错，其他 Agent 还是被卡在弹窗这一步；且不要特殊化 PyCharm 启动方式，
+要所有应用都适用」重做 **通用弹窗自决**（`core/popup_guard.py`，不按应用名分支）：
+
+- 超过 grace 的阻塞弹窗，看门狗**先做一次通用「默认动作」**：`_bring_to_front(hwnd)` → `keybd_event` 按 Enter
+  （= Windows 弹窗自己的默认按钮，等价用户按回车）；再把该 hwnd 记 `_answered` 观察一个 grace。
+  弹窗消失即继续适配器，`popup_handled` 记 `auto_answered: true`，runner warnings 显示
+  「已按默认按钮自动应答弹窗」；仍在才按原 `popup_blocking` 中止。
+- 判定只读弹窗自身：标题 + `EnumChildWindows` 枚举到的控件文字（`dialog_texts`）。
+  **凭据/付款/许可类**（password、sign in、登录、license、激活、支付、验证码…）不代答；
+  其余（Open Project、确认框、Trust 等）一律按默认动作试一次 —— 不写任何 PyCharm 专用分支。
+- `popup_guard.auto_answer` 配置（默认 true）可关；`auto_answer: false` 回到旧的「非无害弹窗直接中止」。
+- 新增 3 个测试（内容判定 / 自动应答后仍卡则阻塞 / 凭据类不代答），`tests/test_popup_guard.py` 13 tests OK；
+  docs/screenshot_memory_workflow.md §6 与 SKILL.md 同步。
+
 ## 0.41.0（开发版，2026-12-27）
 
 按“其他 Agent 无法有效使用截图技能、截图不符合标准、截图耗时大”的诉求，实现 **screenshot-memory**（grill-me → to-spec → to-tickets；见 `docs/specs/screenshot-memory.md`、`.scratch/screenshot-memory/`）：
