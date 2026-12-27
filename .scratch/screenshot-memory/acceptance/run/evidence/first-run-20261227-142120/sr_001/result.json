@@ -1,0 +1,521 @@
+{
+  "ok": true,
+  "status": "success",
+  "adapter_id": "pycharm.tk_single_frame_overlap",
+  "adapter_kind": "script",
+  "adapter_version": "0.1.0",
+  "software_id": "pycharm",
+  "software_label": "PyCharm",
+  "scene": "tk_single_frame_overlap",
+  "layout": "ide_plus_gui",
+  "slot": "1.",
+  "part_id": "part_002",
+  "error": null,
+  "error_code": null,
+  "next_actions": [],
+  "evidence": {
+    "run_json": "run.json",
+    "figures": [
+      {
+        "slot": "1.",
+        "path": "fig_start.png",
+        "sha256": "f0352a65a86cc8e227743c824cc88b071a9ee4a5f67311c454a7d3a33b84eb4a",
+        "width": 2129,
+        "height": 1459,
+        "single_frame": true,
+        "composite": false,
+        "overlap_confirmed": true,
+        "overlap": {
+          "auto_verified": true,
+          "single_frame": true,
+          "overlap_ratio": 0.9442,
+          "app_above_ide": true,
+          "min_ratio": 0.5,
+          "crop": [
+            191,
+            30,
+            2129,
+            1459
+          ],
+          "ide_rect": [
+            238,
+            30,
+            2320,
+            1489
+          ],
+          "app_rect": [
+            191,
+            105,
+            1033,
+            933
+          ],
+          "intersection": [
+            238,
+            105,
+            795,
+            828
+          ],
+          "obstructions": [],
+          "reason": "ok",
+          "z_index_ide": 2,
+          "z_index_app": 1,
+          "ignore_titles": [
+            "Program Manager",
+            "Windows Input Experience"
+          ],
+          "ignore_classes": [
+            "Progman",
+            "Shell_SecondaryTrayWnd",
+            "Shell_TrayWnd",
+            "SysShadow",
+            "Windows.UI.Core.CoreWindow",
+            "WorkerW"
+          ],
+          "ok": true,
+          "shot": "start"
+        },
+        "auto_verified": true,
+        "source_frame": "raw_overlap_start.png",
+        "source_frame_sha256": "f0352a65a86cc8e227743c824cc88b071a9ee4a5f67311c454a7d3a33b84eb4a",
+        "crop": [
+          191,
+          30,
+          2129,
+          1459
+        ],
+        "layout": "ide_plus_gui",
+        "shot": "start"
+      },
+      {
+        "slot": "1.",
+        "path": "fig_input_1_3.png",
+        "sha256": "c90fe5163631eaa8848ff3640fd0a7563ff3eca8e0831613c87b8952c3c75693",
+        "width": 2129,
+        "height": 1459,
+        "single_frame": true,
+        "composite": false,
+        "overlap_confirmed": true,
+        "overlap": {
+          "auto_verified": true,
+          "single_frame": true,
+          "overlap_ratio": 0.9442,
+          "app_above_ide": true,
+          "min_ratio": 0.5,
+          "crop": [
+            191,
+            30,
+            2129,
+            1459
+          ],
+          "ide_rect": [
+            238,
+            30,
+            2320,
+            1489
+          ],
+          "app_rect": [
+            191,
+            105,
+            1033,
+            933
+          ],
+          "intersection": [
+            238,
+            105,
+            795,
+            828
+          ],
+          "obstructions": [],
+          "reason": "ok",
+          "z_index_ide": 2,
+          "z_index_app": 1,
+          "ignore_titles": [
+            "Program Manager",
+            "Windows Input Experience"
+          ],
+          "ignore_classes": [
+            "Progman",
+            "Shell_SecondaryTrayWnd",
+            "Shell_TrayWnd",
+            "SysShadow",
+            "Windows.UI.Core.CoreWindow",
+            "WorkerW"
+          ],
+          "ok": true,
+          "shot": "input_1_3"
+        },
+        "auto_verified": true,
+        "source_frame": "raw_overlap_input_1_3.png",
+        "source_frame_sha256": "c90fe5163631eaa8848ff3640fd0a7563ff3eca8e0831613c87b8952c3c75693",
+        "crop": [
+          191,
+          30,
+          2129,
+          1459
+        ],
+        "layout": "ide_plus_gui",
+        "shot": "input_1_3"
+      },
+      {
+        "slot": "1.",
+        "path": "fig_input_2_plus.png",
+        "sha256": "44ed75357344a5811a409a7fd1158ff79c1cadf11a5fdd9c15427f3c8a62e012",
+        "width": 2129,
+        "height": 1459,
+        "single_frame": true,
+        "composite": false,
+        "overlap_confirmed": true,
+        "overlap": {
+          "auto_verified": true,
+          "single_frame": true,
+          "overlap_ratio": 0.9442,
+          "app_above_ide": true,
+          "min_ratio": 0.5,
+          "crop": [
+            191,
+            30,
+            2129,
+            1459
+          ],
+          "ide_rect": [
+            238,
+            30,
+            2320,
+            1489
+          ],
+          "app_rect": [
+            191,
+            105,
+            1033,
+            933
+          ],
+          "intersection": [
+            238,
+            105,
+            795,
+            828
+          ],
+          "obstructions": [],
+          "reason": "ok",
+          "z_index_ide": 2,
+          "z_index_app": 1,
+          "ignore_titles": [
+            "Program Manager",
+            "Windows Input Experience"
+          ],
+          "ignore_classes": [
+            "Progman",
+            "Shell_SecondaryTrayWnd",
+            "Shell_TrayWnd",
+            "SysShadow",
+            "Windows.UI.Core.CoreWindow",
+            "WorkerW"
+          ],
+          "ok": true,
+          "shot": "input_2_plus"
+        },
+        "auto_verified": true,
+        "source_frame": "raw_overlap_input_2_plus.png",
+        "source_frame_sha256": "44ed75357344a5811a409a7fd1158ff79c1cadf11a5fdd9c15427f3c8a62e012",
+        "crop": [
+          191,
+          30,
+          2129,
+          1459
+        ],
+        "layout": "ide_plus_gui",
+        "shot": "input_2_plus"
+      },
+      {
+        "slot": "1.",
+        "path": "fig_input_3_5.png",
+        "sha256": "0d9f0c1457c953ce29962e787f240a52fee47a41a225e0aa16fca1699cc8ce36",
+        "width": 2129,
+        "height": 1459,
+        "single_frame": true,
+        "composite": false,
+        "overlap_confirmed": true,
+        "overlap": {
+          "auto_verified": true,
+          "single_frame": true,
+          "overlap_ratio": 0.9442,
+          "app_above_ide": true,
+          "min_ratio": 0.5,
+          "crop": [
+            191,
+            30,
+            2129,
+            1459
+          ],
+          "ide_rect": [
+            238,
+            30,
+            2320,
+            1489
+          ],
+          "app_rect": [
+            191,
+            105,
+            1033,
+            933
+          ],
+          "intersection": [
+            238,
+            105,
+            795,
+            828
+          ],
+          "obstructions": [],
+          "reason": "ok",
+          "z_index_ide": 2,
+          "z_index_app": 1,
+          "ignore_titles": [
+            "Program Manager",
+            "Windows Input Experience"
+          ],
+          "ignore_classes": [
+            "Progman",
+            "Shell_SecondaryTrayWnd",
+            "Shell_TrayWnd",
+            "SysShadow",
+            "Windows.UI.Core.CoreWindow",
+            "WorkerW"
+          ],
+          "ok": true,
+          "shot": "input_3_5"
+        },
+        "auto_verified": true,
+        "source_frame": "raw_overlap_input_3_5.png",
+        "source_frame_sha256": "0d9f0c1457c953ce29962e787f240a52fee47a41a225e0aa16fca1699cc8ce36",
+        "crop": [
+          191,
+          30,
+          2129,
+          1459
+        ],
+        "layout": "ide_plus_gui",
+        "shot": "input_3_5"
+      },
+      {
+        "slot": "1.",
+        "path": "fig_result.png",
+        "sha256": "ba83d6c964b9a870b0783e2c0cea48a0cdec7c7e32b69c68c6362441793d4956",
+        "width": 2129,
+        "height": 1459,
+        "single_frame": true,
+        "composite": false,
+        "overlap_confirmed": true,
+        "overlap": {
+          "auto_verified": true,
+          "single_frame": true,
+          "overlap_ratio": 0.9442,
+          "app_above_ide": true,
+          "min_ratio": 0.5,
+          "crop": [
+            191,
+            30,
+            2129,
+            1459
+          ],
+          "ide_rect": [
+            238,
+            30,
+            2320,
+            1489
+          ],
+          "app_rect": [
+            191,
+            105,
+            1033,
+            933
+          ],
+          "intersection": [
+            238,
+            105,
+            795,
+            828
+          ],
+          "obstructions": [],
+          "reason": "ok",
+          "z_index_ide": 2,
+          "z_index_app": 1,
+          "ignore_titles": [
+            "Program Manager",
+            "Windows Input Experience"
+          ],
+          "ignore_classes": [
+            "Progman",
+            "Shell_SecondaryTrayWnd",
+            "Shell_TrayWnd",
+            "SysShadow",
+            "Windows.UI.Core.CoreWindow",
+            "WorkerW"
+          ],
+          "ok": true,
+          "shot": "result"
+        },
+        "auto_verified": true,
+        "source_frame": "raw_overlap_result.png",
+        "source_frame_sha256": "ba83d6c964b9a870b0783e2c0cea48a0cdec7c7e32b69c68c6362441793d4956",
+        "crop": [
+          191,
+          30,
+          2129,
+          1459
+        ],
+        "layout": "ide_plus_gui",
+        "shot": "result"
+      }
+    ],
+    "verification": "verification.json"
+  },
+  "timings": {
+    "total_ms": 39087,
+    "stages": {
+      "resolve_ms": 2,
+      "probe_ms": 77,
+      "launch_ms": 6313,
+      "open_ms": 1337,
+      "run_ms": 8677,
+      "step_ms": 19889,
+      "interactions_ms": 19892,
+      "close_ms": 201,
+      "final_capture_ms": 1717,
+      "review_ms": 703,
+      "verify_ms": 147,
+      "total_ms": 39087
+    },
+    "status_suggestion": "candidate",
+    "review_mode": "automatic_pixel_check"
+  },
+  "software_version": "2026.2.1 (262.9437.214)",
+  "os": "Windows 11 (10.0.26300)",
+  "dpi": 144,
+  "request_id": "589255020b6d48efb81372ebac29ad71",
+  "warnings": [],
+  "status_suggestion": "candidate",
+  "details": {
+    "primary_shot": "result",
+    "primary_figure": "fig_result.png",
+    "exit_code": 0,
+    "exit_code_source": "win32_process_exit",
+    "review_type": "automatic_pixel_check",
+    "auto_visual_check": {
+      "ok": true,
+      "code_visible": true,
+      "gui_visible": true,
+      "errors": [],
+      "checks": {
+        "primary_shot": "result",
+        "primary_figure": "fig_result.png",
+        "overlap": {
+          "single_frame": true,
+          "composite": false,
+          "overlap_confirmed": true,
+          "auto_verified": true,
+          "ok": true,
+          "app_above_ide": true,
+          "overlap_ratio": 0.9442,
+          "min_ratio": 0.5,
+          "obstructions": [],
+          "reason": "ok"
+        },
+        "figure_size": [
+          2129,
+          1459
+        ],
+        "app_region": {
+          "rect_in_figure": [
+            0,
+            75,
+            842,
+            828
+          ],
+          "pixels": 697176,
+          "stats": {
+            "samples": 77556,
+            "std": 82.147,
+            "mean": 197.487,
+            "range": 255.0
+          }
+        },
+        "ide_region": {
+          "exposed_ratio": 0.7756,
+          "stats": {
+            "samples": 268214,
+            "std": 30.557,
+            "mean": 35.595,
+            "range": 243.843
+          }
+        },
+        "thresholds": {
+          "min_app_std": 8.0,
+          "min_code_std": 6.0,
+          "min_exposed_ratio": 0.12
+        },
+        "gui_visible": true,
+        "code_visible": true,
+        "final_exit_capture": "raw_ide_final_exit.png",
+        "ok": true
+      }
+    },
+    "timings_ms": {
+      "resolve_ms": 2,
+      "probe_ms": 77,
+      "launch_ms": 6313,
+      "open_ms": 1337,
+      "run_ms": 8677,
+      "step_ms": 19889,
+      "interactions_ms": 19892,
+      "close_ms": 201,
+      "final_capture_ms": 1717,
+      "review_ms": 703,
+      "verify_ms": 147
+    },
+    "counts": {
+      "states": 6,
+      "composites": 5,
+      "interactions": 4
+    },
+    "artifacts": {
+      "out_dir": "<WORKSPACE>\\lab-report-skill\\.scratch\\screenshot-memory\\acceptance\\run\\evidence\\first-run-20261227-142120\\sr_001",
+      "files": [
+        "_adapter_profile.json",
+        "_adapter_request.json",
+        "capture_final_exit.json",
+        "capture_input_1_3.json",
+        "capture_input_2_plus.json",
+        "capture_input_3_5.json",
+        "capture_result.json",
+        "diff_input_1_3.png",
+        "diff_input_2_plus.png",
+        "diff_input_3_5.png",
+        "diff_result.png",
+        "fig_input_1_3.png",
+        "fig_input_2_plus.png",
+        "fig_input_3_5.png",
+        "fig_result.png",
+        "fig_start.png",
+        "raw_app_input_1_3.png",
+        "raw_app_input_2_plus.png",
+        "raw_app_input_3_5.png",
+        "raw_app_result.png",
+        "raw_app_start.png",
+        "raw_ide_final_exit.png",
+        "raw_ide_input_1_3.png",
+        "raw_ide_input_2_plus.png",
+        "raw_ide_input_3_5.png",
+        "raw_ide_result.png",
+        "raw_ide_start.png",
+        "raw_overlap_input_1_3.png",
+        "raw_overlap_input_2_plus.png",
+        "raw_overlap_input_3_5.png",
+        "raw_overlap_result.png",
+        "raw_overlap_start.png",
+        "run.json",
+        "verification.json"
+      ],
+      "adapter_log": "adapter_log.json"
+    }
+  }
+}

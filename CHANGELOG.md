@@ -1,5 +1,26 @@
 # 更新记录
 
+## 0.41.0（开发版，2026-12-27）
+
+按“其他 Agent 无法有效使用截图技能、截图不符合标准、截图耗时大”的诉求，实现 **screenshot-memory**（grill-me → to-spec → to-tickets；见 `docs/specs/screenshot-memory.md`、`.scratch/screenshot-memory/`）：
+
+- **统一 Screenshot Adapter 契约**（ticket 01）：公共入口 `core/cli.py screenshot-adapter-run` 执行脚本型适配器；标准输入/输出/证据；复用现有 `verify.py`（`--require-review` / `--strict`），非零退出/缺输出/坏 JSON/门禁失败/stale output 等结构化失败与 next_actions；不按软件名硬编码。
+- **声明式 recipe 适配器**（ticket 02）：`adapter_kind=declarative_recipe` 接入同一入口；真实 Tk 窗口端到端通过 verify（含裁剪与 DPI 回退）；只支持 `single_window`，不伪造 `ide_plus_gui`。
+- **首次学习格式/填充范围**（ticket 03）：`draft` 输出 `format_description`；未传 `--ids` 时自动询问 `fill_scope`（可答“只填第…/不填第…，其余都填”）；档案保存 `part_ids` 与 `not_filled_part_ids`。
+- **截图需求与记忆卡**（ticket 04）：`screenshot-requirements` / `screenshot-memory-candidates` / `screenshot-memory-decide`；按软件+场景匹配内置/共享/本地记忆，展示来源/版本/状态/验证日期/样张/已知限制；用户选 reuse/adapt/new；无匹配自动进入 new；绑定写入档案 `screenshot_bindings.json`。
+- **首次完整报告确认门**（ticket 05）：`first-report-run` 真实运行适配器 → 现有 `bundle_evidence` → `generate_report` → `embed_figures` → `verify_render(..., evidence=...)`；`first-report-confirm` 记录 confirmed_at/report SHA/确认人；`first-report-reject` 记录反馈；`accept/finalize` 在确认前拒绝；`sample-preview` 不能替代。完整报告主图优先适配器 `workflow.primary_shot`（PyCharm `result`），raw_ide 优先 `final_exit`。
+- **适配器生命周期**（ticket 06）：`candidate → verified` 仅在首次完整报告用户确认后；`screenshot-memory-register` / `--base` 派生 candidate 不改旧条目；`screenshot-memory-bind`；内置 candidate 确认后在本地生成 verified 覆盖副本（不改随包内置）；版本固定绑定。
+- **失效与复验**（ticket 07）：版本/OS/DPI/样张/上次运行失败触发 `stale`；`screenshot-memory-revalidate` 真实复验，成功恢复 verified、失败保持 stale；`stale/ported` 不能直接沿用。
+- **共享/导出/导入**（ticket 08）：`screenshot-memory-publish` 默认只预览，用户 `--user-confirmed` 后才写共享库；发布前拒绝本机路径/账号/邮箱等泄漏并重写可移植相对路径；`screenshot-memory-export/import` 校验 manifest 校验和，导入 verified 默认降为 candidate（`--accept-verified` 才信任）。
+- **真实 PyCharm+Tk 适配器**（ticket 09）：`adapters/pycharm_tk/` 一条命令完成启动/复用→打开项目→Shift+F10 Run→4 步真实点击（3、+、5、=）→每状态自动单帧重叠→关窗真实退出码→verify；2026-12-27 真实 smoke（PyCharm 2026.2.1 / Windows 11 / 144 DPI）成功，5 张单帧重叠图、真实退出码 0、verify 0 error 0 warning；证据 `adapters/pycharm_tk/acceptance/smoke_2026-12-27/`；内置候选记忆 `pycharm.tk_single_frame_overlap`（candidate，待首次完整报告用户确认）。
+- **Code::Blocks 迁移**（ticket 10）：旧自动截图迁入 `codeblocks17.console_compact/console_overlap` 脚本适配器与内置记忆；状态 **ported**（本机无 CB17，未在新契约真实复验；旧证据无 raw_ide/raw_app，不冒充 ide_plus_gui/verified）。隔离 profile 等真实环境限制写入 README/SMOKE。
+- **VS Code+Tk 适配器**（ticket 11）：`adapters/vscode_tk/` 适配器/descriptor/候选记忆/42 tests 已交付，启动前清 Electron 环境、隔离 user-data-dir、Ctrl+Shift+B tasks、单帧重叠/真实退出码胶水；**真实 VS Code+Tk smoke 未跑通**：DSH 工具 shell Low 完整性，VS Code 启动前退出（0x80000003）/Electron Mojo `OpenProcess 拒绝访问 (0x5)`；统一入口返回 `ide_launch_blocked_electron`，证据 `adapters/vscode_tk/acceptance/blocked_2026-12-27/`；保持 **candidate / verified=false**，需 Medium+ 正常桌面按 SMOKE.md 复验。
+- **弹窗阻塞防护（通用，适用于任意应用）**（ticket 13，用户反馈）：新增 `core/popup_guard.py` 看门狗并接入 `run_adapter`/脚本适配器：覆盖适配器启动的任意目标应用及子进程（进程树），复用应用用 `target_processes`/`target_pids` 声明，默认 `global_fallback` 识别任意应用运行期间新出现的 native modal/提示弹窗；持久模态弹窗（Trust/登录/许可/权限/SDK/更新/Start Failed 等）超 grace 后立即终止适配器并返回 `popup_blocking`（含标题/进程/类名/next_actions），不再干等 timeout；Tip of the Day/Release Notes 等无害提示可自动关闭并记 warning；安全/登录/许可/信任类绝不自动代答。另提供 `popup-scan`（任意应用）与仅限无害弹窗的 `popup-dismiss`；Agent 按 SKILL 停下请用户处理，不用 CUA 弹窗上反复点击。真实 Win32 `#32770` 弹窗自测：5.73s 内识别、终止并关闭，证据 `.scratch/screenshot-memory/acceptance/popup_guard_selftest.json`。经独立验收发现并修正：PyCharm 冷启动无标题 `SunAwtDialog` 启动/进度窗误杀——有标题弹窗 4.5s、无标题弹窗 20s（`untitled_grace_s` 可配）后才中止。
+- **独立验收与标题保护（ticket 12）**：独立 Agent 按 SKILL 用真实 PyCharm+Tk 完成新模板首次学习；首轮看门狗误杀 PyCharm 冷启动空标题 `SunAwtDialog`（已改 20s untitled grace），复跑 40.05s 成功产出完整报告（真实单帧重叠、真实退出码 0、completion-check 全过）。验收用户发现 `replace` 会把“五、实验结果/六、实验总结”章节标题替换掉 → 新增 `first-report-run` 预检 `heading_would_be_replaced`，要求 `after_first/sections`；完整报告生成后同步把 manifest 从中间态 `needs_assets` 更新为最终 `passed/complete`。修订后 38.27s 生成最终报告（SHA `44223c7e…`，标题保留、真实图嵌入、媒体 SHA 一致）→ 验收用户确认 → builtin PyCharm candidate 在隔离 `memory-local` 升 verified（builtin 不变）→ `accept/finalize` 成功（profile `验收用户（模拟）/5559dbf18bf0be82` v1）；拒绝→修订→确认→记录完整。全量 349 tests OK（skipped=2，其中 1 为 opt-in VS Code live）。VS Code 实机 smoke 仍受 DSH Low 完整性阻塞，ticket 11 保持 candidate。
+- **测试**：报告测试 294+ 项（含新增 01–10 测试；`tests/test_pycharm_tk_adapter.py` 24 项，其中 1 项 live skip；声明式 18 项；Code::Blocks 24 项）；真实 PyCharm smoke 证据随包。
+
+**范围外**：非 IDE 软件（Excel/浏览器）本轮不做；不设固定分钟 SLA；不区分弱/强 Agent。首次完整报告确认是用户行为，Agent 不得自行确认。
+
 ## 0.40.0（2026-12-26）
 
 按《实验5-运行截图未重叠原因与解决报告》修复“截图未重叠”根因；针对其他 Agent 不稳定、必须普适的问题，把重叠从**依赖 Agent 自觉不切窗**改为**系统自动保证**（内置 `ide-run-capture` v0.6.0）：

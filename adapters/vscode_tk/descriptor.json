@@ -1,0 +1,43 @@
+{
+  "adapter_id": "vscode.tk_single_frame_overlap",
+  "adapter_kind": "script",
+  "software_id": "vscode",
+  "software_label": "VS Code",
+  "scene": "tk_single_frame_overlap",
+  "layout": "ide_plus_gui",
+  "version": "0.1.0",
+  "status": "candidate",
+  "entry": "adapter.py",
+  "adapter_dir": "adapters/vscode_tk",
+  "software_version": "VS Code 1.127.0 (4fe60c8b1c) — 已探测；本会话未完成实机 smoke",
+  "os": "Windows 11 (10.0.26300)",
+  "dpi": 144,
+  "description": "VS Code + Tk 单帧重叠：一条命令完成 VS Code 启动/复用 → 打开项目/源文件 → 默认 build task Run（Ctrl+Shift+B）→ 真实按钮点击 → 自动单帧重叠抓图 → 关窗读取真实 Win32 退出码 → 现有 verify.py 门禁。常规运行不使用 CUA。",
+  "parameters": {
+    "context.project_dir": "必填；VS Code 项目目录绝对路径（不能是 .py 文件）",
+    "context.source_files": "可选；项目内源文件数组（默认 main.py）；每个文件记录 SHA-256",
+    "context.entry_file": "可选；要在 VS Code 中打开并 Run 的文件（默认 source_files[0] / main.py）",
+    "context.input_text": "可选；演示计算器可据 ui_layout.json 自动派生点击步骤（如 '3+5'）",
+    "context.interaction_steps": "可选；步骤数组 [{shot,label,clicks:[按钮名/坐标],keys:[],type_text,expect_change,roi,ignore}]；优先于 scene 默认步骤",
+    "context.interactions_file": "可选；上面步骤的 JSON 文件",
+    "context.app_titles": "可选；Tk 窗口标题片段数组（默认取项目 adapter_scene.json）",
+    "context.profile_settings": "可选；ide_exe / python_executable / launch_mode(auto|reuse|launch) / isolated_profile / user_data_dir / extensions_dir / isolated_profile_root / run_hotkey / manage_tasks_json / task_label / tasks_file / app_titles / launch_timeout_s / wait_app_timeout_s / open_timeout_s / overlap / keep_ide_open",
+    "context.review": "可选；人工/Agent 看图后的 {reviewed,code_visible,gui_visible,exit_code,reviewer,human_reviewed}；exit_code 必须等于真实进程退出码",
+    "context.scene_config": "可选；场景配置 JSON（默认 <project_dir>/adapter_scene.json）"
+  },
+  "inputs": ["context.project_dir", "context.source_files", "context.interaction_steps", "context.output_dir"],
+  "outputs": ["result.json", "run.json", "verification.json", "fig_<shot>.png", "raw_ide_*.png", "raw_app_*.png", "diff_<shot>.png", "adapter_log.json", "_adapter_profile.json", "_vscode_launch_*.log"],
+  "requires": ["Windows 10/11 交互式桌面会话（Medium 及以上完整性；Low 完整性沙箱见 known_limitations）", "VS Code 1.127.0（仅探测到版本；尚未完成实机 smoke）", "带 tkinter/Tk 8.6 的 Python 解释器（默认运行适配器的解释器，可用 python_executable 覆盖）", "Pillow + numpy（自动像素复核）", "ide-run-capture scripts（stdlib + Pillow/numpy）"],
+  "known_limitations": [
+    "未完成真实 VS Code + Tk 实机 smoke：本会话 DSH 工具 shell 为 Low 完整性级别，Electron 窗口出现前即退出 0x80000003；--no-sandbox 时 Mojo 命名管道被拒 0xffff7001。因此 adapter 保持 candidate，未标 verified，也没有 acceptance 样张。",
+    "只在 VS Code 1.127.0 / Windows 11 10.0.26300 上探测过版本与启动失败路径；任何版本的实机验证都尚未发生，不得宣称 verified",
+    "只覆盖 tk_single_frame_overlap 场景（Tk 计算器演示）；不是任意 Tk 程序/任意 IDE 的通用适配器",
+    "Run 机制是 VS Code 默认 build task（Ctrl+Shift+B，.vscode/tasks.json 的 group.kind=build + isDefault=true），不是 Shift+F5/F5 调试器；默认由适配器临时写入 tasks.json（含解析到的 python 绝对路径）并在结束时恢复",
+    "默认步骤依赖项目内的 adapter_scene.json + ui_layout.json；换项目需提供对应标题/布局/交互步骤",
+    "Win32 键鼠与焦点要求交互式桌面会话且与 VS Code 同权限；锁屏/服务会话/管理员 IDE 可能失败",
+    "当前 DSH 低完整性沙箱中无法直接启动 Electron（0x80000003）也无法在 --no-sandbox 下建立 Mojo IPC（0xffff7001）；适配器支持复用已在普通桌面会话打开的 VS Code 窗口，但跨完整性级别的输入注入未在本会话验证",
+    "visual_review 由自动像素/几何复核 + 自动 overlap 元数据写入（review_type=automatic_pixel_check），不是人工语义确认；首份完整报告仍须用户确认（ticket 05/06）",
+    "exit_code 来自 Tk 窗口所属进程的 Win32 GetExitCodeProcess（真实运行结果），不是 OCR 识别终端；raw_ide_final_exit.png 留作人工核对"
+  ],
+  "provenance": {"author": "ticket-11", "created_at": "2026-12-27", "source": "builtin candidate", "smoke": "未完成（见 adapters/vscode_tk/SMOKE.md 与 acceptance/blocked_2026-12-27/）"}
+}

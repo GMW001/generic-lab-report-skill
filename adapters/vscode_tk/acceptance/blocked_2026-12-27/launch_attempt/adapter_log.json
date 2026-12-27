@@ -1,0 +1,289 @@
+{
+  "adapter_id": "vscode.tk_single_frame_overlap",
+  "adapter_version": "0.1.0",
+  "started_at": "2026-12-27T14:01:07+08:00",
+  "events": [],
+  "scripts": [],
+  "request": {
+    "adapter_id": "vscode.tk_single_frame_overlap",
+    "request_id": "d06c2f30f3a6475e9c078eaa90cd0188",
+    "project_dir": "<WORKSPACE>\\lab-report-skill\\adapters\\vscode_tk\\demo\\tk_calculator",
+    "entry_file": "main.py",
+    "source_files": [
+      "<WORKSPACE>\\lab-report-skill\\adapters\\vscode_tk\\demo\\tk_calculator\\main.py"
+    ],
+    "input_text": "3+5",
+    "interactions_source": "derived_from_input_text",
+    "primary_shot": "result",
+    "app_titles": [
+      "VS Code Tk 计算器"
+    ],
+    "ui_layout": "<WORKSPACE>\\lab-report-skill\\adapters\\vscode_tk\\demo\\tk_calculator\\ui_layout.json"
+  },
+  "environment": {
+    "platform": "Windows 11 (10.0.26300)",
+    "screen": [
+      2560,
+      1600
+    ],
+    "dpi": 144,
+    "vscode": {
+      "exe": "D:\\C\\Microsoft VS Code\\Code.exe",
+      "exists": true,
+      "version": "1.127.0",
+      "commit": "4fe60c8b1cdac1c4c174f2fb180d0d758272d713",
+      "product": "Visual Studio Code",
+      "product_info_path": "D:\\C\\Microsoft VS Code\\4fe60c8b1c\\resources\\app\\product.json",
+      "layout_type": "versioned",
+      "release_date": "2026-06-30T10:52:33+02:00",
+      "resolved_from": "auto"
+    },
+    "integrity_level": "low",
+    "electron_env_pollutants_present": [
+      "ELECTRON_RUN_AS_NODE"
+    ],
+    "python_runtime": "C:\\Users\\<user>\\.dsh\\dsh-runtimes\\dsh-primary-runtime\\dependencies\\python\\python.exe",
+    "python_version": "3.12.14"
+  },
+  "python_runtime": {
+    "executable": "C:\\Users\\<user>\\.dsh\\dsh-runtimes\\dsh-primary-runtime\\dependencies\\python\\python.exe",
+    "resolved": "C:\\Users\\<user>\\.dsh\\dsh-runtimes\\dsh-primary-runtime\\dependencies\\python\\python.exe",
+    "version": "3.12.14",
+    "tk": "8.6",
+    "source": "adapter_interpreter"
+  },
+  "isolated_profile": {
+    "isolated_profile": true,
+    "user_data_dir": "C:\\Users\\<user>\\AppData\\Local\\Temp\\dsh-qV5tIV\\vscode_tk_adapter_profile\\user-data",
+    "extensions_dir": "C:\\Users\\<user>\\AppData\\Local\\Temp\\dsh-qV5tIV\\vscode_tk_adapter_profile\\extensions",
+    "root": "C:\\Users\\<user>\\AppData\\Local\\Temp\\dsh-qV5tIV\\vscode_tk_adapter_profile"
+  },
+  "launch_command": {
+    "argv": [
+      "D:\\C\\Microsoft VS Code\\Code.exe",
+      "--user-data-dir",
+      "C:\\Users\\<user>\\AppData\\Local\\Temp\\dsh-qV5tIV\\vscode_tk_adapter_profile\\user-data",
+      "--extensions-dir",
+      "C:\\Users\\<user>\\AppData\\Local\\Temp\\dsh-qV5tIV\\vscode_tk_adapter_profile\\extensions",
+      "--disable-workspace-trust",
+      "--skip-welcome",
+      "--skip-release-notes",
+      "<WORKSPACE>\\lab-report-skill\\adapters\\vscode_tk\\demo\\tk_calculator",
+      "<WORKSPACE>\\lab-report-skill\\adapters\\vscode_tk\\demo\\tk_calculator\\main.py"
+    ],
+    "cwd": "<WORKSPACE>\\lab-report-skill\\adapters\\vscode_tk\\demo\\tk_calculator",
+    "env_removed": [
+      "ELECTRON_RUN_AS_NODE"
+    ],
+    "stdout_log": "_vscode_launch_stdout.log",
+    "stderr_log": "_vscode_launch_stderr.log",
+    "pid": 24480
+  },
+  "launch_diagnostics": {
+    "exe": "D:\\C\\Microsoft VS Code\\Code.exe",
+    "project_dir": "<WORKSPACE>\\lab-report-skill\\adapters\\vscode_tk\\demo\\tk_calculator",
+    "exit_code": 2147483651,
+    "exit_code_hex": "0x80000003",
+    "process_alive": false,
+    "timeout_s": 25.0,
+    "stderr_tail": "",
+    "stderr_log": "_vscode_launch_stderr.log",
+    "stdout_log": "_vscode_launch_stdout.log",
+    "integrity": "low",
+    "env_removed": [
+      "ELECTRON_RUN_AS_NODE"
+    ],
+    "isolated_profile": {
+      "isolated_profile": true,
+      "user_data_dir": "C:\\Users\\<user>\\AppData\\Local\\Temp\\dsh-qV5tIV\\vscode_tk_adapter_profile\\user-data",
+      "extensions_dir": "C:\\Users\\<user>\\AppData\\Local\\Temp\\dsh-qV5tIV\\vscode_tk_adapter_profile\\extensions",
+      "root": "C:\\Users\\<user>\\AppData\\Local\\Temp\\dsh-qV5tIV\\vscode_tk_adapter_profile"
+    },
+    "visible_windows": [
+      {
+        "hwnd": 198570,
+        "title": "修正实验报告AI痕迹与学术风格 — DeepSeek Harness",
+        "class_name": "Chrome_WidgetWin_1",
+        "pid": 46176,
+        "rect": [
+          -11,
+          -11,
+          2571,
+          1539
+        ]
+      },
+      {
+        "hwnd": 199220,
+        "title": "你看，天黑了 - 魔鬼花园 (李安健)",
+        "class_name": "Chrome_WidgetWin_1",
+        "pid": 23448,
+        "rect": [
+          1251,
+          135,
+          2922,
+          1212
+        ]
+      },
+      {
+        "hwnd": 197970,
+        "title": "AI工具 - 文件资源管理器",
+        "class_name": "CabinetWClass",
+        "pid": 42612,
+        "rect": [
+          -32000,
+          -32000,
+          -31763,
+          -31961
+        ]
+      },
+      {
+        "hwnd": 394790,
+        "title": "设置",
+        "class_name": "Windows.UI.Core.CoreWindow",
+        "pid": 24964,
+        "rect": [
+          0,
+          11,
+          2560,
+          1539
+        ]
+      },
+      {
+        "hwnd": 197662,
+        "title": "设置",
+        "class_name": "ApplicationFrameWindow",
+        "pid": 28892,
+        "rect": [
+          -11,
+          -11,
+          2571,
+          1539
+        ]
+      },
+      {
+        "hwnd": 67448,
+        "title": "Nahimic",
+        "class_name": "Windows.UI.Core.CoreWindow",
+        "pid": 3052,
+        "rect": [
+          0,
+          49,
+          1800,
+          1246
+        ]
+      },
+      {
+        "hwnd": 67408,
+        "title": "Nahimic",
+        "class_name": "ApplicationFrameWindow",
+        "pid": 28892,
+        "rect": [
+          59,
+          48,
+          1881,
+          1305
+        ]
+      },
+      {
+        "hwnd": 197332,
+        "title": "Windows 输入体验",
+        "class_name": "Windows.UI.Core.CoreWindow",
+        "pid": 47660,
+        "rect": [
+          0,
+          0,
+          2560,
+          1600
+        ]
+      },
+      {
+        "hwnd": 395864,
+        "title": "DeepSeek 开放平台 和另外 2 个页面 - 个人 - Microsoft​ Edge",
+        "class_name": "Chrome_WidgetWin_1",
+        "pid": 3268,
+        "rect": [
+          -32000,
+          -32000,
+          -31763,
+          -31961
+        ]
+      },
+      {
+        "hwnd": 67826,
+        "title": "WorkBuddy",
+        "class_name": "Chrome_WidgetWin_1",
+        "pid": 2360,
+        "rect": [
+          -32000,
+          -32000,
+          -31763,
+          -31961
+        ]
+      },
+      {
+        "hwnd": 65806,
+        "title": "Program Manager",
+        "class_name": "Progman",
+        "pid": 42612,
+        "rect": [
+          0,
+          0,
+          2560,
+          1600
+        ]
+      }
+    ],
+    "window_found": false,
+    "version": "1.127.0",
+    "code_cli_version_ok": true
+  },
+  "finished_at": "2026-12-27T14:01:08+08:00",
+  "ok": false,
+  "timings_ms": {
+    "resolve_ms": 2,
+    "probe_ms": 161
+  },
+  "total_ms": 1354,
+  "warnings": [
+    "当前进程为 Low 完整性级别：Electron/Chromium 需 Medium 及以上，直接启动 VS Code 会以 0x80000003 退出；如已有该项目 VS Code 窗口则复用，否则适配器会返回 ide_launch_blocked_electron 及 next_actions。"
+  ],
+  "settings": {
+    "ide_exe": null,
+    "python_executable": null,
+    "app_titles": null,
+    "run_hotkey": [
+      "ctrl",
+      "shift",
+      "b"
+    ],
+    "launch_mode": "auto",
+    "isolated_profile": true,
+    "user_data_dir": null,
+    "extensions_dir": null,
+    "manage_tasks_json": true,
+    "task_label": "tk-calculator: run (vscode.tk_single_frame_overlap)",
+    "tasks_file": null,
+    "launch_timeout_s": 25.0,
+    "open_timeout_s": 45.0,
+    "wait_app_timeout_s": 15.0,
+    "overlap": {
+      "min_ratio": 0.5,
+      "placement": "auto",
+      "margin": 24,
+      "ignore_titles": [],
+      "ignore_classes": []
+    },
+    "keep_ide_open": true
+  },
+  "artifacts": {
+    "run_json": null,
+    "verification": null,
+    "result": "result.json",
+    "primary_shot": "result"
+  },
+  "integrity_level": "low",
+  "env_removed": [
+    "ELECTRON_RUN_AS_NODE"
+  ],
+  "tasks_json": null
+}

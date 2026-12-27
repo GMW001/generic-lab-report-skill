@@ -1,0 +1,25 @@
+{
+  "schema_version": 1,
+  "request_id": "a86f13036e934eb8b10892f812938948",
+  "adapter_id": "pycharm.tk_single_frame_overlap",
+  "adapter_kind": "script",
+  "requirement": {
+    "software_id": "pycharm",
+    "scene": "tk_single_frame_overlap",
+    "layout": "ide_plus_gui",
+    "part_id": "part_001",
+    "slot": "1.",
+    "description": "Tk 计算器 3 + 5 = 8（PyCharm 单帧重叠）"
+  },
+  "context": {
+    "project_dir": "<WORKSPACE>\\lab-report-skill\\adapters\\pycharm_tk\\demo\\tk_calculator",
+    "input_text": "3+5",
+    "profile_settings": {
+      "isolated_profile_root": "<WORKSPACE>\\pycharm_tk_runtime",
+      "wait_app_timeout_s": 30.0,
+      "launch_timeout_s": 150.0
+    },
+    "output_dir": "<WORKSPACE>\\lab-report-skill\\adapters\\pycharm_tk\\acceptance\\smoke_2026-12-27"
+  },
+  "out_dir": "<WORKSPACE>\\lab-report-skill\\adapters\\pycharm_tk\\acceptance\\smoke_2026-12-27"
+}

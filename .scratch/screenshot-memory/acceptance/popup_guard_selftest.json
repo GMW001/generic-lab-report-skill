@@ -1,0 +1,32 @@
+{
+  "elapsed_s": 5.73,
+  "ok": false,
+  "error_code": "popup_blocking",
+  "error": "检测到阻塞弹窗，已中止适配器进程：Popup Guard Self-Test [python.exe / #32770]",
+  "next_actions": [
+    {
+      "action": "ask_user_close_popup",
+      "hint": "截图过程中出现了阻塞弹窗（如 Trust/登录/许可/权限/SDK 配置/更新/Start Failed）。请把弹窗标题与提示给用户看，由用户本人关闭或处理；不要用 CUA 在弹窗界面反复点击/等待。登录、许可、信任、权限、系统更新类提示只能用户处理。"
+    },
+    {
+      "action": "retry_after_popup_closed",
+      "hint": "弹窗关闭后重新运行同一适配器/首次完整报告；如反复出现同一弹窗，请先修环境（例如 PyCharm 隔离 profile、VS Code 的 --disable-workspace-trust/--skip-welcome 等）；常规适配器应是程序化路径，不应由 Agent 手工逐步点弹窗。"
+    }
+  ],
+  "popups": [
+    {
+      "hwnd": 6425132,
+      "pid": 1420,
+      "process": "python.exe",
+      "title": "Popup Guard Self-Test",
+      "class_name": "#32770",
+      "ex_style": 65793,
+      "owner": 0,
+      "kind": "user_required",
+      "reason": "模态对话框（#32770）阻塞了当前操作",
+      "scope": "scoped",
+      "first_seen": 330117.25,
+      "detected_at": 1798351371.625861
+    }
+  ]
+}

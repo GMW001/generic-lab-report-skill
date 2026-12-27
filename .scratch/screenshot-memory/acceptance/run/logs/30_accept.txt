@@ -1,0 +1,7 @@
+﻿{
+  "draft": "<WORKSPACE>\\lab-report-skill\\.scratch\\screenshot-memory\\acceptance\\run\\draft.json",
+  "status": "accepted",
+  "accepted_at": "2026-12-27T14:28:21+08:00",
+  "pending_confirmations": 0
+}
+

@@ -1,0 +1,497 @@
+{
+  "schema_version": 2,
+  "kind": "gui",
+  "run_id": "20261227-142128-13c9dd",
+  "layout": "ide_plus_gui",
+  "source_files": [
+    {
+      "path": "<WORKSPACE>\\lab-report-skill\\adapters\\pycharm_tk\\demo\\tk_calculator\\main.py",
+      "sha256": "767b64031ba0f914b99d59032e8da63c89d457fc944047bdc3ae347a9020c1ae"
+    }
+  ],
+  "figures": [
+    {
+      "slot": "1.",
+      "part_id": "part_002",
+      "task": "sr_001",
+      "run_id": "20261227-142128-13c9dd",
+      "layout": "ide_plus_gui",
+      "composite": {
+        "path": "sr_001\\fig_result.png",
+        "sha256": "ba83d6c964b9a870b0783e2c0cea48a0cdec7c7e32b69c68c6362441793d4956"
+      },
+      "single_frame": true,
+      "overlap_confirmed": true,
+      "overlap": {
+        "auto_verified": true,
+        "single_frame": true,
+        "overlap_ratio": 0.9442,
+        "app_above_ide": true,
+        "min_ratio": 0.5,
+        "crop": [
+          191,
+          30,
+          2129,
+          1459
+        ],
+        "ide_rect": [
+          238,
+          30,
+          2320,
+          1489
+        ],
+        "app_rect": [
+          191,
+          105,
+          1033,
+          933
+        ],
+        "intersection": [
+          238,
+          105,
+          795,
+          828
+        ],
+        "obstructions": [],
+        "reason": "ok",
+        "z_index_ide": 2,
+        "z_index_app": 1,
+        "ignore_titles": [
+          "Program Manager",
+          "Windows Input Experience"
+        ],
+        "ignore_classes": [
+          "Progman",
+          "Shell_SecondaryTrayWnd",
+          "Shell_TrayWnd",
+          "SysShadow",
+          "Windows.UI.Core.CoreWindow",
+          "WorkerW"
+        ],
+        "ok": true,
+        "shot": "result"
+      },
+      "raw_ide": {
+        "path": "sr_001\\raw_ide_final_exit.png",
+        "sha256": "146e75608a3efe921861b8ad95485e44939bffb7bfd079ce3e65b8de29a5fa2e"
+      },
+      "raw_app": {
+        "path": "sr_001\\raw_app_result.png",
+        "sha256": "972c7bb16e1f5e85c30be740a987d2ab70684126e3f854ec61cb4e3942692714"
+      },
+      "exit_code": 0,
+      "exit_code_observed": true,
+      "interactions": [
+        {
+          "step": "点击按钮 3（输入 3+5）",
+          "shot": "input_1_3",
+          "expected": "画面发生变化（真实点击/输入生效）",
+          "actual": "点击/输入后画面发生超过容差的变化（roi_tolerance；changed_pixels=2456，bbox=[390, 120, 84, 43]）；变化来自真实截图，语义正确性仍需看图复核。",
+          "pass": true,
+          "evidence": "<WORKSPACE>\\lab-report-skill\\.scratch\\screenshot-memory\\acceptance\\run\\evidence\\first-run-20261227-142120\\sr_001\\raw_app_input_1_3.png",
+          "figure": "fig_input_1_3.png",
+          "sha_changed": true,
+          "changed": true,
+          "change_detection": {
+            "method": "roi_tolerance",
+            "changed": true,
+            "sha_changed": true,
+            "roi": [
+              54,
+              78,
+              756,
+              125
+            ],
+            "ignore": [],
+            "diff": {
+              "method": "roi_tolerance",
+              "changed": true,
+              "changed_pixels": 2456,
+              "total_pixels": 94500,
+              "changed_ratio": 0.02598942,
+              "bbox": [
+                390,
+                120,
+                84,
+                43
+              ],
+              "roi": [
+                54,
+                78,
+                756,
+                125
+              ],
+              "ignore": [],
+              "threshold": 0.1,
+              "max_diff_pixels": 80,
+              "max_diff_ratio": 0.0005,
+              "mean_abs_diff": 3.0151,
+              "before_size": [
+                864,
+                839
+              ],
+              "after_size": [
+                864,
+                839
+              ],
+              "size_mismatch": false,
+              "diff_path": "<WORKSPACE>\\lab-report-skill\\.scratch\\screenshot-memory\\acceptance\\run\\evidence\\first-run-20261227-142120\\sr_001\\diff_input_1_3.png"
+            }
+          },
+          "targets": [
+            {
+              "method": "button_map",
+              "x": 710,
+              "y": 693,
+              "confidence": null,
+              "detail": {
+                "spec": "3"
+              },
+              "attempts": [
+                {
+                  "method": "button_map",
+                  "ok": true
+                }
+              ],
+              "spec": "3"
+            }
+          ],
+          "roi": [
+            54,
+            78,
+            756,
+            125
+          ],
+          "diff_image": "diff_input_1_3.png",
+          "needs_visual_review": true
+        },
+        {
+          "step": "点击按钮 +（输入 3+5）",
+          "shot": "input_2_plus",
+          "expected": "画面发生变化（真实点击/输入生效）",
+          "actual": "点击/输入后画面发生超过容差的变化（roi_tolerance；changed_pixels=981，bbox=[399, 123, 62, 35]）；变化来自真实截图，语义正确性仍需看图复核。",
+          "pass": true,
+          "evidence": "<WORKSPACE>\\lab-report-skill\\.scratch\\screenshot-memory\\acceptance\\run\\evidence\\first-run-20261227-142120\\sr_001\\raw_app_input_2_plus.png",
+          "figure": "fig_input_2_plus.png",
+          "sha_changed": true,
+          "changed": true,
+          "change_detection": {
+            "method": "roi_tolerance",
+            "changed": true,
+            "sha_changed": true,
+            "roi": [
+              54,
+              78,
+              756,
+              125
+            ],
+            "ignore": [],
+            "diff": {
+              "method": "roi_tolerance",
+              "changed": true,
+              "changed_pixels": 981,
+              "total_pixels": 94500,
+              "changed_ratio": 0.01038095,
+              "bbox": [
+                399,
+                123,
+                62,
+                35
+              ],
+              "roi": [
+                54,
+                78,
+                756,
+                125
+              ],
+              "ignore": [],
+              "threshold": 0.1,
+              "max_diff_pixels": 80,
+              "max_diff_ratio": 0.0005,
+              "mean_abs_diff": 1.3041,
+              "before_size": [
+                864,
+                839
+              ],
+              "after_size": [
+                864,
+                839
+              ],
+              "size_mismatch": false,
+              "diff_path": "<WORKSPACE>\\lab-report-skill\\.scratch\\screenshot-memory\\acceptance\\run\\evidence\\first-run-20261227-142120\\sr_001\\diff_input_2_plus.png"
+            }
+          },
+          "targets": [
+            {
+              "method": "button_map",
+              "x": 905,
+              "y": 402,
+              "confidence": null,
+              "detail": {
+                "spec": "+"
+              },
+              "attempts": [
+                {
+                  "method": "button_map",
+                  "ok": true
+                }
+              ],
+              "spec": "+"
+            }
+          ],
+          "roi": [
+            54,
+            78,
+            756,
+            125
+          ],
+          "diff_image": "diff_input_2_plus.png",
+          "needs_visual_review": true
+        },
+        {
+          "step": "点击按钮 5（输入 3+5）",
+          "shot": "input_3_5",
+          "expected": "画面发生变化（真实点击/输入生效）",
+          "actual": "点击/输入后画面发生超过容差的变化（roi_tolerance；changed_pixels=1578，bbox=[381, 123, 101, 35]）；变化来自真实截图，语义正确性仍需看图复核。",
+          "pass": true,
+          "evidence": "<WORKSPACE>\\lab-report-skill\\.scratch\\screenshot-memory\\acceptance\\run\\evidence\\first-run-20261227-142120\\sr_001\\raw_app_input_3_5.png",
+          "figure": "fig_input_3_5.png",
+          "sha_changed": true,
+          "changed": true,
+          "change_detection": {
+            "method": "roi_tolerance",
+            "changed": true,
+            "sha_changed": true,
+            "roi": [
+              54,
+              78,
+              756,
+              125
+            ],
+            "ignore": [],
+            "diff": {
+              "method": "roi_tolerance",
+              "changed": true,
+              "changed_pixels": 1578,
+              "total_pixels": 94500,
+              "changed_ratio": 0.01669841,
+              "bbox": [
+                381,
+                123,
+                101,
+                35
+              ],
+              "roi": [
+                54,
+                78,
+                756,
+                125
+              ],
+              "ignore": [],
+              "threshold": 0.1,
+              "max_diff_pixels": 80,
+              "max_diff_ratio": 0.0005,
+              "mean_abs_diff": 2.1056,
+              "before_size": [
+                864,
+                839
+              ],
+              "after_size": [
+                864,
+                839
+              ],
+              "size_mismatch": false,
+              "diff_path": "<WORKSPACE>\\lab-report-skill\\.scratch\\screenshot-memory\\acceptance\\run\\evidence\\first-run-20261227-142120\\sr_001\\diff_input_3_5.png"
+            }
+          },
+          "targets": [
+            {
+              "method": "button_map",
+              "x": 514,
+              "y": 547,
+              "confidence": null,
+              "detail": {
+                "spec": "5"
+              },
+              "attempts": [
+                {
+                  "method": "button_map",
+                  "ok": true
+                }
+              ],
+              "spec": "5"
+            }
+          ],
+          "roi": [
+            54,
+            78,
+            756,
+            125
+          ],
+          "diff_image": "diff_input_3_5.png",
+          "needs_visual_review": true
+        },
+        {
+          "step": "点击等号 =，显示计算结果",
+          "shot": "result",
+          "expected": "画面发生变化（真实点击/输入生效）",
+          "actual": "点击/输入后画面发生超过容差的变化（roi_tolerance；changed_pixels=2398，bbox=[342, 123, 182, 35]）；变化来自真实截图，语义正确性仍需看图复核。",
+          "pass": true,
+          "evidence": "<WORKSPACE>\\lab-report-skill\\.scratch\\screenshot-memory\\acceptance\\run\\evidence\\first-run-20261227-142120\\sr_001\\raw_app_result.png",
+          "figure": "fig_result.png",
+          "sha_changed": true,
+          "changed": true,
+          "change_detection": {
+            "method": "roi_tolerance",
+            "changed": true,
+            "sha_changed": true,
+            "roi": [
+              54,
+              78,
+              756,
+              125
+            ],
+            "ignore": [],
+            "diff": {
+              "method": "roi_tolerance",
+              "changed": true,
+              "changed_pixels": 2398,
+              "total_pixels": 94500,
+              "changed_ratio": 0.02537566,
+              "bbox": [
+                342,
+                123,
+                182,
+                35
+              ],
+              "roi": [
+                54,
+                78,
+                756,
+                125
+              ],
+              "ignore": [],
+              "threshold": 0.1,
+              "max_diff_pixels": 80,
+              "max_diff_ratio": 0.0005,
+              "mean_abs_diff": 3.0993,
+              "before_size": [
+                864,
+                839
+              ],
+              "after_size": [
+                864,
+                839
+              ],
+              "size_mismatch": false,
+              "diff_path": "<WORKSPACE>\\lab-report-skill\\.scratch\\screenshot-memory\\acceptance\\run\\evidence\\first-run-20261227-142120\\sr_001\\diff_result.png"
+            }
+          },
+          "targets": [
+            {
+              "method": "button_map",
+              "x": 905,
+              "y": 693,
+              "confidence": null,
+              "detail": {
+                "spec": "="
+              },
+              "attempts": [
+                {
+                  "method": "button_map",
+                  "ok": true
+                }
+              ],
+              "spec": "="
+            }
+          ],
+          "roi": [
+            54,
+            78,
+            756,
+            125
+          ],
+          "diff_image": "diff_result.png",
+          "needs_visual_review": true
+        }
+      ],
+      "visual_review": {
+        "reviewed": true,
+        "code_visible": true,
+        "gui_visible": true,
+        "overlap_confirmed": true,
+        "review_type": "automatic_pixel_check",
+        "reviewer": "pycharm_tk_adapter/0.1.0:auto-visual-check",
+        "reviewed_at": "2026-12-27T14:21:59+08:00",
+        "human_reviewed": false,
+        "human_spot_check_recommended": true,
+        "auto_check": {
+          "ok": true,
+          "code_visible": true,
+          "gui_visible": true,
+          "errors": [],
+          "checks": {
+            "primary_shot": "result",
+            "primary_figure": "fig_result.png",
+            "overlap": {
+              "single_frame": true,
+              "composite": false,
+              "overlap_confirmed": true,
+              "auto_verified": true,
+              "ok": true,
+              "app_above_ide": true,
+              "overlap_ratio": 0.9442,
+              "min_ratio": 0.5,
+              "obstructions": [],
+              "reason": "ok"
+            },
+            "figure_size": [
+              2129,
+              1459
+            ],
+            "app_region": {
+              "rect_in_figure": [
+                0,
+                75,
+                842,
+                828
+              ],
+              "pixels": 697176,
+              "stats": {
+                "samples": 77556,
+                "std": 82.147,
+                "mean": 197.487,
+                "range": 255.0
+              }
+            },
+            "ide_region": {
+              "exposed_ratio": 0.7756,
+              "stats": {
+                "samples": 268214,
+                "std": 30.557,
+                "mean": 35.595,
+                "range": 243.843
+              }
+            },
+            "thresholds": {
+              "min_app_std": 8.0,
+              "min_code_std": 6.0,
+              "min_exposed_ratio": 0.12
+            },
+            "gui_visible": true,
+            "code_visible": true,
+            "final_exit_capture": "raw_ide_final_exit.png",
+            "ok": true
+          }
+        },
+        "note": "自动像素/几何复核 + 自动 overlap 元数据；不是人工语义确认。报告发布前仍须看图并完成首次完整报告用户确认（ticket 05/06）。"
+      }
+    }
+  ],
+  "cleanup": {
+    "temp_files_removed": true,
+    "user_files_restored": true,
+    "notes": "适配器只在 out_dir 写证据，未向项目写入源码/数据；PyCharm 自身会更新 .idea 工作区状态。 PyCharm 保持打开以便复用。"
+  },
+  "generated_at": "2026-12-27T14:21:59+08:00"
+}

@@ -1,0 +1,44 @@
+{
+  "_comment": "ticket-11 交付的候选记忆条目（candidate）。adapter_dir / reference_samples 相对本仓库内置记忆根 screenshot_memory/builtin 时为下值；换其它记忆根请改成相对新根或本地绝对路径。未完成实机 smoke，因此没有 reference_samples，status 必须保持 candidate。",
+  "adapter_id": "vscode.tk_single_frame_overlap",
+  "adapter_kind": "script",
+  "entry": "adapter.py",
+  "adapter_dir": "../../adapters/vscode_tk",
+  "software_id": "vscode",
+  "software_label": "VS Code",
+  "scene": "tk_single_frame_overlap",
+  "scene_label": "VS Code + Tk 单帧重叠（计算器多状态点击）",
+  "layout": "ide_plus_gui",
+  "version": "0.1.0",
+  "status": "candidate",
+  "verified": false,
+  "verified_at": null,
+  "verified_on": null,
+  "smoke_tested_on": {
+    "software_version": "1.127.0 (4fe60c8b1c)",
+    "os": "Windows 11 (10.0.26300)",
+    "dpi": 144,
+    "screen": [2560, 1600],
+    "integrity_level": "low (RID 0x1000)",
+    "python": "3.12.14 (Tk 8.6)",
+    "live_smoke_ran": false,
+    "verified": false,
+    "blocker": "Low-integrity DSH tool session: Electron exits 0x80000003 before a window; --no-sandbox hits Mojo named-pipe access denied (0xffff7001). code.cmd --version works. See adapters/vscode_tk/SMOKE.md and acceptance/blocked_2026-12-27/.",
+    "note": "只完成了版本/环境探测与启动失败诊断，没有产出真实截图或 run.json 证据；不得标 verified 或作为已实机验证的适配器展示。"
+  },
+  "description": "VS Code + Tk 单帧重叠：复用/启动 VS Code → 打开项目与源文件 → 默认 build task（Ctrl+Shift+B）Run → 确定性按钮点击 → 每状态自动单帧重叠抓图 → 关窗读取真实进程退出码 → 走现有 verify.py 门禁。",
+  "reference_samples": [],
+  "known_limitations": [
+    "未完成实机 smoke（本会话 Electron 被 Low 完整性/沙箱阻止）；无 acceptance 样张，status=candidate",
+    "Run 依赖 .vscode/tasks.json 的默认 build task（Ctrl+Shift+B），默认由适配器临时写入并恢复",
+    "仅覆盖 tk_single_frame_overlap（Tk 计算器 demo）；场景依赖项目 adapter_scene.json + ui_layout.json",
+    "visual_review 为自动像素/几何复核（automatic_pixel_check），不是人工语义确认；首份完整报告仍须用户确认"
+  ],
+  "provenance": {"author": "ticket-11", "created_at": "2026-12-27", "source": "builtin candidate", "smoke": "blocked (see adapters/vscode_tk/SMOKE.md)"},
+  "parameter_schema": {
+    "required": ["context.project_dir"],
+    "optional": ["context.source_files", "context.entry_file", "context.input_text",
+                 "context.interaction_steps", "context.interactions_file",
+                 "context.app_titles", "context.profile_settings", "context.review"]
+  }
+}

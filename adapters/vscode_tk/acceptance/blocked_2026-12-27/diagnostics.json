@@ -1,0 +1,127 @@
+{
+  "schema_version": 1,
+  "ticket": "11",
+  "adapter_id": "vscode.tk_single_frame_overlap",
+  "date": "2026-12-27",
+  "kind": "launch_blocker_diagnostics",
+  "smoke_completed": false,
+  "verified": false,
+  "status": "candidate",
+  "summary": "真实 VS Code + Tk smoke 没有执行：本会话 DSH 工具 shell 是 Low 完整性级别（RID 0x1000），Code.exe 在窗口出现前以 0x80000003 退出；--no-sandbox 时 Mojo 命名管道被拒 0xffff7001。VS Code 安装本身正常（code.cmd --version → 1.127.0）。没有出现任何 VS Code 窗口或信任/登录/权限弹窗，也没有生成 fig_*/run.json/verification.json。",
+  "environment": {
+    "os": "Windows 11 10.0.26300",
+    "screen": [2560, 1600],
+    "dpi": 144,
+    "session_id": 6,
+    "integrity_level": "low",
+    "integrity_rid": "0x1000",
+    "electron_env_polluted": ["ELECTRON_RUN_AS_NODE"],
+    "env_observed": {"ELECTRON_RUN_AS_NODE": "1"},
+    "python": "3.12.14 (C:/Users/<user>/.dsh/dsh-runtimes/dsh-primary-runtime/dependencies/python/python.exe)",
+    "tk": "8.6",
+    "pillow": "12.3.0",
+    "numpy": "2.3.5",
+    "vscode": {
+      "exe": "D:\\C\\Microsoft VS Code\\Code.exe",
+      "version": "1.127.0",
+      "commit": "4fe60c8b1cdac1c4c174f2fb180d0d758272d713",
+      "product_info": "D:\\C\\Microsoft VS Code\\4fe60c8b1c\\resources\\app\\product.json",
+      "layout": "versioned (Code.exe + <commit>/resources/app/product.json)",
+      "auto_detected_by_adapter": true
+    }
+  },
+  "probes": [
+    {
+      "name": "cli_version",
+      "command": "D:\\C\\Microsoft VS Code\\bin\\code.cmd --version (ELECTRON_RUN_AS_NODE cleared in caller; code.cmd sets it for cli.js only)",
+      "exit_code": 0,
+      "stdout": "1.127.0\n4fe60c8b1cdac1c4c174f2fb180d0d758272d713\nx64",
+      "conclusion": "安装与 CLI 正常，不是“软件不可用”。"
+    },
+    {
+      "name": "direct_gui_launch_with_sanitized_env",
+      "command": "Code.exe --version (env: ELECTRON_RUN_AS_NODE/VSCODE_DEV/ELECTRON_NO_ASAR removed)",
+      "exit_code": 2147483651,
+      "exit_code_hex": "0x80000003",
+      "stderr": "",
+      "conclusion": "Chromium/Electron 在 Low 完整性下窗口出现前即退出（STATUS_BREAKPOINT）。"
+    },
+    {
+      "name": "direct_gui_launch_minimal_env",
+      "command": "Code.exe --version with minimal env (SYSTEMROOT/TEMP/USERPROFILE/APPDATA/LOCALAPPDATA/PATH/...)",
+      "exit_code": 2147483651,
+      "exit_code_hex": "0x80000003",
+      "stderr": "",
+      "conclusion": "与其它环境变量无关；去掉 ELECTRON_RUN_AS_NODE 也不能解决。"
+    },
+    {
+      "name": "isolated_user_data_dir",
+      "command": "Code.exe --version --user-data-dir <TEMP>/t11_vscode_probe/udd3 (cleaned env)",
+      "exit_code": 2147483651,
+      "exit_code_hex": "0x80000003",
+      "stderr": "",
+      "conclusion": "隔离 user-data-dir 不改变结果；未创建任何 profile 目录。"
+    },
+    {
+      "name": "no_sandbox",
+      "command": "Code.exe --version --no-sandbox (cleaned env)",
+      "exit_code": 4294930433,
+      "exit_code_hex": "0xffff7001",
+      "stderr": "[...:ERROR:third_party\\crashpad\\crashpad\\client\\crashpad_client_win.cc:421] OpenProcess: 拒绝访问。 (0x5)\n[...:FATAL:mojo\\public\\cpp\\platform\\platform_channel.cc:108] Check failed: . : 拒绝访问。 (0x5)\n[...:ERROR:third_party\\crashpad\\crashpad\\client\\crashpad_client_win.cc:142] crash server failed to launch, self-terminating",
+      "conclusion": "越过完整性检查后 Electron Mojo 命名管道被沙箱拒绝（0x5）。"
+    },
+    {
+      "name": "no_sandbox_single_process",
+      "command": "Code.exe --version --no-sandbox --single-process (cleaned env, 25s timeout)",
+      "exit_code": null,
+      "result": "timeout after 25s; no window appeared; process killed by the probe",
+      "conclusion": "不能作为可用启动路径。"
+    },
+    {
+      "name": "no_sandbox_disable_gpu",
+      "command": "Code.exe --version --no-sandbox --disable-gpu (cleaned env)",
+      "exit_code": 4294930433,
+      "exit_code_hex": "0xffff7001",
+      "stderr_tail": "FATAL:mojo\\public\\cpp\\platform\\platform_channel.cc:108 Check failed: . : 拒绝访问。 (0x5)",
+      "conclusion": "与 GPU 无关。"
+    },
+    {
+      "name": "shell_execute_and_explorer",
+      "command": "os.startfile(Code.exe, 'open', '--new-window --user-data-dir <udd> ... <project>') and explorer.exe <Code.exe> ...",
+      "result": "no Code.exe process, no window, no udd directory",
+      "conclusion": "ShellExecute/explorer 仍继承本会话的低完整性；未尝试计划任务/提权等越出沙箱的方式。"
+    },
+    {
+      "name": "token_integrity",
+      "command": "GetTokenInformation(TokenIntegrityLevel) and whoami /groups",
+      "result": "Mandatory Label\\Low Mandatory Level (S-1-16-4096); token RID 0x1000",
+      "conclusion": "根因：DSH 工具 shell 以 Low 完整性运行，Electron 需要 Medium 及以上。"
+    },
+    {
+      "name": "adapter_launch_attempt_via_runner",
+      "command": "core.screenshot_adapters.run_adapter(descriptor, requirement, context, out_dir, timeout_s=120, require_review=True) on demo project with input_text=3+5",
+      "elapsed_s": 1.529,
+      "error_code": "ide_launch_blocked_electron",
+      "next_actions": ["run_in_normal_desktop_session", "reuse_existing_window", "do_not_bypass_sandbox"],
+      "artifacts": "adapters/vscode_tk/acceptance/blocked_2026-12-27/launch_attempt/ (result.json, adapter_log.json, _adapter_request.json, empty _vscode_launch_*.log)",
+      "runner_result": "adapters/vscode_tk/acceptance/blocked_2026-12-27/runner_result.json",
+      "conclusion": "失败路径结构化、可诊断（1.5s 内返回），未伪造 run.json/figures/verification，未声称 verified。"
+    }
+  ],
+  "popup_observed": {
+    "seen": false,
+    "detail": "没有出现 VS Code 窗口或任何信任/登录/权限/更新对话框。桌面枚举中只有用户原有的 Chrome/Edge/WorkBuddy/Nahimic 等窗口；适配器/探针没有向它们发送输入，也没有操作它们。"
+  },
+  "not_done": [
+    "没有真实 VS Code + Tk 窗口抓图（fig_*.png / raw_ide_*.png / raw_app_*.png 均不存在）",
+    "没有 run.json / verification.json；没有 exit_code=0 的真实运行记录",
+    "没有 acceptance 样张；memory-entry.candidate.json 的 reference_samples=[]，status=candidate",
+    "reuse 路径（先由普通桌面启动 VS Code 再让适配器接管）以及跨完整性级别的输入注入未在本会话验证"
+  ],
+  "next_actions": [
+    {"action": "run_in_normal_desktop_session", "hint": "在普通桌面终端（Medium 及以上完整性）运行 tests 里的 opt-in live smoke：设 LAB_REPORT_RUN_LIVE_VSCODE_TK=1 后执行 tests.test_vscode_tk_adapter.VscodeTkLiveSmokeTests；或直接用统一入口调用 adapters/vscode_tk/adapter.py。"},
+    {"action": "or_reuse_existing_window", "hint": "先用桌面快捷方式/Code.exe 打开 adapters/vscode_tk/demo/tk_calculator，再重跑适配器走 reuse；若输入注入被 UIPI 拦住，需在普通会话运行适配器。"},
+    {"action": "do_not_bypass_sandbox", "hint": "不要用 --no-sandbox、计划任务、提权或修改用户设置来绕过；当前 blocker 是会话完整性限制。"},
+    {"action": "record_live_smoke", "hint": "实机 smoke 成功后须按 ticket 09 的 SMOKE.md 记录版本/DPI/耗时/verify 结果与样张，补 memory-entry 的 reference_samples；仍不能标 verified，须 ticket 05/06 首份完整报告用户确认。"}
+  ]
+}

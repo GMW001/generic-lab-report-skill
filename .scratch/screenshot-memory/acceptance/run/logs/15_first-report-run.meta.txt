@@ -1,0 +1,5 @@
+﻿START_LOCAL=2026-12-27T14:18:40.6538214+08:00
+CMD=python core/cli.py first-report-run --draft "<WORKSPACE>\lab-report-skill\.scratch\screenshot-memory\acceptance\run\draft.json" --content "<WORKSPACE>\lab-report-skill\.scratch\screenshot-memory\acceptance\run\content.json" --out "<WORKSPACE>\lab-report-skill\.scratch\screenshot-memory\acceptance\run\实验报告-完整.docx" --evidence-dir "<WORKSPACE>\lab-report-skill\.scratch\screenshot-memory\acceptance\run\evidence" --context .scratch\screenshot-memory\acceptance\context.json --adapter-timeout-s 600
+EXIT=2
+ELAPSED_S=12.52
+END_LOCAL=2026-12-27T14:18:53.1289731+08:00

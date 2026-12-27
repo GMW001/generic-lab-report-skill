@@ -1,0 +1,73 @@
+{
+  "elapsed_s": 1.529,
+  "runner_ok": false,
+  "runner_error_code": "ide_launch_blocked_electron",
+  "runner_error": "VS Code（Electron）在窗口出现前退出：exit 0x80000003（2147483651），当前进程完整性级别=low。Chromium 需要 Medium 及以上完整性；这是当前低完整性/沙箱会话的限制，不是 VS Code 未安装（可用 `code.cmd --version` 验证安装本身）。",
+  "runner_next_actions": [
+    "run_in_normal_desktop_session",
+    "reuse_existing_window",
+    "do_not_bypass_sandbox"
+  ],
+  "runner_timings": {
+    "total_ms": 1525,
+    "stages": {
+      "prepare_ms": 2,
+      "adapter_ms": 1517,
+      "verify_ms": 0
+    },
+    "adapter": {
+      "total_ms": 1354,
+      "stages": {
+        "resolve_ms": 2,
+        "probe_ms": 161,
+        "total_ms": 1354
+      },
+      "status_suggestion": "candidate",
+      "review_mode": "automatic_pixel_check"
+    }
+  },
+  "adapter_error_code": "ide_launch_blocked_electron",
+  "launch_diagnostics": {
+    "exit_code": 2147483651,
+    "exit_code_hex": "0x80000003",
+    "integrity": "low",
+    "env_removed": [
+      "ELECTRON_RUN_AS_NODE"
+    ],
+    "process_alive": false,
+    "stderr_tail": "",
+    "timeout_s": 25.0,
+    "version": "1.127.0",
+    "window_found": false
+  },
+  "environment_dpi": 144,
+  "environment_screen": [
+    2560,
+    1600
+  ],
+  "python": {
+    "executable": "C:\\Users\\<user>\\.dsh\\dsh-runtimes\\dsh-primary-runtime\\dependencies\\python\\python.exe",
+    "resolved": "C:\\Users\\<user>\\.dsh\\dsh-runtimes\\dsh-primary-runtime\\dependencies\\python\\python.exe",
+    "version": "3.12.14",
+    "tk": "8.6",
+    "source": "adapter_interpreter"
+  },
+  "vscode_info": {
+    "exe": "D:\\C\\Microsoft VS Code\\Code.exe",
+    "exists": true,
+    "version": "1.127.0",
+    "commit": "4fe60c8b1cdac1c4c174f2fb180d0d758272d713",
+    "product": "Visual Studio Code",
+    "product_info_path": "D:\\C\\Microsoft VS Code\\4fe60c8b1c\\resources\\app\\product.json",
+    "layout_type": "versioned",
+    "release_date": "2026-06-30T10:52:33+02:00",
+    "resolved_from": "auto"
+  },
+  "files": [
+    "_adapter_request.json",
+    "_vscode_launch_stderr.log",
+    "_vscode_launch_stdout.log",
+    "adapter_log.json",
+    "result.json"
+  ]
+}

@@ -1,0 +1,219 @@
+# -*- coding: utf-8 -*-
+"""Popup classifier and adapter watchdog tests (ticket 13)."""
+import json
+import shutil
+import sys
+import unittest
+from pathlib import Path
+from unittest import mock
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT))
+
+from core import popup_guard  # noqa: E402
+from core.popup_guard import (  # noqa: E402
+    classify_popup,
+    is_popup_candidate,
+    popup_grace_seconds,
+    scan_popups,
+)
+from core.screenshot_adapters import run_adapter  # noqa: E402
+
+FIXTURE = ROOT / "tests" / "fixtures" / "screenshot_adapters" / "fixture_adapter.py"
+
+
+def _win(**kw):
+    data = {"hwnd": 101, "pid": 500, "process": "pycharm64.exe",
+            "title": "Trust Project", "class_name": "SunAwtDialog"}
+    data.update(kw)
+    return data
+
+
+class PopupClassifierTests(unittest.TestCase):
+    def test_trust_and_other_user_action_dialogs_need_user(self):
+        trust = _win()
+        self.assertTrue(is_popup_candidate(trust, allowed_pids={500}))
+        info = classify_popup(trust)
+        self.assertEqual(info["kind"], "user_required")
+        self.assertIn("用户", info["reason"])
+        start_failed = _win(title="Start Failed", class_name="#32770")
+        self.assertEqual(classify_popup(start_failed)["kind"], "user_required")
+        sign_in = _win(title="Sign in to JetBrains Account", class_name="SunAwtDialog")
+        self.assertEqual(classify_popup(sign_in)["kind"], "user_required")
+        license_ = _win(title="License Activation", class_name="#32770")
+        self.assertEqual(classify_popup(license_)["kind"], "user_required")
+
+    def test_benign_info_popups_are_identified(self):
+        self.assertEqual(classify_popup(
+            _win(title="Tip of the Day", class_name="SunAwtDialog"))["kind"], "benign")
+        self.assertEqual(classify_popup(
+            _win(title="Release Notes", class_name="SunAwtDialog"))["kind"], "benign")
+
+    def test_untitled_startup_dialog_gets_longer_grace_than_titled_prompt(self):
+        titled = _win(title="Trust Project", class_name="SunAwtDialog")
+        untitled = _win(title="", class_name="SunAwtDialog")
+        self.assertEqual(popup_grace_seconds(titled, 4.5, 20.0), 4.5)
+        self.assertEqual(popup_grace_seconds(untitled, 4.5, 20.0), 20.0)
+        # Still a candidate (so a permanently stuck untitled dialog is caught later).
+        self.assertTrue(is_popup_candidate(untitled, allowed_pids={500}))
+
+    def test_normal_windows_and_transient_go_to_file_are_not_popups(self):
+        main = _win(title="tk_calculator – main.py", class_name="SunAwtFrame")
+        self.assertFalse(is_popup_candidate(main, allowed_pids={500}))
+        go_to = _win(title="Go to File", class_name="SunAwtDialog")
+        self.assertFalse(is_popup_candidate(go_to, allowed_pids={500}))
+        browser = _win(title="Trust dialog in browser", class_name="#32770",
+                       pid=900, process="msedge.exe")
+        self.assertFalse(is_popup_candidate(browser, allowed_pids={500}))
+        vscode_main = _win(title="main.py - tk_calculator - Visual Studio Code",
+                           class_name="Chrome_WidgetWin_1", process="Code.exe",
+                           pid=501)
+        self.assertFalse(is_popup_candidate(vscode_main, allowed_pids={501}))
+        # A VS Code window whose title carries an actual trust prompt is caught.
+        vs_trust = _win(title="Do you trust the authors of the files in this folder?",
+                        class_name="Chrome_WidgetWin_1", process="Code.exe", pid=501)
+        self.assertTrue(is_popup_candidate(vs_trust, allowed_pids={501}))
+        self.assertEqual(classify_popup(vs_trust)["kind"], "user_required")
+
+    def test_scan_returns_only_allowed_classified_popups(self):
+        windows = [
+            _win(hwnd=1, title="Tip of the Day"),
+            _win(hwnd=2, title="Go to File"),
+            _win(hwnd=3, title="Normal main", class_name="SunAwtFrame"),
+            _win(hwnd=4, title="License Activation", class_name="#32770"),
+        ]
+        found = scan_popups(windows, allowed_pids={500})
+        self.assertEqual([x["hwnd"] for x in found], [1, 4])
+        self.assertEqual([x["kind"] for x in found], ["benign", "user_required"])
+
+    def test_global_fallback_catches_new_modal_popups_from_any_app(self):
+        # Not an IDE at all: e.g. an Excel/Qt/Tk app launched by a future adapter.
+        excel_dialog = _win(hwnd=41, pid=900, process="excel.exe",
+                            title="Microsoft Excel", class_name="#32770")
+        self.assertFalse(is_popup_candidate(excel_dialog, allowed_pids={500}))
+        self.assertTrue(is_popup_candidate(
+            excel_dialog, allowed_pids={500}, global_fallback=True,
+            baseline_hwnds={1, 2}))
+        # A window that already existed before the adapter started is the user's
+        # own window, not a new blocker.
+        self.assertFalse(is_popup_candidate(
+            excel_dialog, allowed_pids={500}, global_fallback=True,
+            baseline_hwnds={41}))
+        # A new *main* window (not dialog-like) in an unknown app is not a popup.
+        excel_main = _win(hwnd=42, pid=900, process="excel.exe",
+                          title="Book1 - Excel", class_name="XLMAIN")
+        self.assertFalse(is_popup_candidate(
+            excel_main, allowed_pids={500}, global_fallback=True,
+            baseline_hwnds={1}))
+        # OS shell windows are never treated as app popup blockers.
+        shell = _win(hwnd=43, pid=901, process="explorer.exe",
+                     title="Some shell dialog", class_name="#32770")
+        self.assertFalse(is_popup_candidate(
+            shell, allowed_pids={500}, global_fallback=True,
+            baseline_hwnds={1}))
+        # A Qt/QMessageBox-style owned modal frame is generic too.
+        qt_box = {"hwnd": 44, "pid": 902, "process": "excel.exe",
+                  "title": "Book1 - Excel", "class_name": "Qt5QWindowIcon",
+                  "ex_style": 0x1, "owner": 900}
+        self.assertTrue(is_popup_candidate(
+            qt_box, allowed_pids={500}, global_fallback=True,
+            baseline_hwnds={1}))
+
+    def test_enumeration_smoke_on_current_platform(self):
+        rows = popup_guard.list_top_windows()
+        self.assertIsInstance(rows, list)
+        if rows:
+            self.assertIn("hwnd", rows[0])
+            self.assertIn("title", rows[0])
+
+    def test_scan_current_is_generic_and_ignores_normal_windows(self):
+        windows = [
+            _win(hwnd=11, pid=700, process="excel.exe", title="Book1 - Excel",
+                 class_name="XLMAIN"),
+            _win(hwnd=12, pid=701, process="excel.exe", title="Microsoft Excel",
+                 class_name="#32770"),
+            _win(hwnd=13, pid=702, process="pycharm64.exe",
+                 title="Trust Project", class_name="SunAwtDialog"),
+        ]
+        with mock.patch("core.popup_guard.list_top_windows", return_value=windows):
+            found = popup_guard.scan_current()
+        self.assertEqual(sorted(x["hwnd"] for x in found), [12, 13])
+        self.assertTrue(all(x["scope"] == "global" for x in found))
+
+
+class PopupWatchdogIntegrationTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = ROOT / "tests" / "_popup_guard_tmp"
+        shutil.rmtree(self.tmp, ignore_errors=True)
+        self.tmp.mkdir(parents=True)
+        self.adapter = {
+            "adapter_id": "fixture.ide_plus_gui_calc",
+            "adapter_kind": "script", "entry": str(FIXTURE),
+            "software_id": "fixture_ide", "scene": "fixture_calc_overlap",
+            "layout": "ide_plus_gui", "version": "1.0.0",
+        }
+        self.requirement = {
+            "software_id": "fixture_ide", "scene": "fixture_calc_overlap",
+            "layout": "ide_plus_gui", "part_id": "part_001", "slot": "1.",
+            "description": "计算器 3+5=8",
+        }
+        self.context = {"project_dir": str(self.tmp)}
+
+    def tearDown(self):
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def test_blocking_popup_aborts_adapter_and_returns_actionable_error(self):
+        class BlockingWatch:
+            def __init__(self, root_pid=None, config=None, on_blocked=None, **kw):
+                self.blocked, self.handled, self.error = [], [], None
+                self.on_blocked = on_blocked
+
+            def start(self):
+                item = {"hwnd": 777, "pid": 123, "process": "pycharm64.exe",
+                        "title": "Trust Project", "class_name": "SunAwtDialog",
+                        "kind": "user_required",
+                        "reason": "需要用户本人处理的提示（信任/登录/许可/权限/配置/更新等）"}
+                self.blocked = [item]
+                if self.on_blocked:
+                    self.on_blocked([item])
+
+            def stop(self):
+                return self
+
+        with mock.patch("core.popup_guard.PopupWatch", BlockingWatch):
+            result = run_adapter(self.adapter, self.requirement, self.context,
+                                 self.tmp / "out_blocked", require_review=False,
+                                 timeout_s=10)
+        self.assertFalse(result["ok"])
+        self.assertEqual(result["error_code"], "popup_blocking")
+        self.assertIn("Trust Project", result["error"])
+        self.assertTrue(result["next_actions"])
+        self.assertEqual(result["details"]["popups"][0]["title"], "Trust Project")
+        self.assertNotIn("timed_out", result["error"].lower())
+
+    def test_benign_auto_dismiss_is_reported_only_as_warning(self):
+        class BenignWatch:
+            def __init__(self, root_pid=None, config=None, on_blocked=None, **kw):
+                self.blocked = []
+                self.handled = [{"hwnd": 888, "title": "Tip of the Day",
+                                 "process": "pycharm64.exe", "kind": "benign"}]
+                self.error = None
+
+            def start(self):
+                return self
+
+            def stop(self):
+                return self
+
+        with mock.patch("core.popup_guard.PopupWatch", BenignWatch):
+            result = run_adapter(self.adapter, self.requirement, self.context,
+                                 self.tmp / "out_benign", require_review=False,
+                                 timeout_s=20)
+        self.assertTrue(result["ok"], result.get("error"))
+        self.assertTrue(any("已自动关闭无害弹窗" in w for w in result["warnings"]),
+                        result["warnings"])
+        self.assertTrue((self.tmp / "out_benign" / "run.json").is_file())
+
+
+if __name__ == "__main__":
+    unittest.main()

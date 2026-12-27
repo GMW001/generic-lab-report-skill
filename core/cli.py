@@ -40,21 +40,44 @@ from core.image_embed import embed_figures, embed_pngs  # noqa: E402
 from core.codeblocks import check_environment, compile_and_capture  # noqa: E402
 from core.pipeline import generate_report  # noqa: E402
 from core.screenshot_apply import apply_screenshot  # noqa: E402
+from core.screenshot_adapters import run_adapter  # noqa: E402
+from core.screenshot_memory import match_memory, memory_card, normalize_roots  # noqa: E402
+from core.screenshot_memory import derive_candidate, register_candidate  # noqa: E402
+from core.screenshot_memory import revalidate_memory  # noqa: E402
+from core.memory_sharing import (  # noqa: E402
+    export_memory_package,
+    import_memory_package,
+    preview_publication,
+    publish_to_shared,
+)
+from core.popup_guard import scan_current, dismiss_window as dismiss_popup_window  # noqa: E402
+from core.first_report import (  # noqa: E402
+    confirm_first_complete_report,
+    first_report_status,
+    reject_first_complete_report,
+    run_first_complete_report,
+)
 from core.structure_guard import WRITE_MODES  # noqa: E402
 from core.profile_store import ProfileStore, default_profiles_root  # noqa: E402
 from core.onboarding import (  # noqa: E402
     accept_draft,
     add_confirmation,
     add_part,
+    add_screenshot_requirement,
     answer_confirmation,
     approve_sample,
+    bind_adapted_adapter,
     create_draft,
+    decide_screenshot_memory,
+    describe_template_format,
     ensure_screenshot_mode_question,
     finalize_draft,
     get_part_items,
     get_setting_items,
     load_draft,
     lookup_profiles,
+    pending_confirmations,
+    resolve_screenshot_requirements,
     request_sample_revision,
     reopen_profile,
     render_sample_preview,
@@ -69,6 +92,22 @@ from core.onboarding import (  # noqa: E402
 
 def _read_json(path):
     return json.loads(Path(path).read_text(encoding="utf-8-sig"))
+
+
+def _memory_roots_arg(values):
+    """Parse --memory-root values (source=path or bare local path)."""
+    if not values:
+        return None
+    items = []
+    for value in values:
+        text = str(value).strip()
+        if "=" in text:
+            source, path = text.split("=", 1)
+            items.append({"source": source.strip() or "local",
+                          "path": path.strip()})
+        else:
+            items.append({"source": "local", "path": text})
+    return normalize_roots(items)
 
 
 def _load_settings_arg(draft_path=None, settings_path=None):
@@ -171,6 +210,8 @@ def main(argv=None):
     p.add_argument("--report-type", required=True)
     p.add_argument("--user", default="default")
     p.add_argument("--ids", nargs="*", help="用户确认的候选 region id；省略则取所有非空区域")
+    p.add_argument("--first-learning", action="store_true",
+                   help="首次学习新模板：要求首次完整报告经用户确认后才能 finalize（ticket 05）")
     p.add_argument("--out", required=True)
 
     p = sub.add_parser("accept", help="记录用户已接受草稿的设置/汇总")
@@ -391,7 +432,138 @@ def main(argv=None):
     p.add_argument("recipe", help="JSON：windows/title_contains/hwnd/crop/layout")
     p.add_argument("--out", help="输出路径；也可写在 recipe.out")
 
+    p = sub.add_parser("screenshot-adapter-run",
+                       help="按统一 Screenshot Adapter 契约执行一个截图适配器（ticket 01）")
+    p.add_argument("--adapter", required=True, help="适配器描述符 JSON")
+    p.add_argument("--requirement", required=True, help="截图需求 JSON")
+    p.add_argument("--context", help="本次运行上下文 JSON（项目/源码/输入/输出等，可选）")
+    p.add_argument("--out-dir", required=True, help="本次证据输出目录")
+    p.add_argument("--timeout-s", type=float, default=None)
+    p.add_argument("--verify-timeout-s", type=float, default=None)
+    p.add_argument("--no-require-review", action="store_true",
+                   help="允许 visual_review 未完成的证据通过 verify（仅中间阶段）")
+    p.add_argument("--strict", action="store_true", help="verify warning 也视为失败")
+
+    p = sub.add_parser("screenshot-requirements",
+                       help="登记首次学习的截图需求并按软件+场景匹配截图记忆（ticket 04）")
+    p.add_argument("--draft", required=True)
+    p.add_argument("--spec", required=True,
+                   help="JSON：需求数组或 {requirements:[...]}；字段 part_id/slot/software_id/scene/layout/...")
+    p.add_argument("--memory-root", action="append", default=[],
+                   help="可选：source=path 或本地路径；省略时用内置/共享/本地默认根")
+    p.add_argument("--no-save", action="store_true", help="只计算并输出，不写回 draft")
+
+    p = sub.add_parser("screenshot-memory-candidates",
+                       help="列出某软件+场景（或某草稿需求）的截图记忆候选卡")
+    p.add_argument("--draft")
+    p.add_argument("--requirement-id")
+    p.add_argument("--software")
+    p.add_argument("--scene")
+    p.add_argument("--memory-root", action="append", default=[])
+
+    p = sub.add_parser("screenshot-memory-decide",
+                       help="记录用户对某个截图需求的记忆选择：reuse / adapt / new")
+    p.add_argument("--draft", required=True)
+    p.add_argument("--requirement-id", required=True)
+    p.add_argument("--decision", required=True, choices=["reuse", "adapt", "new"])
+    p.add_argument("--adapter-id", help="reuse 必填（多候选时）；adapt 时可作基础适配器")
+    p.add_argument("--note", help="用户选择的原始说明")
+
+    p = sub.add_parser("screenshot-memory-register",
+                       help="登记新的候选适配器到本地记忆（adapt/new 首次适配用）")
+    p.add_argument("--file", required=True, help="候选适配器描述符/记忆条目 JSON")
+    p.add_argument("--base", help="基于已有适配器派生新候选（adapt）；给出 base adapter_id")
+    p.add_argument("--new-adapter-id", help="派生的新 adapter_id（省略自动生成）")
+    p.add_argument("--version", help="候选版本；省略沿用 base/文件中的版本")
+    p.add_argument("--memory-root", action="append", default=[],
+                   help="本地记忆根；省略用默认本地根")
+
+    p = sub.add_parser("screenshot-memory-bind",
+                       help="将新候选适配器绑定到 adapt/new 的截图需求")
+    p.add_argument("--draft", required=True)
+    p.add_argument("--requirement-id", required=True)
+    p.add_argument("--adapter-id", required=True)
+    p.add_argument("--version", help="候选版本；省略取找到的版本")
+    p.add_argument("--memory-root", action="append", default=[])
+    p.add_argument("--note")
+
+    p = sub.add_parser("screenshot-memory-revalidate",
+                       help="真实复验一份失效/stale 截图记忆；成功恢复 verified，失败保持 stale")
+    p.add_argument("--draft", help="草稿路径（可选；提供则刷新该需求的候选卡）")
+    p.add_argument("--requirement-id", help="草稿截图需求 id（与 --draft 一起用）")
+    p.add_argument("--adapter-id", help="要复验的适配器 id；草稿单候选时可省略")
+    p.add_argument("--version", help="要复验的适配器版本")
+    p.add_argument("--context", help="本次运行上下文 JSON（项目/源码/版本/DPI 等）")
+    p.add_argument("--out-dir", help="复验证据输出目录（默认 <draft目录>/evidence/revalidate/<req>）")
+    p.add_argument("--memory-root", action="append", default=[])
+    p.add_argument("--verified-by", default="用户")
+
+    p = sub.add_parser("screenshot-memory-publish",
+                       help="预览/发布已验证适配器到共享记忆库（需 --user-confirmed 才写入）")
+    p.add_argument("--adapter-id", help="要发布的适配器 id")
+    p.add_argument("--version", help="可选：指定版本")
+    p.add_argument("--entry", help="可选：直接给适配器条目 JSON（测试/预览）")
+    p.add_argument("--shared-root", required=True, help="共享记忆库目录（如 skill 的 screenshot_memory/shared）")
+    p.add_argument("--memory-root", action="append", default=[])
+    p.add_argument("--no-samples", action="store_true", help="不随共享包含参考样张")
+    p.add_argument("--user-confirmed", action="store_true",
+                   help="用户已看预览并明确同意写入共享库；缺少时只预览、不写")
+
+    p = sub.add_parser("screenshot-memory-export",
+                       help="导出一个脱敏的截图记忆包（带校验和，不联网）")
+    p.add_argument("--adapter-id", help="要导出的适配器 id")
+    p.add_argument("--entry", help="可选：直接给适配器条目 JSON")
+    p.add_argument("--version", help="可选：指定版本")
+    p.add_argument("--out", required=True, help="导出目录")
+    p.add_argument("--memory-root", action="append", default=[])
+    p.add_argument("--no-samples", action="store_true")
+
+    p = sub.add_parser("screenshot-memory-import",
+                       help="校验并导入截图记忆包到本地记忆；默认不把导入的 verified 当已验证")
+    p.add_argument("--bundle", required=True, help="导出包目录（含 manifest.json）")
+    p.add_argument("--memory-root", action="append", default=[])
+    p.add_argument("--accept-verified", action="store_true",
+                   help="显式信任导出包中带验证记录的 verified 条目（默认降为 candidate）")
+
+    p = sub.add_parser("first-report-run",
+                       help="按选中部分生成首次完整报告，沉淀证据并跑 verify/completion 门（ticket 05）")
+    p.add_argument("--draft", required=True)
+    p.add_argument("--content", required=True, help="本次完整内容 JSON（只含用户选中的填充部分）")
+    p.add_argument("--out", required=True, help="完整报告 docx 输出路径")
+    p.add_argument("--evidence-dir", help="可选：证据根目录（默认 <out 所在目录>/evidence）")
+    p.add_argument("--context", help="本次运行上下文 JSON（项目/源码/输入等，可合并 requirement.params）")
+    p.add_argument("--memory-root", action="append", default=[])
+    p.add_argument("--adapter-override", action="append", default=[],
+                   help="requirement_id=adapter.json；用于 adapt/new/测试时绑定适配器描述符")
+    p.add_argument("--adapter-timeout-s", type=float, default=300.0,
+                   help="每个截图适配器的超时秒数（PyCharm 首次冷启动建议 600）")
+    p.add_argument("--no-save", action="store_true", help="只计算输出，不写回 draft")
+
+    p = sub.add_parser("first-report-confirm",
+                       help="记录用户已查看并明确确认首次完整报告（写 confirmed_at/sha/确认人）")
+    p.add_argument("--draft", required=True)
+    p.add_argument("--report", help="用户刚查看的完整报告 docx；省略则用 first_report.report_path")
+    p.add_argument("--confirmed-by", required=True, help="确认人（用户）")
+    p.add_argument("--note")
+    p.add_argument("--memory-root", action="append", default=[],
+                   help="本地记忆根；用于把本次首次适配的 candidate 升级为 verified")
+
+    p = sub.add_parser("first-report-reject",
+                       help="记录用户对首次完整报告的拒绝/修改意见（不确认）")
+    p.add_argument("--draft", required=True)
+    p.add_argument("--feedback", required=True)
+    p.add_argument("--rejected-by")
+
+    p = sub.add_parser("first-report-status", help="查看首次完整报告确认门状态")
+    p.add_argument("--draft", required=True)
+
     p = sub.add_parser("screenshot-choices", help="列出五种截图方式（让用户选择，不自动替用户决定）")
+
+    p = sub.add_parser("popup-scan",
+                       help="扫描当前桌面阻塞弹窗（任意应用；通用，不针对单一软件）")
+    p = sub.add_parser("popup-dismiss",
+                       help="仅关闭无害信息弹窗；Trust/登录/许可/权限等需用户处理的弹窗会被拒绝")
+    p.add_argument("--hwnd", type=int, required=True)
 
     p = sub.add_parser("screenshot-mode-question", help="screenshot 开启但截图方式未选时，给草稿添加确认题")
     p.add_argument("draft")
@@ -445,6 +617,10 @@ def main(argv=None):
     p.add_argument("--job", action="append", default=[], help="NAME 或 NAME=INPUT（可多次）")
 
     args = ap.parse_args(argv)
+    # Register the declarative recipe runner only when the CLI actually runs
+    # (not at import time): importing core.cli remains side-effect free.
+    from core.screenshot_declarative import register_declarative_recipe_runner
+    register_declarative_recipe_runner()
     if args.command == "inspect":
         result = inspect_template(args.template)
     elif args.command == "defaults":
@@ -505,10 +681,17 @@ def main(argv=None):
                                  args.course, args.report_type)
     elif args.command == "draft":
         draft = create_draft(args.template, args.course, args.report_type,
-                             user=args.user, region_ids=args.ids or None)
+                             user=args.user, region_ids=args.ids or None,
+                             first_learning=bool(args.first_learning))
         save_draft(draft, args.out)
         print(json.dumps({"draft": args.out, "status": draft["status"],
-                          "summary_lines": draft["summary_lines"]},
+                          "summary_lines": draft["summary_lines"],
+                          "format_description": describe_template_format(draft),
+                          "pending_confirmations": [
+                              {"id": q.get("id"), "target": q.get("target"),
+                               "question": q.get("question"),
+                               "recommendation": q.get("recommendation")}
+                              for q in pending_confirmations(draft)]},
                          ensure_ascii=False, indent=2))
         return 0
     elif args.command == "accept":
@@ -844,10 +1027,319 @@ def main(argv=None):
         result = capture_recipe(recipe, args.out)
         print(json.dumps(result, ensure_ascii=False, indent=2))
         return 0
+    elif args.command == "screenshot-adapter-run":
+        adapter = _read_json(args.adapter)
+        requirement = _read_json(args.requirement)
+        if isinstance(requirement, dict) and isinstance(requirement.get("requirement"), dict):
+            requirement = requirement["requirement"]
+        context = _read_json(args.context) if args.context else {}
+        if isinstance(context, dict) and isinstance(context.get("context"), dict):
+            context = context["context"]
+        kwargs = {"require_review": not args.no_require_review,
+                  "strict": bool(args.strict)}
+        if args.timeout_s is not None:
+            kwargs["timeout_s"] = args.timeout_s
+        if args.verify_timeout_s is not None:
+            kwargs["verify_timeout_s"] = args.verify_timeout_s
+        result = run_adapter(adapter, requirement, context, args.out_dir, **kwargs)
+        print(json.dumps(result, ensure_ascii=False, indent=2))
+        return 0 if result.get("ok") else 2
+    elif args.command == "screenshot-requirements":
+        draft = load_draft(args.draft)
+        draft["first_run_required"] = True
+        spec = _read_json(args.spec)
+        items = spec.get("requirements") if isinstance(spec, dict) else spec
+        if not isinstance(items, list) or not items:
+            ap.error("--spec 必须是非空需求数组或 {'requirements': [...]}")
+        roots = _memory_roots_arg(args.memory_root)
+        known = {"part_id", "slot", "software_id", "software_label", "scene",
+                 "layout", "description", "reference_samples", "params"}
+        added = []
+        for item in items:
+            if not isinstance(item, dict):
+                ap.error("每条截图需求必须是对象")
+            params = dict(item.get("params") or {})
+            for key, value in item.items():
+                if key not in known:
+                    params.setdefault(key, value)
+            req = add_screenshot_requirement(
+                draft,
+                part_id=item.get("part_id"),
+                slot=item.get("slot", ""),
+                software_id=item.get("software_id"),
+                scene=item.get("scene"),
+                layout=item.get("layout", "single_window"),
+                software_label=item.get("software_label"),
+                description=item.get("description", ""),
+                reference_samples=item.get("reference_samples"),
+                params=params,
+            )
+            added.append(req["requirement_id"])
+        result = resolve_screenshot_requirements(draft, roots=roots)
+        if not args.no_save:
+            save_draft(draft, args.draft)
+        print(json.dumps({
+            "draft": args.draft,
+            "added_requirement_ids": added,
+            "requirements": result["requirements"],
+            "pending_questions": result["pending_questions"],
+            "summary_lines": draft["summary_lines"],
+        }, ensure_ascii=False, indent=2))
+        return 0
+    elif args.command == "screenshot-memory-candidates":
+        roots = _memory_roots_arg(args.memory_root)
+        software, scene = args.software, args.scene
+        if args.draft and args.requirement_id:
+            draft = load_draft(args.draft)
+            req = next((r for r in draft.get("screenshot_requirements", [])
+                        if r.get("requirement_id") == args.requirement_id), None)
+            if req is None:
+                ap.error("草稿中没有这个截图需求：%s" % args.requirement_id)
+            software, scene = req.get("software_id"), req.get("scene")
+        if not software or not scene:
+            ap.error("需要 --software 与 --scene，或 --draft 与 --requirement-id")
+        cards = [memory_card(e) for e in match_memory(software, scene, roots=roots)]
+        print(json.dumps({"software_id": software, "scene": scene,
+                          "count": len(cards), "candidates": cards},
+                         ensure_ascii=False, indent=2))
+        return 0
+    elif args.command == "screenshot-memory-decide":
+        draft = load_draft(args.draft)
+        req = decide_screenshot_memory(
+            draft, args.requirement_id, args.decision,
+            adapter_id=args.adapter_id, note=args.note)
+        save_draft(draft, args.draft)
+        print(json.dumps({"draft": args.draft,
+                          "requirement": req,
+                          "summary_lines": draft["summary_lines"]},
+                         ensure_ascii=False, indent=2))
+        return 0
+    elif args.command == "screenshot-memory-register":
+        payload = _read_json(args.file)
+        roots = _memory_roots_arg(args.memory_root)
+        root = None
+        if roots:
+            local = next((r["path"] for r in roots if r["source"] == "local"), None)
+            if local is None:
+                ap.error("--memory-root 需要包含 local=路径 来写入候选")
+            root = local
+        try:
+            if args.base:
+                entry = derive_candidate(
+                    args.base, new_adapter_id=args.new_adapter_id,
+                    version=args.version, root=root, memory_roots=roots,
+                    overrides=payload if isinstance(payload, dict) else None)
+            else:
+                entry = register_candidate(payload, root=root, memory_roots=roots)
+        except (ValueError, KeyError) as exc:
+            print(json.dumps({"ok": False, "error": str(exc)}, ensure_ascii=False))
+            return 2
+        print(json.dumps({"ok": True, "entry": entry}, ensure_ascii=False, indent=2))
+        return 0
+    elif args.command == "screenshot-memory-bind":
+        draft = load_draft(args.draft)
+        roots = _memory_roots_arg(args.memory_root)
+        try:
+            req = bind_adapted_adapter(
+                draft, args.requirement_id, args.adapter_id,
+                adapter_version=args.version, memory_roots=roots, note=args.note)
+        except (ValueError, KeyError) as exc:
+            print(json.dumps({"ok": False, "error": str(exc)}, ensure_ascii=False))
+            return 2
+        save_draft(draft, args.draft)
+        print(json.dumps({"ok": True, "requirement": req}, ensure_ascii=False, indent=2))
+        return 0
+    elif args.command == "screenshot-memory-revalidate":
+        roots = _memory_roots_arg(args.memory_root)
+        draft = None
+        req = None
+        adapter_id = args.adapter_id
+        version = args.version
+        ctx = _read_json(args.context) if args.context else {}
+        out_dir = args.out_dir
+        if args.draft:
+            draft = load_draft(args.draft)
+            if not args.requirement_id:
+                ap.error("与 --draft 一起使用需要 --requirement-id")
+            req = next((r for r in draft.get("screenshot_requirements", [])
+                        if r.get("requirement_id") == args.requirement_id), None)
+            if req is None:
+                ap.error("草稿中没有这个截图需求：%s" % args.requirement_id)
+            merged = dict(req.get("params") or {})
+            merged.update(ctx)
+            ctx = merged
+            adapter_id = adapter_id or req.get("adapter_id")
+            if not adapter_id:
+                ids = req.get("candidate_adapter_ids") or []
+                if len(ids) == 1:
+                    adapter_id = ids[0]
+                else:
+                    ap.error("复验需要 --adapter-id（多个候选时）")
+            if not version and not req.get("adapter_id"):
+                for c in req.get("candidates") or []:
+                    if c.get("adapter_id") == adapter_id:
+                        version = c.get("version")
+                        break
+            if not out_dir:
+                out_dir = str(Path(args.draft).resolve().parent / "evidence"
+                              / "revalidate" / args.requirement_id)
+        if not adapter_id:
+            ap.error("需要 --adapter-id，或在 --draft/--requirement-id 中指定")
+        try:
+            result = revalidate_memory(
+                adapter_id, version=version, memory_roots=roots,
+                requirement=req, context=ctx, out_dir=out_dir,
+                require_review=True, verified_by=args.verified_by)
+        except (KeyError, ValueError, FileNotFoundError) as exc:
+            print(json.dumps({"ok": False, "error": str(exc)}, ensure_ascii=False))
+            return 2
+        if draft is not None:
+            resolve_screenshot_requirements(draft, roots=roots)
+            save_draft(draft, args.draft)
+        print(json.dumps(result, ensure_ascii=False, indent=2))
+        return 0 if result.get("ok") else 2
+    elif args.command == "screenshot-memory-publish":
+        roots = _memory_roots_arg(args.memory_root)
+        target = _read_json(args.entry) if args.entry else args.adapter_id
+        if target is None:
+            ap.error("需要 --adapter-id 或 --entry")
+        try:
+            if args.user_confirmed:
+                result = publish_to_shared(
+                    target, args.shared_root, version=args.version,
+                    memory_roots=roots, user_confirmed=True,
+                    include_samples=not args.no_samples)
+            else:
+                preview = preview_publication(
+                    target, version=args.version, memory_roots=roots,
+                    include_samples=not args.no_samples)
+                result = {
+                    "ok": False, "published": False,
+                    "error_code": "user_confirmation_required",
+                    "needs_user_confirmation": True,
+                    "message": "以下是脱敏预览；确认后加 --user-confirmed 才会写入共享库",
+                    "preview": preview,
+                }
+        except (KeyError, ValueError, FileNotFoundError) as exc:
+            print(json.dumps({"ok": False, "error": str(exc)}, ensure_ascii=False))
+            return 2
+        print(json.dumps(result, ensure_ascii=False, indent=2))
+        return 0 if (result.get("ok") or result.get("needs_user_confirmation")) else 2
+    elif args.command == "screenshot-memory-export":
+        roots = _memory_roots_arg(args.memory_root)
+        target = _read_json(args.entry) if args.entry else args.adapter_id
+        if target is None:
+            ap.error("需要 --adapter-id 或 --entry")
+        try:
+            result = export_memory_package(
+                target, args.out, version=args.version, memory_roots=roots,
+                include_samples=not args.no_samples)
+        except (KeyError, ValueError, FileNotFoundError) as exc:
+            print(json.dumps({"ok": False, "error": str(exc)}, ensure_ascii=False))
+            return 2
+        print(json.dumps(result, ensure_ascii=False, indent=2))
+        return 0 if result.get("ok") else 2
+    elif args.command == "screenshot-memory-import":
+        roots = _memory_roots_arg(args.memory_root)
+        try:
+            result = import_memory_package(
+                args.bundle, memory_roots=roots,
+                accept_verified=bool(args.accept_verified))
+        except (KeyError, ValueError, FileNotFoundError) as exc:
+            print(json.dumps({"ok": False, "error": str(exc)}, ensure_ascii=False))
+            return 2
+        print(json.dumps(result, ensure_ascii=False, indent=2))
+        return 0 if result.get("ok") else 2
+    elif args.command == "first-report-run":
+        draft = load_draft(args.draft)
+        content = _read_json(args.content)
+        roots = _memory_roots_arg(args.memory_root)
+        context = _read_json(args.context) if args.context else {}
+        overrides = {}
+        for item in args.adapter_override:
+            if "=" not in item:
+                ap.error("--adapter-override 需要 requirement_id=adapter.json：%s" % item)
+            rid, path = item.split("=", 1)
+            overrides[rid.strip()] = _read_json(path.strip())
+        result = run_first_complete_report(
+            draft, content, args.out, evidence_dir=args.evidence_dir,
+            memory_roots=roots, context=context,
+            adapter_overrides=overrides or None, require_review=True,
+            adapter_timeout_s=args.adapter_timeout_s)
+        if result.get("ok") and not args.no_save:
+            save_draft(draft, args.draft)
+        print(json.dumps(result, ensure_ascii=False, indent=2))
+        return 0 if result.get("ok") else 2
+    elif args.command == "first-report-confirm":
+        draft = load_draft(args.draft)
+        roots = _memory_roots_arg(args.memory_root)
+        try:
+            rec = confirm_first_complete_report(
+                draft, report_path=args.report,
+                confirmed_by=args.confirmed_by, note=args.note,
+                memory_roots=roots)
+        except (ValueError, FileNotFoundError) as exc:
+            print(json.dumps({"ok": False, "error": str(exc)}, ensure_ascii=False))
+            return 2
+        save_draft(draft, args.draft)
+        print(json.dumps({"ok": True, "first_report": rec}, ensure_ascii=False, indent=2))
+        return 0
+    elif args.command == "first-report-reject":
+        draft = load_draft(args.draft)
+        try:
+            rec = reject_first_complete_report(
+                draft, args.feedback, rejected_by=args.rejected_by)
+        except ValueError as exc:
+            print(json.dumps({"ok": False, "error": str(exc)}, ensure_ascii=False))
+            return 2
+        save_draft(draft, args.draft)
+        print(json.dumps({"ok": True, "first_report": rec}, ensure_ascii=False, indent=2))
+        return 0
+    elif args.command == "first-report-status":
+        draft = load_draft(args.draft)
+        print(json.dumps({"ok": True,
+                          "first_report": first_report_status(draft),
+                          "record": draft.get("first_report")},
+                         ensure_ascii=False, indent=2))
+        return 0
     elif args.command == "screenshot-choices":
         result = screenshot_choices()
         print(json.dumps(result, ensure_ascii=False, indent=2))
         return 0
+    elif args.command == "popup-scan":
+        popups = scan_current()
+        print(json.dumps({"ok": not popups, "count": len(popups),
+                          "popups": popups,
+                          "next_actions": ([
+                              {"action": "show_popup_to_user",
+                               "hint": "请用户关闭或处理弹窗（Trust/登录/许可/权限等只能用户处理）；"
+                                       "不要用 CUA 反复点弹窗。无害信息弹窗可用 popup-dismiss。"}
+                          ] if popups else [])},
+                         ensure_ascii=False, indent=2))
+        return 0 if not popups else 2
+    elif args.command == "popup-dismiss":
+        popups = scan_current()
+        match = next((p for p in popups if p.get("hwnd") == args.hwnd), None)
+        if match is None:
+            print(json.dumps({"ok": False, "error_code": "popup_not_found",
+                              "error": "当前桌面上没有该 hwnd 的阻塞弹窗",
+                              "popups": popups}, ensure_ascii=False, indent=2))
+            return 2
+        if match.get("kind") != "benign":
+            print(json.dumps({
+                "ok": False, "error_code": "user_action_required",
+                "error": "该弹窗不是无害信息弹窗（%s），必须由用户本人处理；不自动关闭/不代答"
+                         % match.get("reason"),
+                "popup": match,
+                "next_actions": [{"action": "ask_user_close_popup",
+                                  "hint": "把标题/提示给用户看，请用户关闭或处理后再重试"}],
+            }, ensure_ascii=False, indent=2))
+            return 2
+        dismissed = dismiss_popup_window(args.hwnd)
+        print(json.dumps({"ok": bool(dismissed), "dismissed": bool(dismissed),
+                          "popup": match, "auto_dismissed": bool(dismissed)},
+                         ensure_ascii=False, indent=2))
+        return 0 if dismissed else 2
     elif args.command == "screenshot-mode-question":
         draft = load_draft(args.draft)
         qid = ensure_screenshot_mode_question(draft)

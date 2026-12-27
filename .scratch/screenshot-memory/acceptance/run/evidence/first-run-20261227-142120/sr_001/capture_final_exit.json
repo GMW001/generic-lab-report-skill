@@ -1,0 +1,84 @@
+{
+  "schema_version": 1,
+  "tool": "ide-run-capture/run_and_capture.py",
+  "kind": "gui",
+  "run_id": "20261227-142128-13c9dd",
+  "layout": "ide_plus_gui",
+  "shot_name": "final_exit",
+  "recorded_at": "2026-12-27T14:21:58+08:00",
+  "recipe": {
+    "path": "<WORKSPACE>\\lab-report-skill\\.scratch\\screenshot-memory\\acceptance\\run\\evidence\\first-run-20261227-142120\\sr_001\\_adapter_profile.json",
+    "name": "pycharm_tk_single_frame_overlap"
+  },
+  "project": "<WORKSPACE>\\lab-report-skill\\adapters\\pycharm_tk\\demo\\tk_calculator",
+  "file": "main.py",
+  "ide": {
+    "hwnd": 11274334,
+    "title": "tk_calculator – main.py",
+    "pid": 5408,
+    "rect": [
+      229,
+      30,
+      2329,
+      1498
+    ]
+  },
+  "open_file": null,
+  "app": null,
+  "run": {
+    "hotkey": null,
+    "started_at": "2026-12-27T14:21:57+08:00",
+    "capture_only": true,
+    "exit_code": null,
+    "exit_code_observed": false
+  },
+  "captures": [
+    {
+      "path": "<WORKSPACE>\\lab-report-skill\\.scratch\\screenshot-memory\\acceptance\\run\\evidence\\first-run-20261227-142120\\sr_001\\raw_ide_final_exit.png",
+      "width": 2100,
+      "height": 1468,
+      "bytes": 249874,
+      "method": "printwindow",
+      "hwnd": 11274334,
+      "dpi": 144,
+      "content_bbox": [
+        12,
+        0,
+        2077,
+        1457
+      ],
+      "content_coverage": 0.9816,
+      "fallback_reason": null,
+      "capture_warning": null,
+      "role": "ide",
+      "sha256": "146e75608a3efe921861b8ad95485e44939bffb7bfd079ce3e65b8de29a5fa2e"
+    }
+  ],
+  "source_files": [
+    {
+      "path": "<WORKSPACE>\\lab-report-skill\\adapters\\pycharm_tk\\demo\\tk_calculator\\main.py",
+      "sha256": "767b64031ba0f914b99d59032e8da63c89d457fc944047bdc3ae347a9020c1ae"
+    }
+  ],
+  "composites": [],
+  "interactions": [],
+  "cleanup": {},
+  "capture_ok": true,
+  "final_verification_required": true,
+  "visual_review": {
+    "reviewed": false,
+    "code_visible": false,
+    "gui_visible": false
+  },
+  "sha_unchanged_from_prev_shot": null,
+  "change_detection": null,
+  "stability": null,
+  "overlap": null,
+  "overlap_confirmed": false,
+  "next_actions": [
+    {
+      "action": "visual_review_and_continue",
+      "hint": "核对新截图中的显示内容；继续下一状态或收尾。"
+    }
+  ]
+}

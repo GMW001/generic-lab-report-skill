@@ -1,0 +1,22 @@
+{
+  "name": "vscode_tk_single_frame_overlap",
+  "kind": "gui",
+  "layout": "ide_plus_gui",
+  "ide_kind": "vscode",
+  "ide_label": "VS Code",
+  "verified": false,
+  "verified_on": "candidate — 未完成实机 smoke（本会话 Electron 低完整性沙箱 blocker），见 SMOKE.md",
+  "description": "VS Code 默认 build task（Ctrl+Shift+B）+ Tk GUI 自动单帧重叠 profile；由 vscode_tk adapter 运行时补 ide_exe/app_titles/run_hotkey 并覆盖 ide_title。",
+  "open_method": "launch_args",
+  "open_args": ["--reuse-window", "{project}", "{file}"],
+  "ide_title": ["{project_name}"],
+  "run_hotkey": ["ctrl", "shift", "b"],
+  "wait_after_run_s": 2.5,
+  "settle_s": 0.8,
+  "wait_new_window": false,
+  "app_titles": [],
+  "capture": {"ide": true, "app": true},
+  "button_map": {},
+  "overlap": {"min_ratio": 0.5, "placement": "auto", "margin": 24,
+              "ignore_titles": [], "ignore_classes": []}
+}

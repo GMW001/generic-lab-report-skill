@@ -1,0 +1,1273 @@
+{
+  "schema_version": 1,
+  "entries": [
+    {
+      "adapter_id": "codeblocks17.console_compact",
+      "adapter_kind": "script",
+      "entry": "screenshot_codeblocks_adapter.py",
+      "adapter_dir": "../../core",
+      "software_id": "codeblocks17",
+      "software_label": "Code::Blocks 17（C/C++ 控制台）",
+      "scene": "console_compact",
+      "scene_label": "左代码编辑器 + 右 cb_console_runner 控制台输出，紧凑并排",
+      "layout": "single_window",
+      "source": "builtin",
+      "memory_source": "builtin",
+      "status": "ported",
+      "ported": true,
+      "verified": false,
+      "verified_on": null,
+      "verified_at": null,
+      "verification_date": null,
+      "version": "1.0.0-ported",
+      "style": "compact",
+      "style_label": "紧凑并排（旧版默认）",
+      "description": "Code::Blocks 17 旧自动截图（compact）：编译 → 运行 → 左代码右控制台紧凑并排；ported，未在新契约下复验。",
+      "what_it_does": "用 Code::Blocks 17 自带 MinGW 编译源码并运行每个程序；按旧 capture_results.py --style compact 生成「左代码编辑器 + 右 cb_console_runner 运行结果」的紧凑并排 PNG（按源码/输出行数裁剪），并由本适配器转换为 console/single_window 标准证据。",
+      "parameters": {
+        "source": {
+          "required": true,
+          "accepts": [
+            "context.src_dir",
+            "context.source_dir",
+            "context.project_dir",
+            "requirement.src_dir",
+            "requirement.source_dir",
+            "requirement.project_dir"
+          ],
+          "description": "源码目录：含 <job>.cpp；必须为纯 ASCII 路径。未给 src_dir 时，source_files 若同目录可推导；缺省 project_dir 当源码目录。"
+        },
+        "jobs": {
+          "required": false,
+          "accepts": [
+            "context.jobs",
+            "context.job",
+            "requirement.jobs",
+            "requirement.job",
+            "context.names",
+            "requirement.names",
+            "context.source_files",
+            "requirement.source_files"
+          ],
+          "description": "要运行/截图的程序：字符串 'name' 或 'name=输入'、对象 {name, input, slot}、或 {name: 输入} 映射；也接受 names 列表。缺省取 source_files 里的 .cpp 名，再缺省取 src_dir 下全部 *.cpp。"
+        },
+        "inputs": {
+          "required": false,
+          "accepts": [
+            "context.inputs",
+            "requirement.inputs",
+            "context.input_text",
+            "requirement.input_text"
+          ],
+          "description": "标准输入：inputs 为 {程序名: 单行文本}；input_text 仅适用于单个 job。旧流程通过 compile_codeblocks --input 与 capture_results --job NAME=INPUT 传递并回显。"
+        },
+        "slots": {
+          "required": false,
+          "accepts": [
+            "context.jobs[].slot",
+            "context.slots",
+            "requirement.slot"
+          ],
+          "description": "图位：单 job 用 requirement.slot；多 job 用 jobs[].slot 或 context.slots 映射（缺省不猜图位）。"
+        },
+        "cb_dir": {
+          "required": false,
+          "accepts": [
+            "context.cb_dir",
+            "requirement.cb_dir",
+            "CODEBLOCKS_DIR"
+          ],
+          "description": "Code::Blocks 17 安装目录（需 codeblocks17.exe、cb_console_runner.exe）。显式给出但无效时直接报环境不可用，不回退自动发现；缺省按环境变量/Program Files 自动发现。"
+        },
+        "mingw_dir": {
+          "required": false,
+          "accepts": [
+            "context.mingw_dir",
+            "requirement.mingw_dir",
+            "CODEBLOCKS_MINGW_DIR"
+          ],
+          "description": "MinGW 目录（需 bin/g++.exe）；缺省 cb_dir/MinGW。"
+        },
+        "bin_dir": {
+          "required": false,
+          "accepts": [
+            "context.bin_dir",
+            "requirement.bin_dir"
+          ],
+          "description": "旧 compile_codeblocks 的 <bin-dir>（exe、_output.txt、obj）；缺省 out_dir/legacy/bin，全部留在证据目录内。"
+        },
+        "style": {
+          "required": false,
+          "accepts": [
+            "adapter_id",
+            "requirement.scene",
+            "context.style"
+          ],
+          "description": "版式 compact / overlap，由 adapter_id（codeblocks17.console_compact / codeblocks17.console_overlap）或 requirement.scene 决定；显式 style 仅用于一致性校验，冲突即参数错误。"
+        }
+      },
+      "defaults": {
+        "style": "compact",
+        "layout": "single_window",
+        "bin_dir": "<out_dir>/legacy/bin",
+        "capture_dir": "<out_dir>/legacy/shots",
+        "recommended_embed_width_pt": 440
+      },
+      "known_limitations": [
+        "ported：仅在 fixture/仿真环境验证；未在真实 Code::Blocks 17 环境按新契约运行，不能当作 verified，也不作为首版验收必须通过的项。",
+        "只支持 Windows + Code::Blocks 17（codeblocks17.exe、cb_console_runner.exe、MinGW/bin/g++.exe）；其他系统/版本会返回结构化环境不可用。",
+        "旧流程要求 src_dir 为纯 ASCII 路径（Code::Blocks GUI 在中文路径下打不开文件）；本适配器沿用该限制并提前给出清晰错误。",
+        "旧流程只保存最终 PNG（compact 合成图 / overlap 单帧图），没有独立 raw_ide、raw_app 与自动 overlap 几何元数据；产出 kind=console / layout=single_window 证据，只通过现有 verify.py 的控制台类门禁，不等于 ide_plus_gui，也不能直接通过 bundle_evidence.py（要求 raw_ide+raw_app）。",
+        "compact 是左右并排合成图（single_frame=false, composite=true），不是单帧重叠；overlap 是单帧抓取但 overlap_confirmed=false（旧流程无自动几何校验元数据）。",
+        "旧脚本把 Process returned 0 文本写死；本适配器以 compile_codeblocks 输出的真实进程 rc 为 exit_code 来源，非 0/未观测到即失败，不产出成功证据。",
+        "job 名只允许 [A-Za-z0-9][A-Za-z0-9_.-]*，标准输入必须单行且不含旧 cmd 回显不安全字符（& | < > ^ \" % ! 与控制字符）；否则给出参数错误，避免命令注入。",
+        "只支持旧 capture_results 的 compact / overlap 两种版式；其他版式/模板需重新适配。"
+      ],
+      "provenance": {
+        "source": "builtin",
+        "origin": "pdsu-lab-report",
+        "legacy_version": "1.3.42",
+        "legacy_feature_introduced": "1.3.31（Code::Blocks 自动截图，2026-12-25）",
+        "legacy_scripts": [
+          "scripts/compile_codeblocks.py",
+          "scripts/capture_results.py",
+          "scripts/win_capture.py",
+          "scripts/codeblocks.py（旧仓库/本仓库 core/codeblocks.py）"
+        ],
+        "reused_modules": [
+          "core/codeblocks.py",
+          "core/compile_codeblocks.py",
+          "core/capture_results.py",
+          "core/win_capture.py"
+        ],
+        "migrated_into": "lab-report-skill/core/screenshot_codeblocks_adapter.py",
+        "migrated_at": "2026-12-27",
+        "ticket": "screenshot-memory/10",
+        "author": "lab-report-skill Code::Blocks migration (ticket 10)",
+        "legacy_repo_path_note": "旧 pdsu-lab-report 仓库与 domains/pdsu-data-structures 下的同名脚本保持原样可用，未修改。"
+      },
+      "reference_samples": [],
+      "legacy_baseline": {
+        "origin": "pdsu-lab-report 1.3.42（Code::Blocks 自动截图自 1.3.31 引入）",
+        "migrated": [
+          "编译：core/codeblocks.py compile_and_capture 调用 core/compile_codeblocks.py；MinGW g++ 直接编译，失败自动降级 cc1plus→as→ld；产出 <name>.exe 与 <name>_output.txt。",
+          "运行/输入：每个 job 通过旧 capture_results.py 的 --job NAME[=INPUT] 运行，标准输入回显“输入：…”保留。",
+          "compact：左代码编辑器（PrintWindow 抓取、按源码行数裁高）+ 右 cb_console_runner 控制台（按输出行数裁高），紧凑并排，产出 compact_<name>.png。",
+          "overlap：完整 Code::Blocks 窗口 880×560 + cb_console_runner 浮于右侧（442×445，348,72 起）；含 Management/Logs 面板显隐、深色标题栏、置顶带 z-order、无关置顶窗压后、像素自检与重试；产出 overlap_<name>.png。",
+          "进程管理：只结束本适配器启动的 Code::Blocks 与控制台进程，不 taskkill /IM 误杀用户已打开的窗口；恢复面板与置顶窗状态。",
+          "环境判断：Windows + codeblocks17.exe + cb_console_runner.exe + MinGW/bin/g++.exe；cb_dir / mingw_dir 来自请求、CODEBLOCKS_DIR / CODEBLOCKS_MINGW_DIR 环境变量或自动发现。",
+          "核心模块复用：直接调用 core.codeblocks.compile_and_capture / check_environment，不重写编译或截图逻辑；旧 pdsu-lab-report 仓库与 domains/pdsu-data-structures 脚本保持原样可用。"
+        ],
+        "not_migrated_or_not_revalidated": [
+          "未在真实 Windows + Code::Blocks 17 环境按新契约（run_adapter → verify.py）复验；状态保持 ported，不标 verified。",
+          "旧 capture_results 只保存最终 PNG，不保存独立 raw_ide/raw_app，也没有自动 overlap 几何元数据；不满足 ide_plus_gui 单帧重叠 GUI 门禁，也不能直接喂给 bundle_evidence.py（它硬性要求 raw_ide + raw_app）。",
+          "未复验真实 DPI 缩放、多显示器、管理员置顶窗/遮挡等环境差异；当前只在 fixture/仿真环境测试参数传递、证据转换与失败路径。",
+          "未迁移（也不需要）任何 Agent CUA / 虚拟桌面定位步骤；旧自动截图本身是程序化流程。非 Windows、非 Code::Blocks 17 版本不支持。",
+          "旧 capture_results 把控制台文本 “Process returned 0 ...” 写死；本适配器改用 compile_codeblocks 输出里的真实进程 rc 校验：非 0 或未观测到即失败，不复刻该不可靠显示。"
+        ]
+      },
+      "lifecycle": {
+        "status": "ported",
+        "ported": true,
+        "verified": false,
+        "verified_on": null,
+        "verified_at": null,
+        "revalidation_required": true,
+        "promotion_requires": [
+          "真实 Windows + Code::Blocks 17 环境按新契约运行（run_adapter → 现有 verify.py 通过）并保留 run.json / verification.json。",
+          "记录软件版本、OS、DPI、证据与样张（旧仓库历史样张未随包分发，当前 reference_samples=[]）。",
+          "按 ticket 06 生命周期：真实运行 + 证据门禁 + 首次完整报告经用户确认后，才可由 ported 升级为 verified。"
+        ]
+      },
+      "verification": {
+        "status": "ported",
+        "ported": true,
+        "verified": false,
+        "verified_on": null,
+        "verified_at": null,
+        "revalidated_under_new_contract": false,
+        "real_run_under_new_contract": false,
+        "legacy_environment_claimed": "旧 pdsu-lab-report CHANGELOG 1.3.31 记录曾在 Windows + Code::Blocks 17（TDM-GCC 5.1.0）实机冒烟；属于历史记录，本仓库当前未复核，不能当作新契约下的 verified。",
+        "evidence": null,
+        "note": "状态必须是 ported：不得仅凭历史记录或 fixture 成功就升级。真实环境跑通 + 现有证据门禁 + 用户确认（ticket 05/06）后才可 verified。"
+      },
+      "revalidation": {
+        "required": true,
+        "status": "pending",
+        "verified": false,
+        "verified_on": null,
+        "reason": "旧流程仅作为历史基线迁移；尚未在真实 Windows + Code::Blocks 17 环境按新契约（run_adapter → verify.py）复验。",
+        "steps": [
+          "在 Windows 机器安装或指定 Code::Blocks 17（codeblocks17.exe、cb_console_runner.exe、MinGW/bin/g++.exe）。",
+          "以真实 src_dir/jobs/inputs 通过统一 run_adapter 运行 console_compact 与 console_overlap；确认现有 verify.py 通过并保存 run.json/verification.json。",
+          "按 ticket 06 生命周期记录软件版本/OS/DPI/证据并升级为 verified；升级前始终保持 ported。"
+        ]
+      },
+      "requires_revalidation": true,
+      "revalidation_required": true,
+      "adapter": {
+        "adapter_id": "codeblocks17.console_compact",
+        "adapter_kind": "script",
+        "entry": "screenshot_codeblocks_adapter.py",
+        "adapter_dir": "../../core",
+        "description": "Code::Blocks 17 旧自动截图（compact）：编译 → 运行 → 左代码右控制台紧凑并排；ported，未在新契约下复验。",
+        "software_id": "codeblocks17",
+        "software_label": "Code::Blocks 17（C/C++ 控制台）",
+        "scene": "console_compact",
+        "scene_label": "左代码编辑器 + 右 cb_console_runner 控制台输出，紧凑并排",
+        "layout": "single_window",
+        "version": "1.0.0-ported",
+        "status": "ported",
+        "ported": true,
+        "verified": false,
+        "verified_on": null,
+        "verified_at": null,
+        "verification_date": null,
+        "revalidation_required": true,
+        "lifecycle": {
+          "status": "ported",
+          "ported": true,
+          "verified": false,
+          "verified_on": null,
+          "verified_at": null,
+          "revalidation_required": true,
+          "promotion_requires": [
+            "真实 Windows + Code::Blocks 17 环境按新契约运行（run_adapter → 现有 verify.py 通过）并保留 run.json / verification.json。",
+            "记录软件版本、OS、DPI、证据与样张（旧仓库历史样张未随包分发，当前 reference_samples=[]）。",
+            "按 ticket 06 生命周期：真实运行 + 证据门禁 + 首次完整报告经用户确认后，才可由 ported 升级为 verified。"
+          ]
+        },
+        "verification": {
+          "status": "ported",
+          "ported": true,
+          "verified": false,
+          "verified_on": null,
+          "verified_at": null,
+          "revalidated_under_new_contract": false,
+          "real_run_under_new_contract": false,
+          "legacy_environment_claimed": "旧 pdsu-lab-report CHANGELOG 1.3.31 记录曾在 Windows + Code::Blocks 17（TDM-GCC 5.1.0）实机冒烟；属于历史记录，本仓库当前未复核，不能当作新契约下的 verified。",
+          "evidence": null,
+          "note": "状态必须是 ported：不得仅凭历史记录或 fixture 成功就升级。真实环境跑通 + 现有证据门禁 + 用户确认（ticket 05/06）后才可 verified。"
+        },
+        "revalidation": {
+          "required": true,
+          "status": "pending",
+          "verified": false,
+          "verified_on": null,
+          "reason": "旧流程仅作为历史基线迁移；尚未在真实 Windows + Code::Blocks 17 环境按新契约（run_adapter → verify.py）复验。",
+          "steps": [
+            "在 Windows 机器安装或指定 Code::Blocks 17（codeblocks17.exe、cb_console_runner.exe、MinGW/bin/g++.exe）。",
+            "以真实 src_dir/jobs/inputs 通过统一 run_adapter 运行 console_compact 与 console_overlap；确认现有 verify.py 通过并保存 run.json/verification.json。",
+            "按 ticket 06 生命周期记录软件版本/OS/DPI/证据并升级为 verified；升级前始终保持 ported。"
+          ]
+        },
+        "provenance": {
+          "source": "builtin",
+          "origin": "pdsu-lab-report",
+          "legacy_version": "1.3.42",
+          "legacy_feature_introduced": "1.3.31（Code::Blocks 自动截图，2026-12-25）",
+          "legacy_scripts": [
+            "scripts/compile_codeblocks.py",
+            "scripts/capture_results.py",
+            "scripts/win_capture.py",
+            "scripts/codeblocks.py（旧仓库/本仓库 core/codeblocks.py）"
+          ],
+          "reused_modules": [
+            "core/codeblocks.py",
+            "core/compile_codeblocks.py",
+            "core/capture_results.py",
+            "core/win_capture.py"
+          ],
+          "migrated_into": "lab-report-skill/core/screenshot_codeblocks_adapter.py",
+          "migrated_at": "2026-12-27",
+          "ticket": "screenshot-memory/10",
+          "author": "lab-report-skill Code::Blocks migration (ticket 10)",
+          "legacy_repo_path_note": "旧 pdsu-lab-report 仓库与 domains/pdsu-data-structures 下的同名脚本保持原样可用，未修改。"
+        },
+        "software_version": "17 (legacy baseline; ported, not revalidated)",
+        "os": "Windows",
+        "dpi": null,
+        "style": "compact",
+        "style_label": "紧凑并排（旧版默认）",
+        "capabilities": [
+          "compile_and_run_cpp",
+          "capture_console_output",
+          "stdin_input_echo",
+          "window_layout_and_crop",
+          "reuse_core_codeblocks_compile_and_capture",
+          "legacy_style:compact",
+          "programmatic_capture_no_cua"
+        ],
+        "parameters": {
+          "source": {
+            "required": true,
+            "accepts": [
+              "context.src_dir",
+              "context.source_dir",
+              "context.project_dir",
+              "requirement.src_dir",
+              "requirement.source_dir",
+              "requirement.project_dir"
+            ],
+            "description": "源码目录：含 <job>.cpp；必须为纯 ASCII 路径。未给 src_dir 时，source_files 若同目录可推导；缺省 project_dir 当源码目录。"
+          },
+          "jobs": {
+            "required": false,
+            "accepts": [
+              "context.jobs",
+              "context.job",
+              "requirement.jobs",
+              "requirement.job",
+              "context.names",
+              "requirement.names",
+              "context.source_files",
+              "requirement.source_files"
+            ],
+            "description": "要运行/截图的程序：字符串 'name' 或 'name=输入'、对象 {name, input, slot}、或 {name: 输入} 映射；也接受 names 列表。缺省取 source_files 里的 .cpp 名，再缺省取 src_dir 下全部 *.cpp。"
+          },
+          "inputs": {
+            "required": false,
+            "accepts": [
+              "context.inputs",
+              "requirement.inputs",
+              "context.input_text",
+              "requirement.input_text"
+            ],
+            "description": "标准输入：inputs 为 {程序名: 单行文本}；input_text 仅适用于单个 job。旧流程通过 compile_codeblocks --input 与 capture_results --job NAME=INPUT 传递并回显。"
+          },
+          "slots": {
+            "required": false,
+            "accepts": [
+              "context.jobs[].slot",
+              "context.slots",
+              "requirement.slot"
+            ],
+            "description": "图位：单 job 用 requirement.slot；多 job 用 jobs[].slot 或 context.slots 映射（缺省不猜图位）。"
+          },
+          "cb_dir": {
+            "required": false,
+            "accepts": [
+              "context.cb_dir",
+              "requirement.cb_dir",
+              "CODEBLOCKS_DIR"
+            ],
+            "description": "Code::Blocks 17 安装目录（需 codeblocks17.exe、cb_console_runner.exe）。显式给出但无效时直接报环境不可用，不回退自动发现；缺省按环境变量/Program Files 自动发现。"
+          },
+          "mingw_dir": {
+            "required": false,
+            "accepts": [
+              "context.mingw_dir",
+              "requirement.mingw_dir",
+              "CODEBLOCKS_MINGW_DIR"
+            ],
+            "description": "MinGW 目录（需 bin/g++.exe）；缺省 cb_dir/MinGW。"
+          },
+          "bin_dir": {
+            "required": false,
+            "accepts": [
+              "context.bin_dir",
+              "requirement.bin_dir"
+            ],
+            "description": "旧 compile_codeblocks 的 <bin-dir>（exe、_output.txt、obj）；缺省 out_dir/legacy/bin，全部留在证据目录内。"
+          },
+          "style": {
+            "required": false,
+            "accepts": [
+              "adapter_id",
+              "requirement.scene",
+              "context.style"
+            ],
+            "description": "版式 compact / overlap，由 adapter_id（codeblocks17.console_compact / codeblocks17.console_overlap）或 requirement.scene 决定；显式 style 仅用于一致性校验，冲突即参数错误。"
+          }
+        },
+        "defaults": {
+          "style": "compact",
+          "layout": "single_window",
+          "bin_dir": "<out_dir>/legacy/bin",
+          "capture_dir": "<out_dir>/legacy/shots",
+          "recommended_embed_width_pt": 440
+        },
+        "legacy_baseline": {
+          "origin": "pdsu-lab-report 1.3.42（Code::Blocks 自动截图自 1.3.31 引入）",
+          "migrated": [
+            "编译：core/codeblocks.py compile_and_capture 调用 core/compile_codeblocks.py；MinGW g++ 直接编译，失败自动降级 cc1plus→as→ld；产出 <name>.exe 与 <name>_output.txt。",
+            "运行/输入：每个 job 通过旧 capture_results.py 的 --job NAME[=INPUT] 运行，标准输入回显“输入：…”保留。",
+            "compact：左代码编辑器（PrintWindow 抓取、按源码行数裁高）+ 右 cb_console_runner 控制台（按输出行数裁高），紧凑并排，产出 compact_<name>.png。",
+            "overlap：完整 Code::Blocks 窗口 880×560 + cb_console_runner 浮于右侧（442×445，348,72 起）；含 Management/Logs 面板显隐、深色标题栏、置顶带 z-order、无关置顶窗压后、像素自检与重试；产出 overlap_<name>.png。",
+            "进程管理：只结束本适配器启动的 Code::Blocks 与控制台进程，不 taskkill /IM 误杀用户已打开的窗口；恢复面板与置顶窗状态。",
+            "环境判断：Windows + codeblocks17.exe + cb_console_runner.exe + MinGW/bin/g++.exe；cb_dir / mingw_dir 来自请求、CODEBLOCKS_DIR / CODEBLOCKS_MINGW_DIR 环境变量或自动发现。",
+            "核心模块复用：直接调用 core.codeblocks.compile_and_capture / check_environment，不重写编译或截图逻辑；旧 pdsu-lab-report 仓库与 domains/pdsu-data-structures 脚本保持原样可用。"
+          ],
+          "not_migrated_or_not_revalidated": [
+            "未在真实 Windows + Code::Blocks 17 环境按新契约（run_adapter → verify.py）复验；状态保持 ported，不标 verified。",
+            "旧 capture_results 只保存最终 PNG，不保存独立 raw_ide/raw_app，也没有自动 overlap 几何元数据；不满足 ide_plus_gui 单帧重叠 GUI 门禁，也不能直接喂给 bundle_evidence.py（它硬性要求 raw_ide + raw_app）。",
+            "未复验真实 DPI 缩放、多显示器、管理员置顶窗/遮挡等环境差异；当前只在 fixture/仿真环境测试参数传递、证据转换与失败路径。",
+            "未迁移（也不需要）任何 Agent CUA / 虚拟桌面定位步骤；旧自动截图本身是程序化流程。非 Windows、非 Code::Blocks 17 版本不支持。",
+            "旧 capture_results 把控制台文本 “Process returned 0 ...” 写死；本适配器改用 compile_codeblocks 输出里的真实进程 rc 校验：非 0 或未观测到即失败，不复刻该不可靠显示。"
+          ]
+        },
+        "known_limitations": [
+          "ported：仅在 fixture/仿真环境验证；未在真实 Code::Blocks 17 环境按新契约运行，不能当作 verified，也不作为首版验收必须通过的项。",
+          "只支持 Windows + Code::Blocks 17（codeblocks17.exe、cb_console_runner.exe、MinGW/bin/g++.exe）；其他系统/版本会返回结构化环境不可用。",
+          "旧流程要求 src_dir 为纯 ASCII 路径（Code::Blocks GUI 在中文路径下打不开文件）；本适配器沿用该限制并提前给出清晰错误。",
+          "旧流程只保存最终 PNG（compact 合成图 / overlap 单帧图），没有独立 raw_ide、raw_app 与自动 overlap 几何元数据；产出 kind=console / layout=single_window 证据，只通过现有 verify.py 的控制台类门禁，不等于 ide_plus_gui，也不能直接通过 bundle_evidence.py（要求 raw_ide+raw_app）。",
+          "compact 是左右并排合成图（single_frame=false, composite=true），不是单帧重叠；overlap 是单帧抓取但 overlap_confirmed=false（旧流程无自动几何校验元数据）。",
+          "旧脚本把 Process returned 0 文本写死；本适配器以 compile_codeblocks 输出的真实进程 rc 为 exit_code 来源，非 0/未观测到即失败，不产出成功证据。",
+          "job 名只允许 [A-Za-z0-9][A-Za-z0-9_.-]*，标准输入必须单行且不含旧 cmd 回显不安全字符（& | < > ^ \" % ! 与控制字符）；否则给出参数错误，避免命令注入。",
+          "只支持旧 capture_results 的 compact / overlap 两种版式；其他版式/模板需重新适配。"
+        ],
+        "reference_samples": [],
+        "memory_source": "builtin",
+        "tags": [
+          "codeblocks",
+          "codeblocks17",
+          "console",
+          "compact",
+          "ported"
+        ],
+        "notes": [
+          "legacy Code::Blocks 17 自动截图（ported）；未在真实环境按新契约复验。",
+          "证据形态：kind=console / layout=single_window；不是 ide_plus_gui。",
+          "复用 core/codeblocks.py 的 compile_and_capture / check_environment，不重写编译/截图逻辑，也不依赖 CUA。",
+          "status 是生命周期状态（ported），不是 run_adapter 结果的 status=success/failed 字段。"
+        ]
+      },
+      "memory_card": {
+        "title": "Code::Blocks 17 · 紧凑并排（旧版默认）（ported）",
+        "software": "Code::Blocks 17（C/C++ 控制台）",
+        "scene": "console_compact",
+        "scene_label": "左代码编辑器 + 右 cb_console_runner 控制台输出，紧凑并排",
+        "status": "ported",
+        "source": "builtin",
+        "version": "1.0.0-ported",
+        "verification_date": null,
+        "verified_on": null,
+        "reference_sample": null,
+        "description": "Code::Blocks 17 旧自动截图（compact）：编译 → 运行 → 左代码右控制台紧凑并排；ported，未在新契约下复验。",
+        "what_it_does": "用 Code::Blocks 17 自带 MinGW 编译源码并运行每个程序；按旧 capture_results.py --style compact 生成「左代码编辑器 + 右 cb_console_runner 运行结果」的紧凑并排 PNG（按源码/输出行数裁剪），并由本适配器转换为 console/single_window 标准证据。",
+        "parameters": {
+          "source": {
+            "required": true,
+            "accepts": [
+              "context.src_dir",
+              "context.source_dir",
+              "context.project_dir",
+              "requirement.src_dir",
+              "requirement.source_dir",
+              "requirement.project_dir"
+            ],
+            "description": "源码目录：含 <job>.cpp；必须为纯 ASCII 路径。未给 src_dir 时，source_files 若同目录可推导；缺省 project_dir 当源码目录。"
+          },
+          "jobs": {
+            "required": false,
+            "accepts": [
+              "context.jobs",
+              "context.job",
+              "requirement.jobs",
+              "requirement.job",
+              "context.names",
+              "requirement.names",
+              "context.source_files",
+              "requirement.source_files"
+            ],
+            "description": "要运行/截图的程序：字符串 'name' 或 'name=输入'、对象 {name, input, slot}、或 {name: 输入} 映射；也接受 names 列表。缺省取 source_files 里的 .cpp 名，再缺省取 src_dir 下全部 *.cpp。"
+          },
+          "inputs": {
+            "required": false,
+            "accepts": [
+              "context.inputs",
+              "requirement.inputs",
+              "context.input_text",
+              "requirement.input_text"
+            ],
+            "description": "标准输入：inputs 为 {程序名: 单行文本}；input_text 仅适用于单个 job。旧流程通过 compile_codeblocks --input 与 capture_results --job NAME=INPUT 传递并回显。"
+          },
+          "slots": {
+            "required": false,
+            "accepts": [
+              "context.jobs[].slot",
+              "context.slots",
+              "requirement.slot"
+            ],
+            "description": "图位：单 job 用 requirement.slot；多 job 用 jobs[].slot 或 context.slots 映射（缺省不猜图位）。"
+          },
+          "cb_dir": {
+            "required": false,
+            "accepts": [
+              "context.cb_dir",
+              "requirement.cb_dir",
+              "CODEBLOCKS_DIR"
+            ],
+            "description": "Code::Blocks 17 安装目录（需 codeblocks17.exe、cb_console_runner.exe）。显式给出但无效时直接报环境不可用，不回退自动发现；缺省按环境变量/Program Files 自动发现。"
+          },
+          "mingw_dir": {
+            "required": false,
+            "accepts": [
+              "context.mingw_dir",
+              "requirement.mingw_dir",
+              "CODEBLOCKS_MINGW_DIR"
+            ],
+            "description": "MinGW 目录（需 bin/g++.exe）；缺省 cb_dir/MinGW。"
+          },
+          "bin_dir": {
+            "required": false,
+            "accepts": [
+              "context.bin_dir",
+              "requirement.bin_dir"
+            ],
+            "description": "旧 compile_codeblocks 的 <bin-dir>（exe、_output.txt、obj）；缺省 out_dir/legacy/bin，全部留在证据目录内。"
+          },
+          "style": {
+            "required": false,
+            "accepts": [
+              "adapter_id",
+              "requirement.scene",
+              "context.style"
+            ],
+            "description": "版式 compact / overlap，由 adapter_id（codeblocks17.console_compact / codeblocks17.console_overlap）或 requirement.scene 决定；显式 style 仅用于一致性校验，冲突即参数错误。"
+          }
+        },
+        "known_limitations": [
+          "ported：仅在 fixture/仿真环境验证；未在真实 Code::Blocks 17 环境按新契约运行，不能当作 verified，也不作为首版验收必须通过的项。",
+          "只支持 Windows + Code::Blocks 17（codeblocks17.exe、cb_console_runner.exe、MinGW/bin/g++.exe）；其他系统/版本会返回结构化环境不可用。",
+          "旧流程要求 src_dir 为纯 ASCII 路径（Code::Blocks GUI 在中文路径下打不开文件）；本适配器沿用该限制并提前给出清晰错误。",
+          "旧流程只保存最终 PNG（compact 合成图 / overlap 单帧图），没有独立 raw_ide、raw_app 与自动 overlap 几何元数据；产出 kind=console / layout=single_window 证据，只通过现有 verify.py 的控制台类门禁，不等于 ide_plus_gui，也不能直接通过 bundle_evidence.py（要求 raw_ide+raw_app）。",
+          "compact 是左右并排合成图（single_frame=false, composite=true），不是单帧重叠；overlap 是单帧抓取但 overlap_confirmed=false（旧流程无自动几何校验元数据）。",
+          "旧脚本把 Process returned 0 文本写死；本适配器以 compile_codeblocks 输出的真实进程 rc 为 exit_code 来源，非 0/未观测到即失败，不产出成功证据。",
+          "job 名只允许 [A-Za-z0-9][A-Za-z0-9_.-]*，标准输入必须单行且不含旧 cmd 回显不安全字符（& | < > ^ \" % ! 与控制字符）；否则给出参数错误，避免命令注入。",
+          "只支持旧 capture_results 的 compact / overlap 两种版式；其他版式/模板需重新适配。"
+        ],
+        "provenance": {
+          "source": "builtin",
+          "origin": "pdsu-lab-report",
+          "legacy_version": "1.3.42",
+          "legacy_feature_introduced": "1.3.31（Code::Blocks 自动截图，2026-12-25）",
+          "legacy_scripts": [
+            "scripts/compile_codeblocks.py",
+            "scripts/capture_results.py",
+            "scripts/win_capture.py",
+            "scripts/codeblocks.py（旧仓库/本仓库 core/codeblocks.py）"
+          ],
+          "reused_modules": [
+            "core/codeblocks.py",
+            "core/compile_codeblocks.py",
+            "core/capture_results.py",
+            "core/win_capture.py"
+          ],
+          "migrated_into": "lab-report-skill/core/screenshot_codeblocks_adapter.py",
+          "migrated_at": "2026-12-27",
+          "ticket": "screenshot-memory/10",
+          "author": "lab-report-skill Code::Blocks migration (ticket 10)",
+          "legacy_repo_path_note": "旧 pdsu-lab-report 仓库与 domains/pdsu-data-structures 下的同名脚本保持原样可用，未修改。"
+        },
+        "requires_revalidation": true,
+        "summary_lines": [
+          "软件：Code::Blocks 17（C/C++ 控制台）",
+          "场景：console_compact — 左代码编辑器 + 右 cb_console_runner 控制台输出，紧凑并排",
+          "状态：ported（旧行为已迁移；尚未在真实 Code::Blocks 17 环境按新契约复验，不得当作 verified）",
+          "来源：builtin · 迁移自 pdsu-lab-report 1.3.42 （compile_codeblocks.py / capture_results.py / win_capture.py）",
+          "验证日期：无（待真实环境复验）；verified_on=null",
+          "参考样张：无内置样张（旧仓库历史样张未随包分发，reference_samples=[]）",
+          "入口：core/screenshot_codeblocks_adapter.py（adapter_kind=script，--request/--out-dir）",
+          "参数：context.src_dir（或 project_dir / source_files）、context.jobs / names、context.inputs / input_text、context.cb_dir / mingw_dir、可选 context.bin_dir；requirement.scene 必须匹配。",
+          "迁移能力：编译 → 运行 → 控制台结果 → 窗口布局/裁剪 → 截图（compact）→ 标准输入回显；复用 core/codeblocks.py。",
+          "已知限制：仅 Windows；src_dir 纯 ASCII；旧流程只保存最终 PNG，无独立 raw_ide/raw_app，不满足 ide_plus_gui；bundle_evidence.py 还不能直接消费；详见 known_limitations。",
+          "复验：真实 Code::Blocks 17 跑通新契约 + verify 门禁后，按 ticket 06 由用户确认升级为 verified。"
+        ]
+      }
+    },
+    {
+      "adapter_id": "codeblocks17.console_overlap",
+      "adapter_kind": "script",
+      "entry": "screenshot_codeblocks_adapter.py",
+      "adapter_dir": "../../core",
+      "software_id": "codeblocks17",
+      "software_label": "Code::Blocks 17（C/C++ 控制台）",
+      "scene": "console_overlap",
+      "scene_label": "完整 Code::Blocks 窗口 880×560 + cb_console_runner 控制台浮于右侧偏上（单帧整屏抓取）",
+      "layout": "single_window",
+      "source": "builtin",
+      "memory_source": "builtin",
+      "status": "ported",
+      "ported": true,
+      "verified": false,
+      "verified_on": null,
+      "verified_at": null,
+      "verification_date": null,
+      "version": "1.0.0-ported",
+      "style": "overlap",
+      "style_label": "完整 Code::Blocks 窗口 + 控制台浮层（旧版 overlap 候选）",
+      "description": "Code::Blocks 17 旧自动截图（overlap）：完整 CB 窗口 + 控制台浮于右侧的单帧；ported，未在新契约下复验。",
+      "what_it_does": "用 Code::Blocks 17 自带 MinGW 编译源码并运行每个程序；按旧 capture_results.py --style overlap 生成完整 Code::Blocks 窗口 + cb_console_runner 浮于右侧的单帧整屏截图（面板显隐、置顶带、深色标题栏、遮挡压后、像素自检），并由本适配器转换为 console/single_window 标准证据。",
+      "parameters": {
+        "source": {
+          "required": true,
+          "accepts": [
+            "context.src_dir",
+            "context.source_dir",
+            "context.project_dir",
+            "requirement.src_dir",
+            "requirement.source_dir",
+            "requirement.project_dir"
+          ],
+          "description": "源码目录：含 <job>.cpp；必须为纯 ASCII 路径。未给 src_dir 时，source_files 若同目录可推导；缺省 project_dir 当源码目录。"
+        },
+        "jobs": {
+          "required": false,
+          "accepts": [
+            "context.jobs",
+            "context.job",
+            "requirement.jobs",
+            "requirement.job",
+            "context.names",
+            "requirement.names",
+            "context.source_files",
+            "requirement.source_files"
+          ],
+          "description": "要运行/截图的程序：字符串 'name' 或 'name=输入'、对象 {name, input, slot}、或 {name: 输入} 映射；也接受 names 列表。缺省取 source_files 里的 .cpp 名，再缺省取 src_dir 下全部 *.cpp。"
+        },
+        "inputs": {
+          "required": false,
+          "accepts": [
+            "context.inputs",
+            "requirement.inputs",
+            "context.input_text",
+            "requirement.input_text"
+          ],
+          "description": "标准输入：inputs 为 {程序名: 单行文本}；input_text 仅适用于单个 job。旧流程通过 compile_codeblocks --input 与 capture_results --job NAME=INPUT 传递并回显。"
+        },
+        "slots": {
+          "required": false,
+          "accepts": [
+            "context.jobs[].slot",
+            "context.slots",
+            "requirement.slot"
+          ],
+          "description": "图位：单 job 用 requirement.slot；多 job 用 jobs[].slot 或 context.slots 映射（缺省不猜图位）。"
+        },
+        "cb_dir": {
+          "required": false,
+          "accepts": [
+            "context.cb_dir",
+            "requirement.cb_dir",
+            "CODEBLOCKS_DIR"
+          ],
+          "description": "Code::Blocks 17 安装目录（需 codeblocks17.exe、cb_console_runner.exe）。显式给出但无效时直接报环境不可用，不回退自动发现；缺省按环境变量/Program Files 自动发现。"
+        },
+        "mingw_dir": {
+          "required": false,
+          "accepts": [
+            "context.mingw_dir",
+            "requirement.mingw_dir",
+            "CODEBLOCKS_MINGW_DIR"
+          ],
+          "description": "MinGW 目录（需 bin/g++.exe）；缺省 cb_dir/MinGW。"
+        },
+        "bin_dir": {
+          "required": false,
+          "accepts": [
+            "context.bin_dir",
+            "requirement.bin_dir"
+          ],
+          "description": "旧 compile_codeblocks 的 <bin-dir>（exe、_output.txt、obj）；缺省 out_dir/legacy/bin，全部留在证据目录内。"
+        },
+        "style": {
+          "required": false,
+          "accepts": [
+            "adapter_id",
+            "requirement.scene",
+            "context.style"
+          ],
+          "description": "版式 compact / overlap，由 adapter_id（codeblocks17.console_compact / codeblocks17.console_overlap）或 requirement.scene 决定；显式 style 仅用于一致性校验，冲突即参数错误。"
+        }
+      },
+      "defaults": {
+        "style": "overlap",
+        "layout": "single_window",
+        "bin_dir": "<out_dir>/legacy/bin",
+        "capture_dir": "<out_dir>/legacy/shots",
+        "recommended_embed_width_pt": 440
+      },
+      "known_limitations": [
+        "ported：仅在 fixture/仿真环境验证；未在真实 Code::Blocks 17 环境按新契约运行，不能当作 verified，也不作为首版验收必须通过的项。",
+        "只支持 Windows + Code::Blocks 17（codeblocks17.exe、cb_console_runner.exe、MinGW/bin/g++.exe）；其他系统/版本会返回结构化环境不可用。",
+        "旧流程要求 src_dir 为纯 ASCII 路径（Code::Blocks GUI 在中文路径下打不开文件）；本适配器沿用该限制并提前给出清晰错误。",
+        "旧流程只保存最终 PNG（compact 合成图 / overlap 单帧图），没有独立 raw_ide、raw_app 与自动 overlap 几何元数据；产出 kind=console / layout=single_window 证据，只通过现有 verify.py 的控制台类门禁，不等于 ide_plus_gui，也不能直接通过 bundle_evidence.py（要求 raw_ide+raw_app）。",
+        "compact 是左右并排合成图（single_frame=false, composite=true），不是单帧重叠；overlap 是单帧抓取但 overlap_confirmed=false（旧流程无自动几何校验元数据）。",
+        "旧脚本把 Process returned 0 文本写死；本适配器以 compile_codeblocks 输出的真实进程 rc 为 exit_code 来源，非 0/未观测到即失败，不产出成功证据。",
+        "job 名只允许 [A-Za-z0-9][A-Za-z0-9_.-]*，标准输入必须单行且不含旧 cmd 回显不安全字符（& | < > ^ \" % ! 与控制字符）；否则给出参数错误，避免命令注入。",
+        "只支持旧 capture_results 的 compact / overlap 两种版式；其他版式/模板需重新适配。"
+      ],
+      "provenance": {
+        "source": "builtin",
+        "origin": "pdsu-lab-report",
+        "legacy_version": "1.3.42",
+        "legacy_feature_introduced": "1.3.31（Code::Blocks 自动截图，2026-12-25）",
+        "legacy_scripts": [
+          "scripts/compile_codeblocks.py",
+          "scripts/capture_results.py",
+          "scripts/win_capture.py",
+          "scripts/codeblocks.py（旧仓库/本仓库 core/codeblocks.py）"
+        ],
+        "reused_modules": [
+          "core/codeblocks.py",
+          "core/compile_codeblocks.py",
+          "core/capture_results.py",
+          "core/win_capture.py"
+        ],
+        "migrated_into": "lab-report-skill/core/screenshot_codeblocks_adapter.py",
+        "migrated_at": "2026-12-27",
+        "ticket": "screenshot-memory/10",
+        "author": "lab-report-skill Code::Blocks migration (ticket 10)",
+        "legacy_repo_path_note": "旧 pdsu-lab-report 仓库与 domains/pdsu-data-structures 下的同名脚本保持原样可用，未修改。"
+      },
+      "reference_samples": [],
+      "legacy_baseline": {
+        "origin": "pdsu-lab-report 1.3.42（Code::Blocks 自动截图自 1.3.31 引入）",
+        "migrated": [
+          "编译：core/codeblocks.py compile_and_capture 调用 core/compile_codeblocks.py；MinGW g++ 直接编译，失败自动降级 cc1plus→as→ld；产出 <name>.exe 与 <name>_output.txt。",
+          "运行/输入：每个 job 通过旧 capture_results.py 的 --job NAME[=INPUT] 运行，标准输入回显“输入：…”保留。",
+          "compact：左代码编辑器（PrintWindow 抓取、按源码行数裁高）+ 右 cb_console_runner 控制台（按输出行数裁高），紧凑并排，产出 compact_<name>.png。",
+          "overlap：完整 Code::Blocks 窗口 880×560 + cb_console_runner 浮于右侧（442×445，348,72 起）；含 Management/Logs 面板显隐、深色标题栏、置顶带 z-order、无关置顶窗压后、像素自检与重试；产出 overlap_<name>.png。",
+          "进程管理：只结束本适配器启动的 Code::Blocks 与控制台进程，不 taskkill /IM 误杀用户已打开的窗口；恢复面板与置顶窗状态。",
+          "环境判断：Windows + codeblocks17.exe + cb_console_runner.exe + MinGW/bin/g++.exe；cb_dir / mingw_dir 来自请求、CODEBLOCKS_DIR / CODEBLOCKS_MINGW_DIR 环境变量或自动发现。",
+          "核心模块复用：直接调用 core.codeblocks.compile_and_capture / check_environment，不重写编译或截图逻辑；旧 pdsu-lab-report 仓库与 domains/pdsu-data-structures 脚本保持原样可用。"
+        ],
+        "not_migrated_or_not_revalidated": [
+          "未在真实 Windows + Code::Blocks 17 环境按新契约（run_adapter → verify.py）复验；状态保持 ported，不标 verified。",
+          "旧 capture_results 只保存最终 PNG，不保存独立 raw_ide/raw_app，也没有自动 overlap 几何元数据；不满足 ide_plus_gui 单帧重叠 GUI 门禁，也不能直接喂给 bundle_evidence.py（它硬性要求 raw_ide + raw_app）。",
+          "未复验真实 DPI 缩放、多显示器、管理员置顶窗/遮挡等环境差异；当前只在 fixture/仿真环境测试参数传递、证据转换与失败路径。",
+          "未迁移（也不需要）任何 Agent CUA / 虚拟桌面定位步骤；旧自动截图本身是程序化流程。非 Windows、非 Code::Blocks 17 版本不支持。",
+          "旧 capture_results 把控制台文本 “Process returned 0 ...” 写死；本适配器改用 compile_codeblocks 输出里的真实进程 rc 校验：非 0 或未观测到即失败，不复刻该不可靠显示。"
+        ]
+      },
+      "lifecycle": {
+        "status": "ported",
+        "ported": true,
+        "verified": false,
+        "verified_on": null,
+        "verified_at": null,
+        "revalidation_required": true,
+        "promotion_requires": [
+          "真实 Windows + Code::Blocks 17 环境按新契约运行（run_adapter → 现有 verify.py 通过）并保留 run.json / verification.json。",
+          "记录软件版本、OS、DPI、证据与样张（旧仓库历史样张未随包分发，当前 reference_samples=[]）。",
+          "按 ticket 06 生命周期：真实运行 + 证据门禁 + 首次完整报告经用户确认后，才可由 ported 升级为 verified。"
+        ]
+      },
+      "verification": {
+        "status": "ported",
+        "ported": true,
+        "verified": false,
+        "verified_on": null,
+        "verified_at": null,
+        "revalidated_under_new_contract": false,
+        "real_run_under_new_contract": false,
+        "legacy_environment_claimed": "旧 pdsu-lab-report CHANGELOG 1.3.31 记录曾在 Windows + Code::Blocks 17（TDM-GCC 5.1.0）实机冒烟；属于历史记录，本仓库当前未复核，不能当作新契约下的 verified。",
+        "evidence": null,
+        "note": "状态必须是 ported：不得仅凭历史记录或 fixture 成功就升级。真实环境跑通 + 现有证据门禁 + 用户确认（ticket 05/06）后才可 verified。"
+      },
+      "revalidation": {
+        "required": true,
+        "status": "pending",
+        "verified": false,
+        "verified_on": null,
+        "reason": "旧流程仅作为历史基线迁移；尚未在真实 Windows + Code::Blocks 17 环境按新契约（run_adapter → verify.py）复验。",
+        "steps": [
+          "在 Windows 机器安装或指定 Code::Blocks 17（codeblocks17.exe、cb_console_runner.exe、MinGW/bin/g++.exe）。",
+          "以真实 src_dir/jobs/inputs 通过统一 run_adapter 运行 console_compact 与 console_overlap；确认现有 verify.py 通过并保存 run.json/verification.json。",
+          "按 ticket 06 生命周期记录软件版本/OS/DPI/证据并升级为 verified；升级前始终保持 ported。"
+        ]
+      },
+      "requires_revalidation": true,
+      "revalidation_required": true,
+      "adapter": {
+        "adapter_id": "codeblocks17.console_overlap",
+        "adapter_kind": "script",
+        "entry": "screenshot_codeblocks_adapter.py",
+        "adapter_dir": "../../core",
+        "description": "Code::Blocks 17 旧自动截图（overlap）：完整 CB 窗口 + 控制台浮于右侧的单帧；ported，未在新契约下复验。",
+        "software_id": "codeblocks17",
+        "software_label": "Code::Blocks 17（C/C++ 控制台）",
+        "scene": "console_overlap",
+        "scene_label": "完整 Code::Blocks 窗口 880×560 + cb_console_runner 控制台浮于右侧偏上（单帧整屏抓取）",
+        "layout": "single_window",
+        "version": "1.0.0-ported",
+        "status": "ported",
+        "ported": true,
+        "verified": false,
+        "verified_on": null,
+        "verified_at": null,
+        "verification_date": null,
+        "revalidation_required": true,
+        "lifecycle": {
+          "status": "ported",
+          "ported": true,
+          "verified": false,
+          "verified_on": null,
+          "verified_at": null,
+          "revalidation_required": true,
+          "promotion_requires": [
+            "真实 Windows + Code::Blocks 17 环境按新契约运行（run_adapter → 现有 verify.py 通过）并保留 run.json / verification.json。",
+            "记录软件版本、OS、DPI、证据与样张（旧仓库历史样张未随包分发，当前 reference_samples=[]）。",
+            "按 ticket 06 生命周期：真实运行 + 证据门禁 + 首次完整报告经用户确认后，才可由 ported 升级为 verified。"
+          ]
+        },
+        "verification": {
+          "status": "ported",
+          "ported": true,
+          "verified": false,
+          "verified_on": null,
+          "verified_at": null,
+          "revalidated_under_new_contract": false,
+          "real_run_under_new_contract": false,
+          "legacy_environment_claimed": "旧 pdsu-lab-report CHANGELOG 1.3.31 记录曾在 Windows + Code::Blocks 17（TDM-GCC 5.1.0）实机冒烟；属于历史记录，本仓库当前未复核，不能当作新契约下的 verified。",
+          "evidence": null,
+          "note": "状态必须是 ported：不得仅凭历史记录或 fixture 成功就升级。真实环境跑通 + 现有证据门禁 + 用户确认（ticket 05/06）后才可 verified。"
+        },
+        "revalidation": {
+          "required": true,
+          "status": "pending",
+          "verified": false,
+          "verified_on": null,
+          "reason": "旧流程仅作为历史基线迁移；尚未在真实 Windows + Code::Blocks 17 环境按新契约（run_adapter → verify.py）复验。",
+          "steps": [
+            "在 Windows 机器安装或指定 Code::Blocks 17（codeblocks17.exe、cb_console_runner.exe、MinGW/bin/g++.exe）。",
+            "以真实 src_dir/jobs/inputs 通过统一 run_adapter 运行 console_compact 与 console_overlap；确认现有 verify.py 通过并保存 run.json/verification.json。",
+            "按 ticket 06 生命周期记录软件版本/OS/DPI/证据并升级为 verified；升级前始终保持 ported。"
+          ]
+        },
+        "provenance": {
+          "source": "builtin",
+          "origin": "pdsu-lab-report",
+          "legacy_version": "1.3.42",
+          "legacy_feature_introduced": "1.3.31（Code::Blocks 自动截图，2026-12-25）",
+          "legacy_scripts": [
+            "scripts/compile_codeblocks.py",
+            "scripts/capture_results.py",
+            "scripts/win_capture.py",
+            "scripts/codeblocks.py（旧仓库/本仓库 core/codeblocks.py）"
+          ],
+          "reused_modules": [
+            "core/codeblocks.py",
+            "core/compile_codeblocks.py",
+            "core/capture_results.py",
+            "core/win_capture.py"
+          ],
+          "migrated_into": "lab-report-skill/core/screenshot_codeblocks_adapter.py",
+          "migrated_at": "2026-12-27",
+          "ticket": "screenshot-memory/10",
+          "author": "lab-report-skill Code::Blocks migration (ticket 10)",
+          "legacy_repo_path_note": "旧 pdsu-lab-report 仓库与 domains/pdsu-data-structures 下的同名脚本保持原样可用，未修改。"
+        },
+        "software_version": "17 (legacy baseline; ported, not revalidated)",
+        "os": "Windows",
+        "dpi": null,
+        "style": "overlap",
+        "style_label": "完整 Code::Blocks 窗口 + 控制台浮层（旧版 overlap 候选）",
+        "capabilities": [
+          "compile_and_run_cpp",
+          "capture_console_output",
+          "stdin_input_echo",
+          "window_layout_and_crop",
+          "reuse_core_codeblocks_compile_and_capture",
+          "legacy_style:overlap",
+          "programmatic_capture_no_cua"
+        ],
+        "parameters": {
+          "source": {
+            "required": true,
+            "accepts": [
+              "context.src_dir",
+              "context.source_dir",
+              "context.project_dir",
+              "requirement.src_dir",
+              "requirement.source_dir",
+              "requirement.project_dir"
+            ],
+            "description": "源码目录：含 <job>.cpp；必须为纯 ASCII 路径。未给 src_dir 时，source_files 若同目录可推导；缺省 project_dir 当源码目录。"
+          },
+          "jobs": {
+            "required": false,
+            "accepts": [
+              "context.jobs",
+              "context.job",
+              "requirement.jobs",
+              "requirement.job",
+              "context.names",
+              "requirement.names",
+              "context.source_files",
+              "requirement.source_files"
+            ],
+            "description": "要运行/截图的程序：字符串 'name' 或 'name=输入'、对象 {name, input, slot}、或 {name: 输入} 映射；也接受 names 列表。缺省取 source_files 里的 .cpp 名，再缺省取 src_dir 下全部 *.cpp。"
+          },
+          "inputs": {
+            "required": false,
+            "accepts": [
+              "context.inputs",
+              "requirement.inputs",
+              "context.input_text",
+              "requirement.input_text"
+            ],
+            "description": "标准输入：inputs 为 {程序名: 单行文本}；input_text 仅适用于单个 job。旧流程通过 compile_codeblocks --input 与 capture_results --job NAME=INPUT 传递并回显。"
+          },
+          "slots": {
+            "required": false,
+            "accepts": [
+              "context.jobs[].slot",
+              "context.slots",
+              "requirement.slot"
+            ],
+            "description": "图位：单 job 用 requirement.slot；多 job 用 jobs[].slot 或 context.slots 映射（缺省不猜图位）。"
+          },
+          "cb_dir": {
+            "required": false,
+            "accepts": [
+              "context.cb_dir",
+              "requirement.cb_dir",
+              "CODEBLOCKS_DIR"
+            ],
+            "description": "Code::Blocks 17 安装目录（需 codeblocks17.exe、cb_console_runner.exe）。显式给出但无效时直接报环境不可用，不回退自动发现；缺省按环境变量/Program Files 自动发现。"
+          },
+          "mingw_dir": {
+            "required": false,
+            "accepts": [
+              "context.mingw_dir",
+              "requirement.mingw_dir",
+              "CODEBLOCKS_MINGW_DIR"
+            ],
+            "description": "MinGW 目录（需 bin/g++.exe）；缺省 cb_dir/MinGW。"
+          },
+          "bin_dir": {
+            "required": false,
+            "accepts": [
+              "context.bin_dir",
+              "requirement.bin_dir"
+            ],
+            "description": "旧 compile_codeblocks 的 <bin-dir>（exe、_output.txt、obj）；缺省 out_dir/legacy/bin，全部留在证据目录内。"
+          },
+          "style": {
+            "required": false,
+            "accepts": [
+              "adapter_id",
+              "requirement.scene",
+              "context.style"
+            ],
+            "description": "版式 compact / overlap，由 adapter_id（codeblocks17.console_compact / codeblocks17.console_overlap）或 requirement.scene 决定；显式 style 仅用于一致性校验，冲突即参数错误。"
+          }
+        },
+        "defaults": {
+          "style": "overlap",
+          "layout": "single_window",
+          "bin_dir": "<out_dir>/legacy/bin",
+          "capture_dir": "<out_dir>/legacy/shots",
+          "recommended_embed_width_pt": 440
+        },
+        "legacy_baseline": {
+          "origin": "pdsu-lab-report 1.3.42（Code::Blocks 自动截图自 1.3.31 引入）",
+          "migrated": [
+            "编译：core/codeblocks.py compile_and_capture 调用 core/compile_codeblocks.py；MinGW g++ 直接编译，失败自动降级 cc1plus→as→ld；产出 <name>.exe 与 <name>_output.txt。",
+            "运行/输入：每个 job 通过旧 capture_results.py 的 --job NAME[=INPUT] 运行，标准输入回显“输入：…”保留。",
+            "compact：左代码编辑器（PrintWindow 抓取、按源码行数裁高）+ 右 cb_console_runner 控制台（按输出行数裁高），紧凑并排，产出 compact_<name>.png。",
+            "overlap：完整 Code::Blocks 窗口 880×560 + cb_console_runner 浮于右侧（442×445，348,72 起）；含 Management/Logs 面板显隐、深色标题栏、置顶带 z-order、无关置顶窗压后、像素自检与重试；产出 overlap_<name>.png。",
+            "进程管理：只结束本适配器启动的 Code::Blocks 与控制台进程，不 taskkill /IM 误杀用户已打开的窗口；恢复面板与置顶窗状态。",
+            "环境判断：Windows + codeblocks17.exe + cb_console_runner.exe + MinGW/bin/g++.exe；cb_dir / mingw_dir 来自请求、CODEBLOCKS_DIR / CODEBLOCKS_MINGW_DIR 环境变量或自动发现。",
+            "核心模块复用：直接调用 core.codeblocks.compile_and_capture / check_environment，不重写编译或截图逻辑；旧 pdsu-lab-report 仓库与 domains/pdsu-data-structures 脚本保持原样可用。"
+          ],
+          "not_migrated_or_not_revalidated": [
+            "未在真实 Windows + Code::Blocks 17 环境按新契约（run_adapter → verify.py）复验；状态保持 ported，不标 verified。",
+            "旧 capture_results 只保存最终 PNG，不保存独立 raw_ide/raw_app，也没有自动 overlap 几何元数据；不满足 ide_plus_gui 单帧重叠 GUI 门禁，也不能直接喂给 bundle_evidence.py（它硬性要求 raw_ide + raw_app）。",
+            "未复验真实 DPI 缩放、多显示器、管理员置顶窗/遮挡等环境差异；当前只在 fixture/仿真环境测试参数传递、证据转换与失败路径。",
+            "未迁移（也不需要）任何 Agent CUA / 虚拟桌面定位步骤；旧自动截图本身是程序化流程。非 Windows、非 Code::Blocks 17 版本不支持。",
+            "旧 capture_results 把控制台文本 “Process returned 0 ...” 写死；本适配器改用 compile_codeblocks 输出里的真实进程 rc 校验：非 0 或未观测到即失败，不复刻该不可靠显示。"
+          ]
+        },
+        "known_limitations": [
+          "ported：仅在 fixture/仿真环境验证；未在真实 Code::Blocks 17 环境按新契约运行，不能当作 verified，也不作为首版验收必须通过的项。",
+          "只支持 Windows + Code::Blocks 17（codeblocks17.exe、cb_console_runner.exe、MinGW/bin/g++.exe）；其他系统/版本会返回结构化环境不可用。",
+          "旧流程要求 src_dir 为纯 ASCII 路径（Code::Blocks GUI 在中文路径下打不开文件）；本适配器沿用该限制并提前给出清晰错误。",
+          "旧流程只保存最终 PNG（compact 合成图 / overlap 单帧图），没有独立 raw_ide、raw_app 与自动 overlap 几何元数据；产出 kind=console / layout=single_window 证据，只通过现有 verify.py 的控制台类门禁，不等于 ide_plus_gui，也不能直接通过 bundle_evidence.py（要求 raw_ide+raw_app）。",
+          "compact 是左右并排合成图（single_frame=false, composite=true），不是单帧重叠；overlap 是单帧抓取但 overlap_confirmed=false（旧流程无自动几何校验元数据）。",
+          "旧脚本把 Process returned 0 文本写死；本适配器以 compile_codeblocks 输出的真实进程 rc 为 exit_code 来源，非 0/未观测到即失败，不产出成功证据。",
+          "job 名只允许 [A-Za-z0-9][A-Za-z0-9_.-]*，标准输入必须单行且不含旧 cmd 回显不安全字符（& | < > ^ \" % ! 与控制字符）；否则给出参数错误，避免命令注入。",
+          "只支持旧 capture_results 的 compact / overlap 两种版式；其他版式/模板需重新适配。"
+        ],
+        "reference_samples": [],
+        "memory_source": "builtin",
+        "tags": [
+          "codeblocks",
+          "codeblocks17",
+          "console",
+          "overlap",
+          "ported"
+        ],
+        "notes": [
+          "legacy Code::Blocks 17 自动截图（ported）；未在真实环境按新契约复验。",
+          "证据形态：kind=console / layout=single_window；不是 ide_plus_gui。",
+          "复用 core/codeblocks.py 的 compile_and_capture / check_environment，不重写编译/截图逻辑，也不依赖 CUA。",
+          "status 是生命周期状态（ported），不是 run_adapter 结果的 status=success/failed 字段。"
+        ]
+      },
+      "memory_card": {
+        "title": "Code::Blocks 17 · 完整 Code::Blocks 窗口 + 控制台浮层（旧版 overlap 候选）（ported）",
+        "software": "Code::Blocks 17（C/C++ 控制台）",
+        "scene": "console_overlap",
+        "scene_label": "完整 Code::Blocks 窗口 880×560 + cb_console_runner 控制台浮于右侧偏上（单帧整屏抓取）",
+        "status": "ported",
+        "source": "builtin",
+        "version": "1.0.0-ported",
+        "verification_date": null,
+        "verified_on": null,
+        "reference_sample": null,
+        "description": "Code::Blocks 17 旧自动截图（overlap）：完整 CB 窗口 + 控制台浮于右侧的单帧；ported，未在新契约下复验。",
+        "what_it_does": "用 Code::Blocks 17 自带 MinGW 编译源码并运行每个程序；按旧 capture_results.py --style overlap 生成完整 Code::Blocks 窗口 + cb_console_runner 浮于右侧的单帧整屏截图（面板显隐、置顶带、深色标题栏、遮挡压后、像素自检），并由本适配器转换为 console/single_window 标准证据。",
+        "parameters": {
+          "source": {
+            "required": true,
+            "accepts": [
+              "context.src_dir",
+              "context.source_dir",
+              "context.project_dir",
+              "requirement.src_dir",
+              "requirement.source_dir",
+              "requirement.project_dir"
+            ],
+            "description": "源码目录：含 <job>.cpp；必须为纯 ASCII 路径。未给 src_dir 时，source_files 若同目录可推导；缺省 project_dir 当源码目录。"
+          },
+          "jobs": {
+            "required": false,
+            "accepts": [
+              "context.jobs",
+              "context.job",
+              "requirement.jobs",
+              "requirement.job",
+              "context.names",
+              "requirement.names",
+              "context.source_files",
+              "requirement.source_files"
+            ],
+            "description": "要运行/截图的程序：字符串 'name' 或 'name=输入'、对象 {name, input, slot}、或 {name: 输入} 映射；也接受 names 列表。缺省取 source_files 里的 .cpp 名，再缺省取 src_dir 下全部 *.cpp。"
+          },
+          "inputs": {
+            "required": false,
+            "accepts": [
+              "context.inputs",
+              "requirement.inputs",
+              "context.input_text",
+              "requirement.input_text"
+            ],
+            "description": "标准输入：inputs 为 {程序名: 单行文本}；input_text 仅适用于单个 job。旧流程通过 compile_codeblocks --input 与 capture_results --job NAME=INPUT 传递并回显。"
+          },
+          "slots": {
+            "required": false,
+            "accepts": [
+              "context.jobs[].slot",
+              "context.slots",
+              "requirement.slot"
+            ],
+            "description": "图位：单 job 用 requirement.slot；多 job 用 jobs[].slot 或 context.slots 映射（缺省不猜图位）。"
+          },
+          "cb_dir": {
+            "required": false,
+            "accepts": [
+              "context.cb_dir",
+              "requirement.cb_dir",
+              "CODEBLOCKS_DIR"
+            ],
+            "description": "Code::Blocks 17 安装目录（需 codeblocks17.exe、cb_console_runner.exe）。显式给出但无效时直接报环境不可用，不回退自动发现；缺省按环境变量/Program Files 自动发现。"
+          },
+          "mingw_dir": {
+            "required": false,
+            "accepts": [
+              "context.mingw_dir",
+              "requirement.mingw_dir",
+              "CODEBLOCKS_MINGW_DIR"
+            ],
+            "description": "MinGW 目录（需 bin/g++.exe）；缺省 cb_dir/MinGW。"
+          },
+          "bin_dir": {
+            "required": false,
+            "accepts": [
+              "context.bin_dir",
+              "requirement.bin_dir"
+            ],
+            "description": "旧 compile_codeblocks 的 <bin-dir>（exe、_output.txt、obj）；缺省 out_dir/legacy/bin，全部留在证据目录内。"
+          },
+          "style": {
+            "required": false,
+            "accepts": [
+              "adapter_id",
+              "requirement.scene",
+              "context.style"
+            ],
+            "description": "版式 compact / overlap，由 adapter_id（codeblocks17.console_compact / codeblocks17.console_overlap）或 requirement.scene 决定；显式 style 仅用于一致性校验，冲突即参数错误。"
+          }
+        },
+        "known_limitations": [
+          "ported：仅在 fixture/仿真环境验证；未在真实 Code::Blocks 17 环境按新契约运行，不能当作 verified，也不作为首版验收必须通过的项。",
+          "只支持 Windows + Code::Blocks 17（codeblocks17.exe、cb_console_runner.exe、MinGW/bin/g++.exe）；其他系统/版本会返回结构化环境不可用。",
+          "旧流程要求 src_dir 为纯 ASCII 路径（Code::Blocks GUI 在中文路径下打不开文件）；本适配器沿用该限制并提前给出清晰错误。",
+          "旧流程只保存最终 PNG（compact 合成图 / overlap 单帧图），没有独立 raw_ide、raw_app 与自动 overlap 几何元数据；产出 kind=console / layout=single_window 证据，只通过现有 verify.py 的控制台类门禁，不等于 ide_plus_gui，也不能直接通过 bundle_evidence.py（要求 raw_ide+raw_app）。",
+          "compact 是左右并排合成图（single_frame=false, composite=true），不是单帧重叠；overlap 是单帧抓取但 overlap_confirmed=false（旧流程无自动几何校验元数据）。",
+          "旧脚本把 Process returned 0 文本写死；本适配器以 compile_codeblocks 输出的真实进程 rc 为 exit_code 来源，非 0/未观测到即失败，不产出成功证据。",
+          "job 名只允许 [A-Za-z0-9][A-Za-z0-9_.-]*，标准输入必须单行且不含旧 cmd 回显不安全字符（& | < > ^ \" % ! 与控制字符）；否则给出参数错误，避免命令注入。",
+          "只支持旧 capture_results 的 compact / overlap 两种版式；其他版式/模板需重新适配。"
+        ],
+        "provenance": {
+          "source": "builtin",
+          "origin": "pdsu-lab-report",
+          "legacy_version": "1.3.42",
+          "legacy_feature_introduced": "1.3.31（Code::Blocks 自动截图，2026-12-25）",
+          "legacy_scripts": [
+            "scripts/compile_codeblocks.py",
+            "scripts/capture_results.py",
+            "scripts/win_capture.py",
+            "scripts/codeblocks.py（旧仓库/本仓库 core/codeblocks.py）"
+          ],
+          "reused_modules": [
+            "core/codeblocks.py",
+            "core/compile_codeblocks.py",
+            "core/capture_results.py",
+            "core/win_capture.py"
+          ],
+          "migrated_into": "lab-report-skill/core/screenshot_codeblocks_adapter.py",
+          "migrated_at": "2026-12-27",
+          "ticket": "screenshot-memory/10",
+          "author": "lab-report-skill Code::Blocks migration (ticket 10)",
+          "legacy_repo_path_note": "旧 pdsu-lab-report 仓库与 domains/pdsu-data-structures 下的同名脚本保持原样可用，未修改。"
+        },
+        "requires_revalidation": true,
+        "summary_lines": [
+          "软件：Code::Blocks 17（C/C++ 控制台）",
+          "场景：console_overlap — 完整 Code::Blocks 窗口 880×560 + cb_console_runner 控制台浮于右侧偏上（单帧整屏抓取）",
+          "状态：ported（旧行为已迁移；尚未在真实 Code::Blocks 17 环境按新契约复验，不得当作 verified）",
+          "来源：builtin · 迁移自 pdsu-lab-report 1.3.42 （compile_codeblocks.py / capture_results.py / win_capture.py）",
+          "验证日期：无（待真实环境复验）；verified_on=null",
+          "参考样张：无内置样张（旧仓库历史样张未随包分发，reference_samples=[]）",
+          "入口：core/screenshot_codeblocks_adapter.py（adapter_kind=script，--request/--out-dir）",
+          "参数：context.src_dir（或 project_dir / source_files）、context.jobs / names、context.inputs / input_text、context.cb_dir / mingw_dir、可选 context.bin_dir；requirement.scene 必须匹配。",
+          "迁移能力：编译 → 运行 → 控制台结果 → 窗口布局/裁剪 → 截图（overlap）→ 标准输入回显；复用 core/codeblocks.py。",
+          "已知限制：仅 Windows；src_dir 纯 ASCII；旧流程只保存最终 PNG，无独立 raw_ide/raw_app，不满足 ide_plus_gui；bundle_evidence.py 还不能直接消费；详见 known_limitations。",
+          "复验：真实 Code::Blocks 17 跑通新契约 + verify 门禁后，按 ticket 06 由用户确认升级为 verified。"
+        ]
+      }
+    },
+    {
+      "adapter_id": "pycharm.tk_single_frame_overlap",
+      "adapter_kind": "script",
+      "entry": "adapter.py",
+      "adapter_dir": "../../adapters/pycharm_tk",
+      "software_id": "pycharm",
+      "software_label": "PyCharm",
+      "scene": "tk_single_frame_overlap",
+      "scene_label": "PyCharm + Tk 单帧重叠（计算器多状态点击）",
+      "layout": "ide_plus_gui",
+      "version": "0.1.0",
+      "status": "candidate",
+      "verified_at": null,
+      "verified_on": null,
+      "smoke_tested_on": {
+        "software_version": "2026.2.1 (PY-262.9437.214)",
+        "os": "Windows 11 (10.0.26300)",
+        "dpi": 144,
+        "screen": [
+          2560,
+          1600
+        ],
+        "python_sdk": "<PYTHON_ENV>\\envs\\pytorch (Python 3.10.20, Tk 8.6)",
+        "verified": false,
+        "note": "真实 PyCharm+Tk 实机 smoke 记录见 adapters/pycharm_tk/SMOKE.md；仍为 candidate，待首份完整报告用户确认后升级 verified。"
+      },
+      "description": "PyCharm + Tk 单帧重叠：启动/复用 PyCharm → 打开项目与源文件 → Shift+F10 Run → 确定性按钮点击 → 每状态自动单帧重叠抓图 → 关窗读取真实进程退出码 → get 现有 verify.py 门禁。",
+      "reference_samples": [
+        "../../adapters/pycharm_tk/acceptance/smoke_2026-12-27/fig_result.png"
+      ],
+      "known_limitations": [
+        "仅 PyCharm 2026.2.1 / Windows 11 实机验证；2023.2.1 未运行，不得标 verified",
+        "仅覆盖 tk_single_frame_overlap（Tk 计算器 demo）；场景依赖项目 adapter_scene.json + ui_layout.json",
+        "visual_review 为自动像素/几何复核（automatic_pixel_check），不是人工语义确认；首份完整报告仍须用户确认",
+        "受限沙箱通过隔离 profile（PYCHARM_PROPERTIES）启动 PyCharm；普通桌面优先复用已有 PyCharm 窗口"
+      ],
+      "provenance": {
+        "author": "ticket-09",
+        "created_at": "2026-12-27",
+        "source": "builtin candidate",
+        "smoke": "adapters/pycharm_tk/acceptance/smoke_2026-12-27"
+      },
+      "parameter_schema": {
+        "required": [
+          "context.project_dir"
+        ],
+        "optional": [
+          "context.source_files",
+          "context.entry_file",
+          "context.input_text",
+          "context.interaction_steps",
+          "context.interactions_file",
+          "context.app_titles",
+          "context.profile_settings",
+          "context.review"
+        ]
+      }
+    },
+    {
+      "adapter_id": "vscode.tk_single_frame_overlap",
+      "adapter_kind": "script",
+      "entry": "adapter.py",
+      "adapter_dir": "../../adapters/vscode_tk",
+      "software_id": "vscode",
+      "software_label": "VS Code",
+      "scene": "tk_single_frame_overlap",
+      "scene_label": "VS Code + Tk 单帧重叠（计算器多状态点击）",
+      "layout": "ide_plus_gui",
+      "version": "0.1.0",
+      "status": "candidate",
+      "verified": false,
+      "verified_at": null,
+      "verified_on": null,
+      "smoke_tested_on": {
+        "software_version": "1.127.0 (4fe60c8b1c)",
+        "os": "Windows 11 (10.0.26300)",
+        "dpi": 144,
+        "screen": [
+          2560,
+          1600
+        ],
+        "integrity_level": "low (RID 0x1000)",
+        "python": "3.12.14 (Tk 8.6)",
+        "live_smoke_ran": false,
+        "verified": false,
+        "blocker": "Low-integrity DSH tool session: Electron exits 0x80000003 before a window; --no-sandbox hits Mojo named-pipe access denied (0xffff7001). code.cmd --version works. See adapters/vscode_tk/SMOKE.md and acceptance/blocked_2026-12-27/.",
+        "note": "只完成了版本/环境探测与启动失败诊断，没有产出真实截图或 run.json 证据；不得标 verified 或作为已实机验证的适配器展示。"
+      },
+      "description": "VS Code + Tk 单帧重叠：复用/启动 VS Code → 打开项目与源文件 → 默认 build task（Ctrl+Shift+B）Run → 确定性按钮点击 → 每状态自动单帧重叠抓图 → 关窗读取真实进程退出码 → 走现有 verify.py 门禁。",
+      "reference_samples": [],
+      "known_limitations": [
+        "未完成实机 smoke（本会话 Electron 被 Low 完整性/沙箱阻止）；无 acceptance 样张，status=candidate",
+        "Run 依赖 .vscode/tasks.json 的默认 build task（Ctrl+Shift+B），默认由适配器临时写入并恢复",
+        "仅覆盖 tk_single_frame_overlap（Tk 计算器 demo）；场景依赖项目 adapter_scene.json + ui_layout.json",
+        "visual_review 为自动像素/几何复核（automatic_pixel_check），不是人工语义确认；首份完整报告仍须用户确认"
+      ],
+      "provenance": {
+        "author": "ticket-11",
+        "created_at": "2026-12-27",
+        "source": "builtin candidate",
+        "smoke": "blocked (see adapters/vscode_tk/SMOKE.md)"
+      },
+      "parameter_schema": {
+        "required": [
+          "context.project_dir"
+        ],
+        "optional": [
+          "context.source_files",
+          "context.entry_file",
+          "context.input_text",
+          "context.interaction_steps",
+          "context.interactions_file",
+          "context.app_titles",
+          "context.profile_settings",
+          "context.review"
+        ]
+      }
+    }
+  ]
+}

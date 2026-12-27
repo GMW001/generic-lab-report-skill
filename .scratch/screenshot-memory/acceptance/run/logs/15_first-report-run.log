@@ -1,0 +1,83 @@
+﻿{
+  "ok": false,
+  "status": "failed",
+  "error_code": "popup_blocking",
+  "error": "截图需求 sr_001 的适配器失败：检测到阻塞弹窗，已中止适配器进程：（无标题窗口） [pycharm64.exe / SunAwtDialog]",
+  "next_actions": [
+    {
+      "action": "ask_user_close_popup",
+      "hint": "截图过程中出现了阻塞弹窗（如 Trust/登录/许可/权限/SDK 配置/更新/Start Failed）。请把弹窗标题与提示给用户看，由用户本人关闭或处理；不要用 CUA 在弹窗界面反复点击/等待。登录、许可、信任、权限、系统更新类提示只能用户处理。"
+    },
+    {
+      "action": "retry_after_popup_closed",
+      "hint": "弹窗关闭后重新运行同一适配器/首次完整报告；如反复出现同一弹窗，请先修环境（例如 PyCharm 隔离 profile、VS Code 的 --disable-workspace-trust/--skip-welcome 等）；常规适配器应是程序化路径，不应由 Agent 手工逐步点弹窗。"
+    }
+  ],
+  "adapter_result": {
+    "ok": false,
+    "status": "failed",
+    "adapter_id": "pycharm.tk_single_frame_overlap",
+    "adapter_kind": "script",
+    "adapter_version": "0.1.0",
+    "software_id": "pycharm",
+    "software_label": null,
+    "scene": "tk_single_frame_overlap",
+    "layout": "ide_plus_gui",
+    "slot": "1.",
+    "part_id": "part_002",
+    "error": "检测到阻塞弹窗，已中止适配器进程：（无标题窗口） [pycharm64.exe / SunAwtDialog]",
+    "error_code": "popup_blocking",
+    "next_actions": [
+      {
+        "action": "ask_user_close_popup",
+        "hint": "截图过程中出现了阻塞弹窗（如 Trust/登录/许可/权限/SDK 配置/更新/Start Failed）。请把弹窗标题与提示给用户看，由用户本人关闭或处理；不要用 CUA 在弹窗界面反复点击/等待。登录、许可、信任、权限、系统更新类提示只能用户处理。"
+      },
+      {
+        "action": "retry_after_popup_closed",
+        "hint": "弹窗关闭后重新运行同一适配器/首次完整报告；如反复出现同一弹窗，请先修环境（例如 PyCharm 隔离 profile、VS Code 的 --disable-workspace-trust/--skip-welcome 等）；常规适配器应是程序化路径，不应由 Agent 手工逐步点弹窗。"
+      }
+    ],
+    "evidence": {
+      "run_json": null,
+      "figures": [],
+      "verification": null
+    },
+    "timings": {
+      "total_ms": 12245,
+      "stages": {
+        "prepare_ms": 2,
+        "adapter_ms": 12243,
+        "verify_ms": 0
+      },
+      "adapter": null
+    },
+    "warnings": [],
+    "details": {
+      "popups": [
+        {
+          "hwnd": 9373770,
+          "pid": 27372,
+          "process": "pycharm64.exe",
+          "title": "",
+          "class_name": "SunAwtDialog",
+          "ex_style": 0,
+          "owner": 5572754,
+          "kind": "user_required",
+          "reason": "模态对话框（SunAwtDialog）阻塞了当前操作",
+          "scope": "scoped",
+          "first_seen": 331086.9069334,
+          "detected_at": 1798352333.026702
+        }
+      ],
+      "stdout_excerpt": "",
+      "stderr_excerpt": ""
+    },
+    "out_dir": "<WORKSPACE>\\lab-report-skill\\.scratch\\screenshot-memory\\acceptance\\run\\evidence\\first-run-20261227-141840\\sr_001",
+    "request_id": "dcffb07c37724f2dadc0692880157034",
+    "request_path": "_adapter_request.json",
+    "software_version": null,
+    "os": null,
+    "dpi": null
+  }
+}
+

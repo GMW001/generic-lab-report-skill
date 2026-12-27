@@ -1,0 +1,24 @@
+﻿python.exe : Traceback (most recent call last):
+所在位置 行:1 字符: 527
++ ... w(); $out = & python core/cli.py answer (Join-Path $run 'draft.json') ...
++                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (Traceback (most recent call last)::String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+  File "<WORKSPACE>\lab-report-skill\core\cli.py", line 1410, in <module>
+    raise SystemExit(main())
+                     ~~~~^^
+  File "<WORKSPACE>\lab-report-skill\core\cli.py", line 720, in main
+    q = answer_confirmation(draft, args.id, args.value)
+  File "<WORKSPACE>\lab-report-skill\core\onboarding.py", line 1202, in answer_confirmation
+    _apply_confirmation_setting(draft, q, answer)
+    ~~~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^
+  File "<WORKSPACE>\lab-report-skill\core\onboarding.py", line 1176, in _apply_confirmation_setting
+    setting = set_setting(draft, target, value, note="confirmation:%s" % q.get("id"))
+  File "<WORKSPACE>\lab-report-skill\core\onboarding.py", line 318, in set_setting
+    new_value = _normalize_screenshot_mode(value)
+  File "<WORKSPACE>\lab-report-skill\core\onboarding.py", line 234, in _normalize_screenshot_mode
+    raise ValueError("未知截图方式：%r（overlay/single_window/ide_plus_gui/side_by_side/full_screen/existing_file）" % value)
+ValueError: 未知截图方式：'GUI 实拍合成（ide_plus_gui 单帧重叠，PyCharm 代码 + Tk 结果同画面）'（overlay/single_window/ide_plus_gui/side_by_side/
+full_screen/existing_file）
+

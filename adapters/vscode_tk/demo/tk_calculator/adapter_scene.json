@@ -1,0 +1,14 @@
+{
+  "schema_version": 1,
+  "scene": "tk_single_frame_overlap",
+  "app_titles": ["VS Code Tk 计算器"],
+  "ui_layout": "ui_layout.json",
+  "primary_shot": "result",
+  "expected_display": "3 + 5 = 8",
+  "interactions": [
+    {"shot": "digit3", "label": "点击数字 3", "clicks": ["3"], "expect_change": true},
+    {"shot": "plus", "label": "点击加号 +", "clicks": ["+"], "expect_change": true},
+    {"shot": "digit5", "label": "点击数字 5", "clicks": ["5"], "expect_change": true},
+    {"shot": "result", "label": "点击等号 =，显示 3 + 5 = 8", "clicks": ["="], "expect_change": true}
+  ]
+}

@@ -1,0 +1,468 @@
+{
+  "adapter_id": "pycharm.tk_single_frame_overlap",
+  "version": "0.1.0",
+  "started_at": "2026-12-27T13:43:45+08:00",
+  "events": [],
+  "scripts": [
+    {
+      "tag": "initial_run",
+      "script": "run_and_capture.py",
+      "ms": 8952,
+      "returncode": 0,
+      "timed_out": false,
+      "error_code": null,
+      "error": "",
+      "stderr_excerpt": ""
+    },
+    {
+      "tag": "capture_input_1_3",
+      "script": "run_and_capture.py",
+      "ms": 5627,
+      "returncode": 0,
+      "timed_out": false,
+      "error_code": null,
+      "error": "",
+      "stderr_excerpt": ""
+    },
+    {
+      "tag": "capture_input_2_plus",
+      "script": "run_and_capture.py",
+      "ms": 5577,
+      "returncode": 0,
+      "timed_out": false,
+      "error_code": null,
+      "error": "",
+      "stderr_excerpt": ""
+    },
+    {
+      "tag": "capture_input_3_5",
+      "script": "run_and_capture.py",
+      "ms": 5590,
+      "returncode": 0,
+      "timed_out": false,
+      "error_code": null,
+      "error": "",
+      "stderr_excerpt": ""
+    },
+    {
+      "tag": "capture_result",
+      "script": "run_and_capture.py",
+      "ms": 5707,
+      "returncode": 0,
+      "timed_out": false,
+      "error_code": null,
+      "error": "",
+      "stderr_excerpt": ""
+    },
+    {
+      "tag": "capture_final_exit",
+      "script": "run_and_capture.py",
+      "ms": 1014,
+      "returncode": 0,
+      "timed_out": false,
+      "error_code": null,
+      "error": "",
+      "stderr_excerpt": ""
+    },
+    {
+      "tag": "verify",
+      "script": "verify.py",
+      "ms": 149,
+      "returncode": 0,
+      "timed_out": false,
+      "error_code": null,
+      "error": "",
+      "stderr_excerpt": ""
+    }
+  ],
+  "request": {
+    "adapter_id": "pycharm.tk_single_frame_overlap",
+    "request_id": "a86f13036e934eb8b10892f812938948",
+    "project_dir": "<WORKSPACE>\\lab-report-skill\\adapters\\pycharm_tk\\demo\\tk_calculator",
+    "entry_file": "main.py",
+    "source_files": [
+      "<WORKSPACE>\\lab-report-skill\\adapters\\pycharm_tk\\demo\\tk_calculator\\main.py"
+    ],
+    "input_text": "3+5",
+    "interactions_source": "derived_from_input_text",
+    "primary_shot": "result",
+    "app_titles": [
+      "PyCharm Tk 计算器"
+    ],
+    "ui_layout": "<WORKSPACE>\\lab-report-skill\\adapters\\pycharm_tk\\demo\\tk_calculator\\ui_layout.json"
+  },
+  "environment": {
+    "platform": "Windows 11 (10.0.26300)",
+    "screen": [
+      2560,
+      1600
+    ],
+    "dpi": 144,
+    "pycharm": {
+      "exe": "D:\\PyCharm\\PyCharm\\PyCharm 2026.2.1\\bin\\pycharm64.exe",
+      "version": "2026.2.1",
+      "build": "262.9437.214",
+      "product": "PyCharm",
+      "data_dir": "PyCharm2026.2",
+      "product_info_path": "D:\\PyCharm\\PyCharm\\PyCharm 2026.2.1\\product-info.json",
+      "exists": true,
+      "resolved_from": "auto"
+    },
+    "python_runtime": "C:\\Users\\<user>\\.dsh\\dsh-runtimes\\dsh-primary-runtime\\dependencies\\python\\python.exe",
+    "python_version": "3.12.14"
+  },
+  "python_sdk": {
+    "name": "<PYTHON_ENV>\\envs\\pytorch",
+    "python": "<PYTHON_ENV>\\envs\\pytorch\\python.exe",
+    "source": "project.idea/misc.xml",
+    "updated_misc_xml": false
+  },
+  "permission_probe": {
+    "exe": "<PYTHON_ENV>\\envs\\pytorch\\python.exe",
+    "ok": true,
+    "returncode": 0,
+    "permission_denied": false,
+    "output": "Python 3.10.20"
+  },
+  "launch_attempts": [
+    {
+      "mode": "standard",
+      "launcher_pid": 33180,
+      "start_failed": true,
+      "start_failed_window": {
+        "hwnd": 2033712,
+        "title": "Start Failed",
+        "class_name": "SunAwtDialog",
+        "pid": 33180,
+        "rect": [
+          660,
+          331,
+          1899,
+          1268
+        ],
+        "width": 1239,
+        "height": 937
+      }
+    },
+    {
+      "mode": "isolated_profile_fallback",
+      "reason": "Start Failed (default config/system dir)"
+    }
+  ],
+  "isolated_profile": {
+    "runtime_root": "<WORKSPACE>\\pycharm_tk_runtime",
+    "source_config": "C:\\Users\\<user>\\AppData\\Roaming\\JetBrains\\PyCharm2026.2",
+    "copied": [
+      "options",
+      "pycharm.key",
+      "disabled_plugins.txt",
+      "bundled_plugins.txt"
+    ],
+    "properties": "<WORKSPACE>\\pycharm_tk_runtime\\idea.properties"
+  },
+  "launch": {
+    "mode": "isolated_profile_fallback",
+    "window": {
+      "hwnd": 1378326,
+      "title": "tk_calculator – main.py",
+      "class_name": "SunAwtFrame",
+      "pid": 45388,
+      "rect": [
+        229,
+        30,
+        2329,
+        1498
+      ],
+      "width": 2100,
+      "height": 1468
+    },
+    "project_name": "tk_calculator"
+  },
+  "ide_window": {
+    "hwnd": 1378326,
+    "title": "tk_calculator – main.py",
+    "class_name": "SunAwtFrame",
+    "pid": 45388,
+    "rect": [
+      229,
+      30,
+      2329,
+      1498
+    ],
+    "width": 2100,
+    "height": 1468
+  },
+  "initial_run": {
+    "run_json": "run.json",
+    "app": {
+      "hwnd": 5245584,
+      "title": "PyCharm Tk 计算器",
+      "pid": 46116,
+      "rect": [
+        180,
+        105,
+        1044,
+        944
+      ]
+    },
+    "ide": {
+      "hwnd": 1378326,
+      "title": "tk_calculator – main.py",
+      "pid": 45388,
+      "rect": [
+        229,
+        30,
+        2329,
+        1498
+      ]
+    },
+    "shot": "start"
+  },
+  "interaction_log": [
+    {
+      "shot": "input_1_3",
+      "targets": [
+        {
+          "method": "button_map",
+          "x": 710,
+          "y": 693,
+          "confidence": null,
+          "detail": {
+            "spec": "3"
+          },
+          "attempts": [
+            {
+              "method": "button_map",
+              "ok": true
+            }
+          ],
+          "spec": "3"
+        }
+      ],
+      "changed": true,
+      "passed": true,
+      "roi": [
+        54,
+        78,
+        756,
+        125
+      ],
+      "changed_pixels": 2456,
+      "diff_image": "diff_input_1_3.png"
+    },
+    {
+      "shot": "input_2_plus",
+      "targets": [
+        {
+          "method": "button_map",
+          "x": 905,
+          "y": 402,
+          "confidence": null,
+          "detail": {
+            "spec": "+"
+          },
+          "attempts": [
+            {
+              "method": "button_map",
+              "ok": true
+            }
+          ],
+          "spec": "+"
+        }
+      ],
+      "changed": true,
+      "passed": true,
+      "roi": [
+        54,
+        78,
+        756,
+        125
+      ],
+      "changed_pixels": 981,
+      "diff_image": "diff_input_2_plus.png"
+    },
+    {
+      "shot": "input_3_5",
+      "targets": [
+        {
+          "method": "button_map",
+          "x": 514,
+          "y": 547,
+          "confidence": null,
+          "detail": {
+            "spec": "5"
+          },
+          "attempts": [
+            {
+              "method": "button_map",
+              "ok": true
+            }
+          ],
+          "spec": "5"
+        }
+      ],
+      "changed": true,
+      "passed": true,
+      "roi": [
+        54,
+        78,
+        756,
+        125
+      ],
+      "changed_pixels": 1578,
+      "diff_image": "diff_input_3_5.png"
+    },
+    {
+      "shot": "result",
+      "targets": [
+        {
+          "method": "button_map",
+          "x": 905,
+          "y": 693,
+          "confidence": null,
+          "detail": {
+            "spec": "="
+          },
+          "attempts": [
+            {
+              "method": "button_map",
+              "ok": true
+            }
+          ],
+          "spec": "="
+        }
+      ],
+      "changed": true,
+      "passed": true,
+      "roi": [
+        54,
+        78,
+        756,
+        125
+      ],
+      "changed_pixels": 2398,
+      "diff_image": "diff_result.png"
+    }
+  ],
+  "close_app": {
+    "hwnd": 5245584,
+    "closed": true,
+    "already_gone": false
+  },
+  "exit_code": {
+    "value": 0,
+    "source": "win32_process_exit",
+    "process": {
+      "pid": 46116,
+      "image": "<PYTHON_ENV>\\envs\\pytorch\\python.exe",
+      "window_title": "PyCharm Tk 计算器",
+      "hwnd": 5245584,
+      "rect": [
+        180,
+        105,
+        1044,
+        944
+      ]
+    }
+  },
+  "auto_visual_check": {
+    "ok": true,
+    "code_visible": true,
+    "gui_visible": true,
+    "errors": [],
+    "checks": {
+      "primary_shot": "result",
+      "primary_figure": "fig_result.png",
+      "overlap": {
+        "single_frame": true,
+        "composite": false,
+        "overlap_confirmed": true,
+        "auto_verified": true,
+        "ok": true,
+        "app_above_ide": true,
+        "overlap_ratio": 0.9442,
+        "min_ratio": 0.5,
+        "obstructions": [],
+        "reason": "ok"
+      },
+      "figure_size": [
+        2129,
+        1459
+      ],
+      "app_region": {
+        "rect_in_figure": [
+          0,
+          75,
+          842,
+          828
+        ],
+        "pixels": 697176,
+        "stats": {
+          "samples": 77556,
+          "std": 82.143,
+          "mean": 197.489,
+          "range": 255.0
+        }
+      },
+      "ide_region": {
+        "exposed_ratio": 0.7756,
+        "stats": {
+          "samples": 268214,
+          "std": 31.579,
+          "mean": 35.515,
+          "range": 238.658
+        }
+      },
+      "thresholds": {
+        "min_app_std": 8.0,
+        "min_code_std": 6.0,
+        "min_exposed_ratio": 0.12
+      },
+      "gui_visible": true,
+      "code_visible": true,
+      "final_exit_capture": "raw_ide_final_exit.png",
+      "ok": true
+    }
+  },
+  "finished_at": "2026-12-27T13:46:53+08:00",
+  "ok": true,
+  "timings_ms": {
+    "resolve_ms": 3,
+    "probe_ms": 91,
+    "launch_ms": 149696,
+    "open_ms": 1202,
+    "run_ms": 8966,
+    "step_ms": 25780,
+    "interactions_ms": 25782,
+    "close_ms": 201,
+    "final_capture_ms": 1823,
+    "review_ms": 314,
+    "verify_ms": 149,
+    "evidence_ms": 484
+  },
+  "total_ms": 188255,
+  "warnings": [],
+  "settings": {
+    "ide_exe": null,
+    "python_sdk": null,
+    "app_titles": null,
+    "launch_timeout_s": 150.0,
+    "open_timeout_s": 45.0,
+    "wait_app_timeout_s": 30.0,
+    "overlap": {
+      "min_ratio": 0.5,
+      "placement": "auto",
+      "margin": 24,
+      "ignore_titles": [],
+      "ignore_classes": []
+    },
+    "keep_ide_open": true,
+    "isolated_profile_fallback": true
+  },
+  "artifacts": {
+    "run_json": "run.json",
+    "verification": "verification.json",
+    "result": "result.json",
+    "primary_shot": "result"
+  }
+}

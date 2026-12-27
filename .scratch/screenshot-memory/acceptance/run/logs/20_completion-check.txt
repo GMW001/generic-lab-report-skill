@@ -1,0 +1,79 @@
+﻿{
+  "ok": true,
+  "errors": [],
+  "warnings": [],
+  "checks": {
+    "other_package_parts_identical": true,
+    "unselected_regions_unchanged": true,
+    "numbered_items_own_paragraph": true,
+    "no_placeholder_in_selected": true,
+    "selected_regions_nonempty": true,
+    "append_mode_allowed": true,
+    "readonly_selection_allowed": true,
+    "no_blank_paragraph_runs": true,
+    "sections_layout_valid": true,
+    "figure_policy_present": true,
+    "figure_media_matches": true,
+    "overlap_single_frame_confirmed": true,
+    "figure_evidence_valid": true,
+    "screenshot_assets_present": true
+  },
+  "selected_part_ids": [
+    "part_002",
+    "part_003"
+  ],
+  "numbering_issues": [],
+  "structure_checks": {
+    "blank_paragraph_issues": [],
+    "section_layout_issues": [],
+    "append_parts": [],
+    "readonly_selected_parts": [],
+    "template_supplied_part_warnings": [],
+    "sectioned_mode_warnings": []
+  },
+  "asset_checks": {
+    "screenshot": {
+      "enabled": true,
+      "delegated_to": "figure_evidence",
+      "ok": true
+    },
+    "flowchart": {
+      "enabled": false,
+      "ok": true
+    }
+  },
+  "figure_evidence": {
+    "policies": [
+      {
+        "part_id": "part_002",
+        "layout": "ide_plus_gui",
+        "slots": [
+          "1."
+        ]
+      }
+    ],
+    "evidence": "<WORKSPACE>\\lab-report-skill\\.scratch\\screenshot-memory\\acceptance\\run\\evidence\\first-run-20261227-142120\\evidence_index.json",
+    "media": [
+      {
+        "part_id": "part_002",
+        "new_media": 1,
+        "expected": 1,
+        "ok": true,
+        "actual_sha256": [
+          "ba83d6c964b9a870b0783e2c0cea48a0cdec7c7e32b69c68c6362441793d4956"
+        ],
+        "expected_sha256": [
+          "ba83d6c964b9a870b0783e2c0cea48a0cdec7c7e32b69c68c6362441793d4956"
+        ]
+      }
+    ],
+    "expected_hashes": {
+      "part_002": [
+        "ba83d6c964b9a870b0783e2c0cea48a0cdec7c7e32b69c68c6362441793d4956"
+      ]
+    }
+  },
+  "next_actions": [],
+  "strict": true
+}
+

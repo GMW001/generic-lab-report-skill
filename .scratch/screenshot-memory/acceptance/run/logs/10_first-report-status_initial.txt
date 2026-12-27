@@ -1,0 +1,14 @@
+﻿{
+  "ok": true,
+  "first_report": {
+    "required": true,
+    "status": "not_generated",
+    "report_path": null,
+    "report_sha256": null,
+    "confirmed_at": null,
+    "confirmed_by": null,
+    "revision": 0
+  },
+  "record": null
+}
+

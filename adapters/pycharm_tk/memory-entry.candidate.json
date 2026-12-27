@@ -1,0 +1,42 @@
+{
+  "_comment": "ticket-09 交付的候选记忆条目（candidate）。Lead 负责登记到截图记忆 index.json；adapter_dir / reference_samples 相对本仓库内置记忆根 screenshot_memory/builtin 时为下值，换其它记忆根请改成相对新根或本地绝对路径。真实 smoke 通过不等于 verified：须按 ticket 05/06 在首份完整报告经用户确认后再升级。",
+  "adapter_id": "pycharm.tk_single_frame_overlap",
+  "adapter_kind": "script",
+  "entry": "adapter.py",
+  "adapter_dir": "../../../adapters/pycharm_tk",
+  "software_id": "pycharm",
+  "software_label": "PyCharm",
+  "scene": "tk_single_frame_overlap",
+  "scene_label": "PyCharm + Tk 单帧重叠（计算器多状态点击）",
+  "layout": "ide_plus_gui",
+  "version": "0.1.0",
+  "status": "candidate",
+  "verified_at": null,
+  "verified_on": null,
+  "smoke_tested_on": {
+    "software_version": "2026.2.1 (PY-262.9437.214)",
+    "os": "Windows 11 (10.0.26300)",
+    "dpi": 144,
+    "screen": [2560, 1600],
+    "python_sdk": "<PYTHON_ENV>\\envs\\pytorch (Python 3.10.20, Tk 8.6)",
+    "verified": false,
+    "note": "真实 PyCharm+Tk 实机 smoke 记录见 adapters/pycharm_tk/SMOKE.md；仍为 candidate，待首份完整报告用户确认后升级 verified。"
+  },
+  "description": "PyCharm + Tk 单帧重叠：启动/复用 PyCharm → 打开项目与源文件 → Shift+F10 Run → 确定性按钮点击 → 每状态自动单帧重叠抓图 → 关窗读取真实进程退出码 → get 现有 verify.py 门禁。",
+  "reference_samples": [
+    "../../../adapters/pycharm_tk/acceptance/smoke_2026-12-27/fig_result.png"
+  ],
+  "known_limitations": [
+    "仅 PyCharm 2026.2.1 / Windows 11 实机验证；2023.2.1 未运行，不得标 verified",
+    "仅覆盖 tk_single_frame_overlap（Tk 计算器 demo）；场景依赖项目 adapter_scene.json + ui_layout.json",
+    "visual_review 为自动像素/几何复核（automatic_pixel_check），不是人工语义确认；首份完整报告仍须用户确认",
+    "受限沙箱通过隔离 profile（PYCHARM_PROPERTIES）启动 PyCharm；普通桌面优先复用已有 PyCharm 窗口"
+  ],
+  "provenance": {"author": "ticket-09", "created_at": "2026-12-27", "source": "builtin candidate"},
+  "parameter_schema": {
+    "required": ["context.project_dir"],
+    "optional": ["context.source_files", "context.entry_file", "context.input_text",
+                 "context.interaction_steps", "context.interactions_file",
+                 "context.app_titles", "context.profile_settings", "context.review"]
+  }
+}

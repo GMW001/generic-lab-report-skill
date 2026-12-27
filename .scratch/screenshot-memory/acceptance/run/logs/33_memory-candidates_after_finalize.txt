@@ -1,0 +1,68 @@
+﻿{
+  "software_id": "pycharm",
+  "scene": "tk_single_frame_overlap",
+  "count": 2,
+  "candidates": [
+    {
+      "adapter_id": "pycharm.tk_single_frame_overlap",
+      "source": "local",
+      "source_label": "本地记忆",
+      "software_id": "pycharm",
+      "software_label": "PyCharm",
+      "scene": "tk_single_frame_overlap",
+      "scene_label": "PyCharm + Tk 单帧重叠（计算器多状态点击）",
+      "layout": "ide_plus_gui",
+      "version": "0.1.0",
+      "status": "verified",
+      "status_label": "已验证",
+      "verified_at": "2026-12-27T14:28:10+08:00",
+      "verified_on": {
+        "software_version": "2026.2.1 (262.9437.214)",
+        "os": "Windows 11 (10.0.26300)",
+        "dpi": 144
+      },
+      "reference_samples": [
+        "<WORKSPACE>\\lab-report-skill\\.scratch\\screenshot-memory\\acceptance\\run\\evidence\\first-run-20261227-142537\\sr_001\\fig_result.png"
+      ],
+      "known_limitations": [
+        "仅 PyCharm 2026.2.1 / Windows 11 实机验证；2023.2.1 未运行，不得标 verified",
+        "仅覆盖 tk_single_frame_overlap（Tk 计算器 demo）；场景依赖项目 adapter_scene.json + ui_layout.json",
+        "visual_review 为自动像素/几何复核（automatic_pixel_check），不是人工语义确认；首份完整报告仍须用户确认",
+        "受限沙箱通过隔离 profile（PYCHARM_PROPERTIES）启动 PyCharm；普通桌面优先复用已有 PyCharm 窗口"
+      ],
+      "description": "PyCharm + Tk 单帧重叠：启动/复用 PyCharm → 打开项目与源文件 → Shift+F10 Run → 确定性按钮点击 → 每状态自动单帧重叠抓图 → 关窗读取真实进程退出码 → get 现有 verify.py 门禁。",
+      "card_text": "来源：本地记忆\n软件：PyCharm\n场景：PyCharm + Tk 单帧重叠（计算器多状态点击）\n适配器：pycharm.tk_single_frame_overlap（版本 0.1.0）\n状态：已验证\n验证时间：2026-12-27T14:28:10+08:00\n验证软件版本：2026.2.1 (262.9437.214)\n参考样张：<WORKSPACE>\\lab-report-skill\\.scratch\\screenshot-memory\\acceptance\\run\\evidence\\first-run-20261227-142537\\sr_001\\fig_result.png\n已知限制：仅 PyCharm 2026.2.1 / Windows 11 实机验证；2023.2.1 未运行，不得标 verified；仅覆盖 tk_single_frame_overlap（Tk 计算器 demo）；场景依赖项目 adapter_scene.json + ui_layout.json；visual_review 为自动像素/几何复核（automatic_pixel_check），不是人工语义确认；首份完整报告仍须用户确认；受限沙箱通过隔离 profile（PYCHARM_PROPERTIES）启动 PyCharm；普通桌面优先复用已有 PyCharm 窗口"
+    },
+    {
+      "adapter_id": "pycharm.tk_single_frame_overlap",
+      "source": "builtin",
+      "source_label": "内置共享库",
+      "software_id": "pycharm",
+      "software_label": "PyCharm",
+      "scene": "tk_single_frame_overlap",
+      "scene_label": "PyCharm + Tk 单帧重叠（计算器多状态点击）",
+      "layout": "ide_plus_gui",
+      "version": "0.1.0",
+      "status": "candidate",
+      "status_label": "候选（未验证）",
+      "verified_at": null,
+      "verified_on": {
+        "software_version": null,
+        "os": null,
+        "dpi": null
+      },
+      "reference_samples": [
+        "<WORKSPACE>\\lab-report-skill\\adapters\\pycharm_tk\\acceptance\\smoke_2026-12-27\\fig_result.png"
+      ],
+      "known_limitations": [
+        "仅 PyCharm 2026.2.1 / Windows 11 实机验证；2023.2.1 未运行，不得标 verified",
+        "仅覆盖 tk_single_frame_overlap（Tk 计算器 demo）；场景依赖项目 adapter_scene.json + ui_layout.json",
+        "visual_review 为自动像素/几何复核（automatic_pixel_check），不是人工语义确认；首份完整报告仍须用户确认",
+        "受限沙箱通过隔离 profile（PYCHARM_PROPERTIES）启动 PyCharm；普通桌面优先复用已有 PyCharm 窗口"
+      ],
+      "description": "PyCharm + Tk 单帧重叠：启动/复用 PyCharm → 打开项目与源文件 → Shift+F10 Run → 确定性按钮点击 → 每状态自动单帧重叠抓图 → 关窗读取真实进程退出码 → get 现有 verify.py 门禁。",
+      "card_text": "来源：内置共享库\n软件：PyCharm\n场景：PyCharm + Tk 单帧重叠（计算器多状态点击）\n适配器：pycharm.tk_single_frame_overlap（版本 0.1.0）\n状态：候选（未验证）\n验证时间：未记录\n参考样张：<WORKSPACE>\\lab-report-skill\\adapters\\pycharm_tk\\acceptance\\smoke_2026-12-27\\fig_result.png\n已知限制：仅 PyCharm 2026.2.1 / Windows 11 实机验证；2023.2.1 未运行，不得标 verified；仅覆盖 tk_single_frame_overlap（Tk 计算器 demo）；场景依赖项目 adapter_scene.json + ui_layout.json；visual_review 为自动像素/几何复核（automatic_pixel_check），不是人工语义确认；首份完整报告仍须用户确认；受限沙箱通过隔离 profile（PYCHARM_PROPERTIES）启动 PyCharm；普通桌面优先复用已有 PyCharm 窗口"
+    }
+  ]
+}
+

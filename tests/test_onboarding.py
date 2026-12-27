@@ -16,6 +16,7 @@ from core.onboarding import (  # noqa: E402
     answer_confirmation,
     approve_sample,
     create_draft,
+    describe_template_format,
     finalize_draft,
     load_draft,
     lookup_profiles,
@@ -130,11 +131,30 @@ class OnboardingTests(unittest.TestCase):
                 self.assertEqual(len(found["matches"]), 1)
         self.assertTrue((self.profiles_root / "index.json").is_file())
 
+    def test_cli_draft_outputs_format_description_and_fill_scope_question(self):
+        draft = self.tmp / "cli-format-draft.json"
+        r = subprocess.run(
+            [sys.executable, str(ROOT / "core" / "cli.py"), "draft", str(SAMPLE),
+             "--course", "数据结构", "--report-type", "实验报告", "--user", "测试",
+             "--out", str(draft)],
+            capture_output=True, text=True, encoding="utf-8", errors="replace")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        out = json.loads(r.stdout)
+        fmt = out["format_description"]
+        self.assertIn("字体", fmt["display"])
+        self.assertIn("行距", fmt["display"])
+        targets = {q["target"] for q in out["pending_confirmations"]}
+        self.assertIn("fill_scope", targets)
+        q = next(q for q in out["pending_confirmations"]
+                 if q["target"] == "fill_scope")
+        self.assertIn("填充哪些部分", q["question"])
+
     def test_automatic_parts_selection_needs_confirmation(self):
         draft = create_draft(SAMPLE, "数据结构", "实验报告", user="测试")
         pending = pending_confirmations(draft)
-        self.assertEqual(len(pending), 2)
-        self.assertEqual({q["target"] for q in pending}, {"parts", "typography"})
+        self.assertEqual(len(pending), 3)
+        self.assertEqual({q["target"] for q in pending},
+                         {"parts", "fill_scope", "typography"})
         self.assertIn("需你确认", "\n".join(draft["summary_lines"]))
         _with_approved_sample(draft)
         with self.assertRaises(ValueError):
@@ -144,6 +164,46 @@ class OnboardingTests(unittest.TestCase):
         self.assertEqual(accepted["needs_confirmation"][0]["status"], "confirmed")
         self.assertEqual(accepted["needs_confirmation"][0]["resolution"],
                          "accepted_recommendation")
+
+    def test_first_learning_describes_format_and_asks_fill_scope(self):
+        draft = create_draft(SAMPLE, "数据结构", "实验报告", user="测试")
+        fmt = describe_template_format(draft)
+        self.assertTrue(fmt["display"])
+        for word in ("字体", "字号", "行距"):
+            self.assertIn(word, fmt["display"])
+        q = next(q for q in pending_confirmations(draft)
+                 if q.get("target") == "fill_scope")
+        self.assertIn("填充哪些部分", q["question"])
+        self.assertIn("不填", q["question"])
+        self.assertEqual(q["setting_value"], "all")
+        fillable = [p for p in draft["contract"]["parts"] if p.get("fillable", True)]
+        self.assertGreater(len(fillable), 1)
+        chosen = fillable[0]
+        answer_confirmation(draft, q["id"],
+                            "只填第 %s 部分" % chosen["display_no"])
+        self.assertEqual(draft["settings"]["fill_scope"]["value"], [chosen["id"]])
+        self.assertFalse(any(q["target"] == "fill_scope"
+                             for q in pending_confirmations(draft)))
+
+    def test_fill_scope_can_exclude_parts_and_records_not_filled(self):
+        draft = create_draft(SAMPLE, "数据结构", "实验报告", user="测试")
+        q = next(q for q in pending_confirmations(draft)
+                 if q.get("target") == "fill_scope")
+        fillable = [p for p in draft["contract"]["parts"] if p.get("fillable", True)]
+        excluded = fillable[-1]
+        answer_confirmation(draft, q["id"],
+                            "不填第 %s 部分，其余都填" % excluded["display_no"])
+        value = draft["settings"]["fill_scope"]["value"]
+        self.assertIsInstance(value, list)
+        self.assertNotIn(excluded["id"], value)
+        self.assertEqual(len(value), len(fillable) - 1)
+        _with_approved_sample(draft)
+        accepted = accept_draft(draft, use_recommendations=True)
+        result = finalize_draft(accepted, self.profiles_root)
+        stored = ProfileStore(self.profiles_root).load_profile(result["profile_id"])
+        self.assertEqual(stored["fill_scope"]["mode"], "selected")
+        self.assertIn(excluded["id"], stored["fill_scope"]["not_filled_part_ids"])
+        self.assertNotIn(excluded["id"], stored["fill_scope"]["part_ids"])
 
     def test_typography_question_asks_font_size_and_line_spacing(self):
         draft = create_draft(SAMPLE, "数据结构", "实验报告", user="测试",

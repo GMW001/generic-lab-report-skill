@@ -153,6 +153,10 @@ def resolve_usage(template_path, profiles_root=None, course=None, report_type=No
         "profile_dir": str(profile_dir),
         "contract": contract,
         "settings": profile.get("settings", {}),
+        "screenshot_bindings": profile.get("screenshot_bindings") or {
+            "schema_version": 1, "requirements": [], "bindings": [],
+            "all_decided": True,
+        },
     }
 
 

@@ -15,7 +15,7 @@ import tempfile
 
 from . import __version__
 from .contract_tools import extract_prompt_aspects, make_parts
-from .fill_planner import resolve_fill_request
+from .fill_planner import resolve_fill_request, resolve_fill_scope_request
 from .parameter_report import resolve_typography_hints
 from .figure_policy import (audit_figure_content, has_policy, normalize_slot,
                             policy_items)
@@ -23,6 +23,13 @@ from .structure_guard import WRITE_MODES, analyze_region_structure
 from .numbering import (display_for as numbering_display,
                         normalize_mode as normalize_numbering_mode)
 from .profile_store import ProfileStore, default_profiles_root
+from .screenshot_memory import (
+    find_adapter,
+    mark_memory_stale,
+    match_memory,
+    memory_card,
+    memory_compatibility,
+)
 from .settings_resolver import resolve_defaults
 from .template_parser import inspect_template
 
@@ -240,16 +247,27 @@ def _preferred_screenshot_mode(draft):
     return "single_window"
 
 
-def _typography_inherit_display(draft):
-    """Human-readable template typography (宋体、小四、固定值 20 磅…)."""
+def describe_template_format(draft):
+    """Describe the template's detected typography in a readable, stable shape."""
     hints = (draft.get("contract") or {}).get("typography_hints") or {}
     path = (draft.get("template") or {}).get("path")
     resolved = resolve_typography_hints(hints, path)
     values = (resolved.get("font_text"), resolved.get("size_text"),
               resolved.get("line_spacing_text"))
-    if all(not v or v == "未读取到" for v in values):
-        return None
-    return "沿用模板：字体：%s；字号：%s；行距：%s" % values
+    display = None
+    if not all(not v or v == "未读取到" for v in values):
+        display = "沿用模板：字体：%s；字号：%s；行距：%s" % values
+    return {
+        "font_text": values[0], "size_text": values[1],
+        "line_spacing_text": values[2], "display": display,
+        "source": "template_typography_hints",
+        "hints": hints,
+    }
+
+
+def _typography_inherit_display(draft):
+    """Human-readable template typography (宋体、小四、固定值 20 磅…)."""
+    return describe_template_format(draft).get("display")
 
 
 def _typography_display_for_draft(draft, setting):
@@ -287,7 +305,7 @@ def set_setting(draft, key, value, display=None, note=None):
             if any(not p.get("fillable", True) and p["id"] in ids for p in parts):
                 raise ValueError("fill_scope 不能包含不可填部分")
         else:
-            ids = resolve_fill_request(str(value), parts)
+            ids, _not_filled = resolve_fill_scope_request(str(value), parts)
         new_value = "all" if set(ids) == set(fillable) else ids
         new_display = display or _fill_scope_display(draft, fillable if new_value == "all" else ids)
     elif key in ("screenshot", "flowchart"):
@@ -684,6 +702,452 @@ def ensure_typography_question(draft):
     )
 
 
+def ensure_fill_scope_question(draft):
+    """Ask explicitly which parts to fill and which to leave untouched."""
+    settings = draft.get("settings", {})
+    if "fill_scope" not in settings:
+        return None
+    for q in draft.get("needs_confirmation", []):
+        if q.get("target") == "fill_scope":
+            return q.get("id") if q.get("status", "pending") == "pending" else None
+    parts = (draft.get("contract") or {}).get("parts", [])
+    fillable = [p for p in parts if p.get("fillable", True)]
+    if not fillable:
+        return None
+    listing = "；".join("%s %s" % (p.get("display_no", "?"), p.get("label", p.get("id")))
+                       for p in fillable)
+    return add_confirmation(
+        draft,
+        "本次需要填充哪些部分？请告诉我“全部填充”，或只填哪些编号/部分名"
+        "（未选中的部分保持模板原样，不填）。可填部分：%s。" % listing,
+        "全部填充",
+        target="fill_scope",
+        impact="报告生成时只修改用户选中的部分；未选中的部分保持原样",
+        setting_value="all",
+    )
+
+
+_SCREENSHOT_DECISION_SYNONYMS = {
+    "reuse": "reuse", "沿用": "reuse", "使用": "reuse", "use": "reuse",
+    "adapt": "adapt", "修改": "adapt", "基于它修改": "adapt",
+    "基于旧记忆修改": "adapt", "基于": "adapt",
+    "new": "new", "重新适配": "new", "重新": "new", "新适配": "new",
+    "从零适配": "new",
+}
+
+
+def _normalize_screenshot_decision(value):
+    text = str(value or "").strip()
+    key = text.lower()
+    if text in _SCREENSHOT_DECISION_SYNONYMS:
+        return _SCREENSHOT_DECISION_SYNONYMS[text]
+    return _SCREENSHOT_DECISION_SYNONYMS.get(key)
+
+
+def _selected_fill_part_ids_for_screenshots(draft):
+    """Return the part ids the user selected to fill (fill_scope)."""
+    parts = (draft.get("contract") or {}).get("parts", [])
+    fillable = [p["id"] for p in parts if p.get("fillable", True)]
+    scope = (draft.get("settings") or {}).get("fill_scope", {}).get("value", "all")
+    if scope == "all":
+        return fillable
+    if isinstance(scope, list):
+        valid = {p["id"] for p in parts}
+        return [pid for pid in scope if pid in valid and pid in fillable]
+    return []
+
+
+def _find_screenshot_requirement(draft, requirement_id):
+    for req in draft.get("screenshot_requirements", []):
+        if req.get("requirement_id") == requirement_id:
+            return req
+    return None
+
+
+def add_screenshot_requirement(draft, part_id, slot, software_id, scene,
+                               layout="single_window", software_label=None,
+                               description="", reference_samples=None,
+                               params=None):
+    """Record one screenshot requirement for a user-selected part/slot."""
+    if any(q.get("target") == "fill_scope" and q.get("status", "pending") == "pending"
+           for q in draft.get("needs_confirmation", [])):
+        raise ValueError("请先确认填充范围（fill_scope），再登记截图需求")
+    parts = (draft.get("contract") or {}).get("parts", [])
+    part = next((p for p in parts if p.get("id") == part_id), None)
+    if part is None:
+        raise ValueError("截图需求属于不存在的部分：%r" % (part_id,))
+    selected = _selected_fill_part_ids_for_screenshots(draft)
+    if part_id not in selected:
+        raise ValueError("只能为已选填充的部分登记截图需求：%s（当前已选：%s）"
+                         % (part_id, "、".join(selected) or "无"))
+    software_id = str(software_id or "").strip()
+    scene = str(scene or "").strip()
+    layout = str(layout or "single_window").strip()
+    if not software_id or not scene:
+        raise ValueError("截图需求必须包含 software_id 与 scene")
+    if not layout:
+        raise ValueError("截图需求的 layout 不能为空")
+    samples = reference_samples
+    if isinstance(samples, str):
+        samples = [samples]
+    samples = [str(x) for x in (samples or []) if str(x).strip()]
+    if params is not None and not isinstance(params, dict):
+        raise ValueError("截图需求 params 必须是对象")
+    used = {r.get("requirement_id") for r in draft.get("screenshot_requirements", [])}
+    n = 1
+    while "sr_%03d" % n in used:
+        n += 1
+    requirement = {
+        "requirement_id": "sr_%03d" % n,
+        "part_id": part_id,
+        "part_label": part.get("label"),
+        "slot": str(slot or "").strip(),
+        "software_id": software_id,
+        "software_label": str(software_label or software_id).strip(),
+        "scene": scene,
+        "layout": layout,
+        "description": str(description or "").strip(),
+        "reference_samples": samples,
+        "params": copy.deepcopy(params or {}),
+        "status": "draft",
+        "memory_decision": None,
+        "decision_source": None,
+        "adapter_id": None,
+        "adapter_version": None,
+        "base_adapter_id": None,
+        "selected_memory": None,
+        "candidates": [],
+        "candidate_adapter_ids": [],
+        "question_id": None,
+        "created_at": _now(),
+        "decided_at": None,
+        "decision_note": None,
+    }
+    draft.setdefault("screenshot_requirements", []).append(requirement)
+    return requirement
+
+
+def list_screenshot_requirements(draft):
+    return copy.deepcopy(draft.get("screenshot_requirements", []))
+
+
+def _screenshot_memory_question_text(requirement, cards):
+    lines = []
+    for i, card in enumerate(cards, 1):
+        lines.append("[%d] %s｜%s｜适配器：%s｜来源：%s｜版本：%s｜状态：%s｜验证：%s"
+                     % (i, card.get("software_label") or card.get("software_id"),
+                        card.get("scene_label") or card.get("scene"),
+                        card.get("adapter_id"),
+                        card.get("source_label"), card.get("version") or "未标注",
+                        card.get("status_label"), card.get("verified_at") or "未记录"))
+        if card.get("reference_samples"):
+            lines.append("    样张：%s" % "；".join(card["reference_samples"]))
+        if card.get("known_limitations"):
+            lines.append("    已知限制：%s" % "；".join(str(x) for x in card["known_limitations"]))
+        if card.get("needs_revalidation"):
+            reasons = (card.get("compatibility") or {}).get("reasons") or []
+            lines.append("    ⚠ 需复验/重新适配：%s"
+                         % "；".join(r.get("message", "") for r in reasons if r.get("message")))
+    what = "；".join(x for x in (requirement.get("slot"), requirement.get("description")) if x)
+    return ("截图需求「%s」（%s）匹配到以下截图记忆：\n%s\n请选择：沿用哪一份、基于它修改，或重新适配。"
+            % (requirement.get("requirement_id"), what or requirement.get("software_id"),
+               "\n".join(lines)))
+
+
+def resolve_screenshot_requirements(draft, roots=None):
+    """Match memories for every undecided screenshot requirement and ask the user.
+
+    A requirement with no memory match enters first adaptation directly
+    (``memory_decision='new'``) with no empty "reuse?" question.
+    """
+    requirements = draft.setdefault("screenshot_requirements", [])
+    for req in requirements:
+        if req.get("memory_decision") in ("reuse", "adapt", "new"):
+            continue
+        candidates = match_memory(req.get("software_id"), req.get("scene"), roots=roots)
+        cards = []
+        for entry in candidates:
+            context = req.get("params") or {}
+            compat = memory_compatibility(entry, context)
+            if compat.get("needs_revalidation") and entry.get("source") == "local":
+                updated = mark_memory_stale(
+                    entry.get("adapter_id"), version=entry.get("version"),
+                    reasons=compat.get("reasons"), memory_roots=roots)
+                if updated is not None:
+                    entry = updated
+            card = memory_card(entry)
+            card["compatibility"] = compat
+            card["needs_revalidation"] = bool(compat.get("needs_revalidation"))
+            cards.append(card)
+        cards.sort(key=lambda c: 1 if c.get("needs_revalidation") else 0)
+        usable = [c for c in cards
+                  if not c.get("needs_revalidation")
+                  and c.get("status") in ("verified", "candidate")]
+        recommended = usable[0] if usable else None
+        if recommended:
+            recommendation = "沿用 %s（%s）" % (
+                recommended.get("adapter_id"), recommended.get("version") or "未标注")
+        else:
+            recommendation = "重新适配（旧记忆已失效，需复验后再沿用）"
+        req["candidates"] = cards
+        req["candidate_adapter_ids"] = [c["adapter_id"] for c in cards]
+        if not cards:
+            req["memory_decision"] = "new"
+            req["status"] = "needs_adaptation"
+            req["decision_source"] = "no_memory"
+            req["decided_at"] = _now()
+            req["question_id"] = None
+            continue
+        existing = next((q for q in draft.get("needs_confirmation", [])
+                         if q.get("target") == "screenshot_memory"
+                         and q.get("requirement_id") == req["requirement_id"]
+                         and q.get("status", "pending") == "pending"), None)
+        if existing is None:
+            # Do not duplicate a question that was already answered for this
+            # requirement; a contradiction here is resolved by the caller's
+            # explicit decide_screenshot_memory call.
+            qid = add_confirmation(
+                draft,
+                _screenshot_memory_question_text(req, cards),
+                recommendation,
+                target="screenshot_memory",
+                impact="该题号/图位的截图由哪份已验证记忆或首次适配完成",
+                source="screenshot_memory",
+                confidence="medium",
+            )
+            existing = next(q for q in draft.get("needs_confirmation", [])
+                            if q.get("id") == qid)
+            existing.update({
+                "requirement_id": req["requirement_id"],
+                "candidate_adapter_ids": list(req["candidate_adapter_ids"]),
+                "recommended_adapter_id": (recommended or {}).get("adapter_id"),
+                "candidates": copy.deepcopy(cards),
+            })
+        else:
+            existing.update({
+                "candidate_adapter_ids": list(req["candidate_adapter_ids"]),
+                "recommended_adapter_id": (recommended or {}).get("adapter_id"),
+                "candidates": copy.deepcopy(cards),
+            })
+            existing["question"] = _screenshot_memory_question_text(req, cards)
+            existing["recommendation"] = recommendation
+        req["question_id"] = existing.get("id")
+        req["recommended_adapter_id"] = (recommended or {}).get("adapter_id")
+        req["needs_revalidation"] = bool(cards) and recommended is None
+        req["status"] = "pending_decision"
+    draft["summary_lines"] = build_summary_lines(draft)
+    return {
+        "requirements": copy.deepcopy(requirements),
+        "pending_questions": [
+            q for q in draft.get("needs_confirmation", [])
+            if q.get("target") == "screenshot_memory"
+            and q.get("status", "pending") == "pending"],
+    }
+
+
+def decide_screenshot_memory(draft, requirement_id, decision, adapter_id=None,
+                             note=None):
+    """Record the user's screenshot-memory decision for one requirement."""
+    req = _find_screenshot_requirement(draft, requirement_id)
+    if req is None:
+        raise KeyError("截图需求不存在：%s" % requirement_id)
+    decision = _normalize_screenshot_decision(decision)
+    if decision not in ("reuse", "adapt", "new"):
+        raise ValueError("未知的截图记忆选择：%r（可用：reuse/adapt/new）" % decision)
+    ids = list(req.get("candidate_adapter_ids") or [])
+    adapter_id = str(adapter_id).strip() if adapter_id else None
+    cards = req.get("candidates") or []
+    chosen = next((c for c in cards if c.get("adapter_id") == adapter_id), None)
+    if decision == "reuse":
+        if adapter_id is None:
+            if len(ids) == 1:
+                adapter_id = ids[0]
+                chosen = cards[0] if cards else None
+            else:
+                raise ValueError("有 %d 个候选记忆，请用 --adapter-id 指定要沿用的适配器" % len(ids))
+        if adapter_id not in ids:
+            raise ValueError("要沿用的适配器不在本次候选记忆中：%s" % adapter_id)
+        if chosen and (chosen.get("status") == "stale"
+                       or chosen.get("needs_revalidation")
+                       or (chosen.get("compatibility") or {}).get("needs_revalidation")):
+            reasons = ((chosen.get("compatibility") or {}).get("reasons") or [])
+            raise ValueError(
+                "该截图记忆已失效，需先复验（screenshot-memory-revalidate）或重新适配，"
+                "不能直接沿用：%s"
+                % "；".join(r.get("message", "") for r in reasons if r.get("message")))
+        req["adapter_id"] = adapter_id
+        req["adapter_version"] = (chosen or {}).get("version")
+        req["selected_memory"] = copy.deepcopy(chosen)
+        req["base_adapter_id"] = None
+        req["status"] = "adapter_selected"
+    elif decision == "adapt":
+        if adapter_id and adapter_id not in ids:
+            raise ValueError("作为修改基础的适配器不在本次候选记忆中：%s" % adapter_id)
+        base = adapter_id
+        if base is None and ids:
+            base = req.get("recommended_adapter_id") or (ids[0] if len(ids) == 1 else None)
+        if base is not None:
+            chosen = next((c for c in cards if c.get("adapter_id") == base), None)
+            req["base_adapter_id"] = base
+            req["selected_memory"] = copy.deepcopy(chosen)
+        else:
+            req["base_adapter_id"] = None
+            req["selected_memory"] = None
+        req["adapter_id"] = None
+        req["adapter_version"] = None
+        req["status"] = "needs_adaptation"
+    else:  # new
+        req["adapter_id"] = None
+        req["adapter_version"] = None
+        req["base_adapter_id"] = None
+        req["selected_memory"] = None
+        req["status"] = "needs_adaptation"
+    req["memory_decision"] = decision
+    req["decision_source"] = "user"
+    req["decided_at"] = _now()
+    req["decision_note"] = (str(note).strip() if note else None)
+    answer_text = {
+        "reuse": "沿用 %s" % req.get("adapter_id"),
+        "adapt": "基于 %s 修改" % (req.get("base_adapter_id") or "旧记忆"),
+        "new": "重新适配",
+    }[decision]
+    for q in draft.get("needs_confirmation", []):
+        if (q.get("target") == "screenshot_memory"
+                and q.get("requirement_id") == requirement_id):
+            q["status"] = "confirmed"
+            if not q.get("answered_at"):
+                q["answered_at"] = _now()
+            if q.get("answer") is None:
+                q["answer"] = answer_text
+            q["resolution"] = "screenshot_memory_decision"
+            q["setting_applied"] = True
+            q["decision"] = decision
+            q["adapter_id"] = req.get("adapter_id") or req.get("base_adapter_id")
+    draft["summary_lines"] = build_summary_lines(draft)
+    return copy.deepcopy(req)
+
+
+def _apply_screenshot_memory_answer(draft, q, answer):
+    """Apply a generic answer_confirmation reply to a screenshot-memory question."""
+    req_id = q.get("requirement_id")
+    req = _find_screenshot_requirement(draft, req_id)
+    if req is None:
+        return False
+    text = "" if answer is None else str(answer).strip()
+    ids = list(q.get("candidate_adapter_ids") or [])
+    recommended = q.get("recommended_adapter_id")
+    matched = next((cid for cid in ids if cid and cid in text), None)
+    if (answer is None or not text or text == q.get("recommendation")) and not recommended:
+        decide_screenshot_memory(draft, req_id, "new", note=text or None)
+        q["setting_applied"] = True
+        return True
+    if (answer is None or not text or text == q.get("recommendation")
+            or "沿用" in text or text.lower() in ("reuse", "use", "yes", "是", "可以")):
+        adapter = matched or recommended
+        if adapter is None:
+            q["setting_applied"] = False
+            q["setting_note"] = "没有可沿用的候选适配器；请改用 screenshot-memory-decide 选择修改或重新适配"
+            return False
+        decide_screenshot_memory(draft, req_id, "reuse", adapter_id=adapter,
+                                 note=text or None)
+        q["setting_applied"] = True
+        return True
+    if "重新" in text or "新适配" in text or text.lower() in ("new", "重新适配"):
+        decide_screenshot_memory(draft, req_id, "new", note=text)
+        q["setting_applied"] = True
+        return True
+    if "修改" in text or "基于" in text or text.lower() in ("adapt", "modify"):
+        decide_screenshot_memory(draft, req_id, "adapt",
+                                 adapter_id=matched or recommended, note=text)
+        q["setting_applied"] = True
+        return True
+    if matched:
+        decide_screenshot_memory(draft, req_id, "reuse", adapter_id=matched,
+                                 note=text)
+        q["setting_applied"] = True
+        return True
+    q["setting_applied"] = False
+    q["setting_note"] = ("无法识别这条记忆选择；请使用 screenshot-memory-decide "
+                         "--decision reuse|adapt|new [--adapter-id ...] 明确选择")
+    return False
+
+
+def bind_adapted_adapter(draft, requirement_id, adapter_id, adapter_version=None,
+                         memory_roots=None, note=None):
+    """Bind a newly authored candidate adapter to an adapt/new requirement."""
+    req = _find_screenshot_requirement(draft, requirement_id)
+    if req is None:
+        raise KeyError("截图需求不存在：%s" % requirement_id)
+    if req.get("memory_decision") not in ("adapt", "new"):
+        raise ValueError("只有 adapt/new 的截图需求可以绑定新候选适配器；当前选择：%r"
+                         % req.get("memory_decision"))
+    entry = find_adapter(adapter_id, version=adapter_version, roots=memory_roots)
+    if entry is None:
+        raise ValueError("本地记忆中找不到候选适配器：%s@%s"
+                         % (adapter_id, adapter_version or "任意版本"))
+    if entry.get("status") != "candidate":
+        raise ValueError("只能绑定 candidate 适配器；当前状态：%r" % entry.get("status"))
+    for key, req_key in (("software_id", "software_id"), ("scene", "scene"),
+                         ("layout", "layout")):
+        if entry.get(key) and req.get(req_key) and entry.get(key) != req.get(req_key):
+            raise ValueError("候选适配器的 %s 与截图需求不一致：%r != %r"
+                             % (key, entry.get(key), req.get(req_key)))
+    req["adapter_id"] = entry.get("adapter_id")
+    req["adapter_version"] = entry.get("version")
+    req["status"] = "candidate_bound"
+    req["bound_at"] = _now()
+    req["selected_memory"] = memory_card(entry)
+    if note:
+        req["decision_note"] = str(note).strip()
+    draft["summary_lines"] = build_summary_lines(draft)
+    return copy.deepcopy(req)
+
+
+def _unresolved_screenshot_requirements(draft):
+    pending = []
+    for req in draft.get("screenshot_requirements", []):
+        if req.get("memory_decision") not in ("reuse", "adapt", "new"):
+            pending.append(req)
+        elif req.get("memory_decision") == "reuse" and not req.get("adapter_id"):
+            pending.append(req)
+    return pending
+
+
+def _first_run_gate_required(draft):
+    return bool(draft.get("first_run_required") or draft.get("first_report"))
+
+
+def _first_run_gate_confirmed(draft):
+    report = draft.get("first_report")
+    return isinstance(report, dict) and report.get("status") == "confirmed"
+
+
+def _screenshot_bindings_payload(draft):
+    requirements = copy.deepcopy(draft.get("screenshot_requirements", []))
+    bindings = []
+    for req in requirements:
+        bindings.append({
+            "requirement_id": req.get("requirement_id"),
+            "part_id": req.get("part_id"),
+            "slot": req.get("slot"),
+            "software_id": req.get("software_id"),
+            "scene": req.get("scene"),
+            "layout": req.get("layout"),
+            "decision": req.get("memory_decision"),
+            "adapter_id": req.get("adapter_id"),
+            "adapter_version": req.get("adapter_version"),
+            "base_adapter_id": req.get("base_adapter_id"),
+            "decided_at": req.get("decided_at"),
+        })
+    return {
+        "schema_version": 1,
+        "requirements": requirements,
+        "bindings": bindings,
+        "all_decided": not _unresolved_screenshot_requirements(
+            {"screenshot_requirements": requirements}),
+    }
+
+
 def accept_typography_recommendation(draft):
     """Answer the pending typography question with "沿用模板..."."""
     for q in draft.get("needs_confirmation", []):
@@ -694,6 +1158,8 @@ def accept_typography_recommendation(draft):
 
 def _apply_confirmation_setting(draft, q, answer):
     target = q.get("target")
+    if target == "screenshot_memory":
+        return _apply_screenshot_memory_answer(draft, q, answer)
     if target not in draft.get("settings", {}):
         return False
     # setting_value lets the recommendation read naturally while storing the
@@ -846,7 +1312,8 @@ def lookup_profiles(template_path, profile_root=None, course=None, report_type=N
 
 
 def create_draft(template_path, course, report_type, user="default",
-                 region_ids=None, labels=None, write_modes=None):
+                 region_ids=None, labels=None, write_modes=None,
+                 first_learning=False):
     """Build a draft after template inspection; nothing is saved as a profile yet."""
     template_path = Path(template_path).resolve()
     contract = inspect_template(template_path)
@@ -875,9 +1342,12 @@ def create_draft(template_path, course, report_type, user="default",
         "summary_lines": [],
         "accepted_at": None,
     }
+    if first_learning:
+        draft["first_run_required"] = True
     draft["summary_lines"] = build_summary_lines(draft)
     if draft["settings"].get("screenshot", {}).get("value") == "auto":
         ensure_screenshot_mode_question(draft)
+    ensure_typography_question(draft)
     if automatic_selection:
         add_confirmation(
             draft,
@@ -887,7 +1357,7 @@ def create_draft(template_path, course, report_type, user="default",
             target="parts",
             impact="可填部分与编号",
         )
-    ensure_typography_question(draft)
+        ensure_fill_scope_question(draft)
     return draft
 
 
@@ -909,14 +1379,23 @@ def accept_draft(draft, use_recommendations=False):
     pending = pending_confirmations(draft)
     if pending and not use_recommendations:
         raise ValueError("仍有 %d 个待确认事项；请先回答，或用户明确接受全部推荐后传 use_recommendations=True" % len(pending))
+    if _first_run_gate_required(draft) and not _first_run_gate_confirmed(draft):
+        raise ValueError("首次完整报告尚未经用户明确确认（first-report-confirm）；"
+                         "sample-preview 不能替代首次完整报告确认")
     sample = draft.get("sample") or {}
-    if sample.get("status") != "approved":
+    if not _first_run_gate_confirmed(draft) and sample.get("status") != "approved":
         raise ValueError("样品尚未得到用户确认（需先 submit_sample 并 approve_sample）")
     accepted = copy.deepcopy(draft)
     if pending:
         accept_all_recommendations(accepted)
-        if (accepted.get("sample") or {}).get("status") != "approved":
+        if (not _first_run_gate_confirmed(accepted)
+                and (accepted.get("sample") or {}).get("status") != "approved"):
             raise ValueError("采纳推荐后设置发生变化，原样品已失效；请重新提交并确认新样品后再 accept")
+    unresolved = _unresolved_screenshot_requirements(accepted)
+    if unresolved:
+        raise ValueError("仍有 %d 个截图需求未确认记忆选择（reuse/adapt/new）；"
+                         "请先调用 decide_screenshot_memory 或回答对应的记忆卡确认"
+                         % len(unresolved))
     accepted["status"] = "accepted"
     accepted["accepted_at"] = _now()
     return accepted
@@ -934,7 +1413,9 @@ def finalize_draft(draft, profile_root=None):
         raise ValueError("草稿缺少 accepted_at")
     if pending_confirmations(draft):
         raise ValueError("仍有待确认事项，未确认前不能写入正式档案")
-    if (draft.get("sample") or {}).get("status") != "approved":
+    if _first_run_gate_required(draft) and not _first_run_gate_confirmed(draft):
+        raise ValueError("首次完整报告尚未经用户明确确认，不能写入正式档案")
+    if not _first_run_gate_confirmed(draft) and (draft.get("sample") or {}).get("status") != "approved":
         raise ValueError("没有用户确认的样品，不能写入正式档案")
     template_info = draft.get("template", {})
     template_path = Path(template_info.get("path", ""))
@@ -958,11 +1439,13 @@ def finalize_draft(draft, profile_root=None):
         scope_mode, scope_ids = "selected", list(scope_value)
     else:
         raise ValueError("fill_scope 设置值无效：%r" % scope_value)
+    not_filled = [pid for pid in fillable if pid not in set(scope_ids)]
     artifacts = {
         "template_contract": contract,
         "fill_scope": {
             "mode": scope_mode,
             "part_ids": scope_ids,
+            "not_filled_part_ids": not_filled,
             "source": settings.get("fill_scope", {}).get("source", "default"),
             "status": "accepted",
         },
@@ -986,7 +1469,10 @@ def finalize_draft(draft, profile_root=None):
         },
         "settings": settings,
         "change_log": draft.get("setting_changes", []),
+        "screenshot_bindings": _screenshot_bindings_payload(draft),
     }
+    if draft.get("first_report"):
+        artifacts["first_run_confirmation"] = copy.deepcopy(draft["first_report"])
     manifest = {
         "schema_version": DRAFT_SCHEMA_VERSION,
         "course": template_info.get("course"),
@@ -1063,6 +1549,8 @@ def reopen_profile(profile_id, profile_root=None):
         "sample": None,
         "profile_version": old_version + 1,
         "reopened_from": profile_id,
+        "screenshot_requirements": copy.deepcopy(
+            (profile.get("screenshot_bindings") or {}).get("requirements", [])),
     }
     draft["summary_lines"] = build_summary_lines(draft)
     return draft

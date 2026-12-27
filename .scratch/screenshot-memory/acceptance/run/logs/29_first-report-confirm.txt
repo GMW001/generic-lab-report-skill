@@ -1,0 +1,66 @@
+﻿{
+  "ok": true,
+  "first_report": {
+    "status": "confirmed",
+    "report_path": "<WORKSPACE>\\lab-report-skill\\.scratch\\screenshot-memory\\acceptance\\run\\实验报告-完整.docx",
+    "report_sha256": "44223c7ec9723f0df70e1e4b1b0df699add344d1f1315b71d6c363ffa2ddce41",
+    "generated_at": "2026-12-27T14:26:15+08:00",
+    "selected_part_ids": [
+      "part_002",
+      "part_003"
+    ],
+    "requirements": [
+      "sr_001"
+    ],
+    "adapter_bindings": [
+      {
+        "requirement_id": "sr_001",
+        "adapter_id": "pycharm.tk_single_frame_overlap",
+        "adapter_version": "0.1.0",
+        "decision": "reuse",
+        "status": "success",
+        "software_version": "2026.2.1 (262.9437.214)",
+        "os": "Windows 11 (10.0.26300)",
+        "dpi": 144,
+        "evidence_dir": "<WORKSPACE>\\lab-report-skill\\.scratch\\screenshot-memory\\acceptance\\run\\evidence\\first-run-20261227-142537\\sr_001",
+        "sample": "<WORKSPACE>\\lab-report-skill\\.scratch\\screenshot-memory\\acceptance\\run\\evidence\\first-run-20261227-142537\\sr_001\\fig_result.png"
+      }
+    ],
+    "evidence_index": "<WORKSPACE>\\lab-report-skill\\.scratch\\screenshot-memory\\acceptance\\run\\evidence\\first-run-20261227-142537\\evidence_index.json",
+    "manifest": "<WORKSPACE>\\lab-report-skill\\.scratch\\screenshot-memory\\acceptance\\run\\实验报告-完整.manifest.json",
+    "generation_status": "needs_assets",
+    "verification_ok": true,
+    "verification_checks": {
+      "figure_media_matches": true,
+      "overlap_single_frame_confirmed": true,
+      "figure_evidence_valid": true
+    },
+    "confirmed_at": "2026-12-27T14:28:11+08:00",
+    "confirmed_by": "验收用户（模拟）",
+    "confirmation_note": "标题完整、真实单帧重叠截图、退出码 0，验收通过",
+    "revision": 0,
+    "feedback": [],
+    "promotions": [
+      {
+        "adapter_id": "pycharm.tk_single_frame_overlap",
+        "version": "0.1.0",
+        "requirement_id": "sr_001",
+        "result": "promoted_verified",
+        "verified_at": "2026-12-27T14:28:10+08:00"
+      }
+    ],
+    "shared_publish_prompt": {
+      "needs_user_confirmation": true,
+      "candidates": [
+        {
+          "adapter_id": "pycharm.tk_single_frame_overlap",
+          "version": "0.1.0"
+        }
+      ],
+      "question": "首次完整报告已确认；是否把这些已验证适配器脱敏写入共享库/分发包？",
+      "default": "暂不发布（仅保留在本地记忆）"
+    },
+    "confirmed_report_sha256": "44223c7ec9723f0df70e1e4b1b0df699add344d1f1315b71d6c363ffa2ddce41"
+  }
+}
+

@@ -1,0 +1,246 @@
+{
+  "ok": false,
+  "status": "failed",
+  "adapter_id": "vscode.tk_single_frame_overlap",
+  "adapter_kind": "script",
+  "adapter_version": "0.1.0",
+  "software_id": "vscode",
+  "software_label": "VS Code",
+  "scene": "tk_single_frame_overlap",
+  "layout": "ide_plus_gui",
+  "slot": "1.",
+  "part_id": "part_001",
+  "error": "VS Code（Electron）在窗口出现前退出：exit 0x80000003（2147483651），当前进程完整性级别=low。Chromium 需要 Medium 及以上完整性；这是当前低完整性/沙箱会话的限制，不是 VS Code 未安装（可用 `code.cmd --version` 验证安装本身）。",
+  "error_code": "ide_launch_blocked_electron",
+  "next_actions": [
+    {
+      "action": "run_in_normal_desktop_session",
+      "hint": "当前是 Low 完整性/受限沙箱会话：Electron 在窗口出现前即退出（0x80000003）或卡在 Mojo 命名管道（0xffff7001 / access denied）。这不是 VS Code 未安装。请在普通桌面终端（Medium IL）运行本适配器，或先用桌面快捷方式打开该项目的 VS Code 窗口，再重跑本适配器走 reuse。"
+    },
+    {
+      "action": "reuse_existing_window",
+      "hint": "先用正常桌面启动 VS Code 并打开项目（例如 `Code.exe <project_dir>`），然后重跑本适配器；它能识别已有窗口并只做打开文件/Run/截图。"
+    },
+    {
+      "action": "do_not_bypass_sandbox",
+      "hint": "不要用 `--no-sandbox`、计划任务或提权等方式绕过会话沙箱：Mojo 命名管道仍会被拒，且不应更改用户安全边界。"
+    }
+  ],
+  "evidence": {
+    "run_json": null,
+    "figures": [],
+    "verification": null
+  },
+  "timings": {
+    "total_ms": 1354,
+    "stages": {
+      "resolve_ms": 2,
+      "probe_ms": 161,
+      "total_ms": 1354
+    },
+    "status_suggestion": "candidate",
+    "review_mode": "automatic_pixel_check"
+  },
+  "software_version": "1.127.0 (4fe60c8b1c)",
+  "os": "Windows 11 (10.0.26300)",
+  "dpi": 144,
+  "request_id": "d06c2f30f3a6475e9c078eaa90cd0188",
+  "warnings": [
+    "当前进程为 Low 完整性级别：Electron/Chromium 需 Medium 及以上，直接启动 VS Code 会以 0x80000003 退出；如已有该项目 VS Code 窗口则复用，否则适配器会返回 ide_launch_blocked_electron 及 next_actions。"
+  ],
+  "details": {
+    "launch_diagnostics": {
+      "exe": "D:\\C\\Microsoft VS Code\\Code.exe",
+      "project_dir": "<WORKSPACE>\\lab-report-skill\\adapters\\vscode_tk\\demo\\tk_calculator",
+      "exit_code": 2147483651,
+      "exit_code_hex": "0x80000003",
+      "process_alive": false,
+      "timeout_s": 25.0,
+      "stderr_tail": "",
+      "stderr_log": "_vscode_launch_stderr.log",
+      "stdout_log": "_vscode_launch_stdout.log",
+      "integrity": "low",
+      "env_removed": [
+        "ELECTRON_RUN_AS_NODE"
+      ],
+      "isolated_profile": {
+        "isolated_profile": true,
+        "user_data_dir": "C:\\Users\\<user>\\AppData\\Local\\Temp\\dsh-qV5tIV\\vscode_tk_adapter_profile\\user-data",
+        "extensions_dir": "C:\\Users\\<user>\\AppData\\Local\\Temp\\dsh-qV5tIV\\vscode_tk_adapter_profile\\extensions",
+        "root": "C:\\Users\\<user>\\AppData\\Local\\Temp\\dsh-qV5tIV\\vscode_tk_adapter_profile"
+      },
+      "visible_windows": [
+        {
+          "hwnd": 198570,
+          "title": "修正实验报告AI痕迹与学术风格 — DeepSeek Harness",
+          "class_name": "Chrome_WidgetWin_1",
+          "pid": 46176,
+          "rect": [
+            -11,
+            -11,
+            2571,
+            1539
+          ]
+        },
+        {
+          "hwnd": 199220,
+          "title": "你看，天黑了 - 魔鬼花园 (李安健)",
+          "class_name": "Chrome_WidgetWin_1",
+          "pid": 23448,
+          "rect": [
+            1251,
+            135,
+            2922,
+            1212
+          ]
+        },
+        {
+          "hwnd": 197970,
+          "title": "AI工具 - 文件资源管理器",
+          "class_name": "CabinetWClass",
+          "pid": 42612,
+          "rect": [
+            -32000,
+            -32000,
+            -31763,
+            -31961
+          ]
+        },
+        {
+          "hwnd": 394790,
+          "title": "设置",
+          "class_name": "Windows.UI.Core.CoreWindow",
+          "pid": 24964,
+          "rect": [
+            0,
+            11,
+            2560,
+            1539
+          ]
+        },
+        {
+          "hwnd": 197662,
+          "title": "设置",
+          "class_name": "ApplicationFrameWindow",
+          "pid": 28892,
+          "rect": [
+            -11,
+            -11,
+            2571,
+            1539
+          ]
+        },
+        {
+          "hwnd": 67448,
+          "title": "Nahimic",
+          "class_name": "Windows.UI.Core.CoreWindow",
+          "pid": 3052,
+          "rect": [
+            0,
+            49,
+            1800,
+            1246
+          ]
+        },
+        {
+          "hwnd": 67408,
+          "title": "Nahimic",
+          "class_name": "ApplicationFrameWindow",
+          "pid": 28892,
+          "rect": [
+            59,
+            48,
+            1881,
+            1305
+          ]
+        },
+        {
+          "hwnd": 197332,
+          "title": "Windows 输入体验",
+          "class_name": "Windows.UI.Core.CoreWindow",
+          "pid": 47660,
+          "rect": [
+            0,
+            0,
+            2560,
+            1600
+          ]
+        },
+        {
+          "hwnd": 395864,
+          "title": "DeepSeek 开放平台 和另外 2 个页面 - 个人 - Microsoft​ Edge",
+          "class_name": "Chrome_WidgetWin_1",
+          "pid": 3268,
+          "rect": [
+            -32000,
+            -32000,
+            -31763,
+            -31961
+          ]
+        },
+        {
+          "hwnd": 67826,
+          "title": "WorkBuddy",
+          "class_name": "Chrome_WidgetWin_1",
+          "pid": 2360,
+          "rect": [
+            -32000,
+            -32000,
+            -31763,
+            -31961
+          ]
+        },
+        {
+          "hwnd": 65806,
+          "title": "Program Manager",
+          "class_name": "Progman",
+          "pid": 42612,
+          "rect": [
+            0,
+            0,
+            2560,
+            1600
+          ]
+        }
+      ],
+      "window_found": false,
+      "version": "1.127.0",
+      "code_cli_version_ok": true
+    },
+    "stage": "probe",
+    "artifacts": {
+      "out_dir": "<WORKSPACE>\\lab-report-skill\\adapters\\vscode_tk\\acceptance\\blocked_2026-12-27\\launch_attempt",
+      "files": [
+        "_adapter_request.json",
+        "_vscode_launch_stderr.log",
+        "_vscode_launch_stdout.log"
+      ],
+      "adapter_log": "adapter_log.json"
+    },
+    "environment": {
+      "platform": "Windows 11 (10.0.26300)",
+      "screen": [
+        2560,
+        1600
+      ],
+      "dpi": 144,
+      "vscode": {
+        "exe": "D:\\C\\Microsoft VS Code\\Code.exe",
+        "exists": true,
+        "version": "1.127.0",
+        "commit": "4fe60c8b1cdac1c4c174f2fb180d0d758272d713",
+        "product": "Visual Studio Code",
+        "product_info_path": "D:\\C\\Microsoft VS Code\\4fe60c8b1c\\resources\\app\\product.json",
+        "layout_type": "versioned",
+        "release_date": "2026-06-30T10:52:33+02:00",
+        "resolved_from": "auto"
+      },
+      "integrity_level": "low",
+      "electron_env_pollutants_present": [
+        "ELECTRON_RUN_AS_NODE"
+      ],
+      "python_runtime": "C:\\Users\\<user>\\.dsh\\dsh-runtimes\\dsh-primary-runtime\\dependencies\\python\\python.exe",
+      "python_version": "3.12.14"
+    }
+  }
+}

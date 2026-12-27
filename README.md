@@ -3,9 +3,21 @@
 > 中文别名：**通用实验报告生成助手** / 通用实验报告生成 Skill / 通用实验报告 Skill / 实验报告生成器。
 > 仓库名：`generic-lab-report-skill`；英文别名：Generic Lab Report Skill。
 
-通用实验报告生成助手（v0.40.0 原型）：上传 Word 模板，学习版式、可填部分、字体/字号/行距和截图/流程图要求，再生成任意课程的实验报告或课程设计报告。
+通用实验报告生成助手（v0.41.0 开发版）：上传 Word 模板，学习版式、可填部分、字体/字号/行距和截图/流程图要求，再生成任意课程的实验报告或课程设计报告。
 
 目标：不再绑定数据结构课程。AI 从用户上传的模板学习版式、可填部分、字体行距、截图/流程图选项和少量正式表达偏好，保存到用户本地档案；后续同一模板直接复用。学术风格固定，个人文风弱化；只在与其他人的报告比较时做防雷同检查。
+
+## 截图记忆与首次完整报告（v0.41 开发版）
+
+其他 Agent 截图不稳定、慢、不符合标准的问题，v0.41 通过“**截图适配器 + 记忆库 + 首次完整报告确认门**”解决；完整操作见 [docs/screenshot_memory_workflow.md](docs/screenshot_memory_workflow.md)，规格见 [docs/specs/screenshot-memory.md](docs/specs/screenshot-memory.md)。
+
+- **按软件 × 截图场景的可复用适配器**：统一 `Screenshot Adapter` 契约（脚本型或声明式 recipe）；适配器负责完整路径（启动/打开/Run/交互/重叠/抓图/证据），常规运行不要求 Agent 用 CUA 或虚拟桌面定位。声明式适配器支持单窗口（真实 Tk 验证），`ide_plus_gui` 仍由脚本适配器与现有自动单帧重叠门禁处理。
+- **记忆库**：`screenshot_memory/builtin/`（随包内置）、`shared/`（用户确认后发布）与本地记忆（`%LOCALAPPDATA%\lab-report-skill\screenshot-memory`）。按 `软件 + 场景` 匹配；首次学习展示记忆卡，由用户选“沿用 / 基于它修改 / 重新适配”；版本/OS/DPI/样张/上次运行失败会标 `stale` 并要求真实复验，不静默回退。
+- **首次学习新流程**（`draft --first-learning`）：查/描述字体字号行距并请用户确认 → 问填哪些/不填哪些（`fill_scope` 保存 `part_ids` 与 `not_filled_part_ids`）→ 登记截图需求并询问是否沿用截图记忆 → 生成**用户选中部分的完整报告**（真实内容 + 真实截图，不是占位/文字描述/样例）→ 过现有 verify / `completion-check --evidence` → 用户看真实 `.docx` 并明确确认（`first-report-confirm`）→ 才 `accept` / `finalize`，才把本次新适配器升为 `verified`。`sample-preview` 只能作中间预览，不能替代。
+- **真实适配器与状态**：`pycharm.tk_single_frame_overlap`（PyCharm 2026.2.1 + Tk，Windows 11 / 150% DPI）已完成真实实机 smoke：5 张自动单帧重叠图、真实退出码 0、verify 全过；仍为 **candidate**，待首次完整报告用户确认后升级。`codeblocks17.console_compact` / `console_overlap` 迁入旧自动流程并标为 **ported**（本机无 Code::Blocks 17，未在新契约复验，不冒充 verified）。`vscode.tk_single_frame_overlap` 适配器/42 tests 已交付，但本 DSH 工具 shell 为 Low 完整性，VS Code 启动前退出 / Electron Mojo 被拒，真实 smoke 未跑通，保持 **candidate/verified=false**，需正常桌面复验（`adapters/vscode_tk/SMOKE.md`）。非 IDE 软件（Excel/浏览器）本轮不做。
+- **共享/导出/导入**：`screenshot-memory-publish` 默认只预览，用户确认后才写入共享库（`--user-confirmed`）；发布前脱敏本机路径/账号/题目数据；`screenshot-memory-export/import` 携带校验和，导入的 verified 默认降为 candidate（`--accept-verified` 才显式信任）。
+- **弹窗不再卡死（通用，不针对单一应用）**：`run_adapter` 带弹窗看门狗（`core/popup_guard.py`）；任意应用/新出现的 native modal 弹窗均可识别；Trust/登录/许可/权限/SDK 配置/更新/Start Failed 等阻塞弹窗会快速终止适配器并返回 `popup_blocking` + 弹窗标题/进程/next_actions（需用户本人处理，绝不自动代答）；Tip of the Day/Release Notes 等无害提示自动关闭并记 warning。任意阶段可用 `popup-scan` 查看弹窗、`popup-dismiss --hwnd` 仅关闭无害提示；Agent 不应在弹窗界面反复用 CUA 等待/点击。
+- **独立验收（真实 PyCharm+Tk）**：独立 Agent 只读 SKILL 完成新模板首次学习 → 截图记忆复用 → 首次完整报告 → 用户拒绝（缺章节标题）→ `after_first` 修订 → 再次完整报告 → 用户确认 → verified 提升 → `accept/finalize`；最终报告 SHA `44223c7e…`，真实单帧重叠图（Tk `3+5=8` 叠在 PyCharm 代码/Run 面板上）、真实退出码 0、completion-check 全过。记录见 `.scratch/screenshot-memory/acceptance/independent-acceptance-report.md`；全量 349 tests OK（skipped=2）。
 
 ## 名称与搜索
 

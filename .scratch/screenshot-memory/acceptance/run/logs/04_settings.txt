@@ -1,0 +1,66 @@
+﻿[
+  {
+    "index": 1,
+    "key": "fill_scope",
+    "label": "填充范围",
+    "value": "all",
+    "display": "全部可填区域（个人信息格默认留空）",
+    "confidence": "high",
+    "status": "default"
+  },
+  {
+    "index": 2,
+    "key": "numbering",
+    "label": "编号",
+    "value": "template_order",
+    "display": "按模板当前顺序；模板有编号则沿用",
+    "confidence": "high",
+    "status": "default"
+  },
+  {
+    "index": 3,
+    "key": "typography",
+    "label": "字体行距",
+    "value": "inherit_template",
+    "display": "沿用模板：字体：未读取到；字号：未读取到；行距：未读取到",
+    "confidence": "high",
+    "status": "default"
+  },
+  {
+    "index": 4,
+    "key": "writing_style",
+    "label": "写作风格",
+    "value": "academic",
+    "display": "固定学术实验报告体",
+    "confidence": "high",
+    "status": "default"
+  },
+  {
+    "index": 5,
+    "key": "screenshot",
+    "label": "运行截图",
+    "value": "auto",
+    "display": "模板存在截图相关要求，默认自动生成",
+    "confidence": "medium",
+    "status": "default"
+  },
+  {
+    "index": 6,
+    "key": "flowchart",
+    "label": "流程图",
+    "value": "auto",
+    "display": "模板存在流程图相关要求，默认自动生成",
+    "confidence": "medium",
+    "status": "default"
+  },
+  {
+    "index": 7,
+    "key": "screenshot_mode",
+    "label": "截图方式",
+    "value": "unset",
+    "display": "待选择（同软件运行截图 / GUI 实拍合成 / 叠窗截图 / 并排截图 / 整屏截图 / 已有截图直接插入）",
+    "confidence": "low",
+    "status": "default"
+  }
+]
+

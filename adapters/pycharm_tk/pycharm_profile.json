@@ -1,0 +1,21 @@
+{
+  "name": "pycharm_tk_single_frame_overlap",
+  "kind": "gui",
+  "layout": "ide_plus_gui",
+  "ide_kind": "pycharm",
+  "ide_label": "PyCharm",
+  "verified": false,
+  "verified_on": "candidate — adapter-level real smoke only; see adapters/pycharm_tk/SMOKE.md",
+  "description": "PyCharm Run + Tk GUI 自动单帧重叠 profile；由 pycharm_tk adapter 在运行时补 ide_exe/app_titles 并覆盖 ide_title。",
+  "open_method": "launch_args",
+  "open_args": ["{project}", "{file}"],
+  "ide_title": ["{project_name}"],
+  "run_hotkey": ["shift", "f10"],
+  "wait_after_run_s": 2.5,
+  "settle_s": 0.8,
+  "app_titles": [],
+  "capture": {"ide": true, "app": true},
+  "button_map": {},
+  "overlap": {"min_ratio": 0.5, "placement": "auto", "margin": 24,
+              "ignore_titles": [], "ignore_classes": []}
+}

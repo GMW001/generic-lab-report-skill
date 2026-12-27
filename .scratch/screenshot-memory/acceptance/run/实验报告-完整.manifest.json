@@ -1,0 +1,211 @@
+{
+  "schema_version": 1,
+  "created_at": "2026-12-27T14:26:15+08:00",
+  "status": "passed",
+  "ok": true,
+  "template": "<WORKSPACE>\\lab-report-skill\\.scratch\\screenshot-memory\\acceptance\\template.docx",
+  "output": "<WORKSPACE>\\lab-report-skill\\.scratch\\screenshot-memory\\acceptance\\run\\实验报告-完整.docx",
+  "manifest": "<WORKSPACE>\\lab-report-skill\\.scratch\\screenshot-memory\\acceptance\\run\\实验报告-完整.manifest.json",
+  "selected_part_ids": [
+    "part_002",
+    "part_003"
+  ],
+  "content_audit": {
+    "ok": true,
+    "errors": [],
+    "warnings": [],
+    "stats": {
+      "parts_checked": 2,
+      "errors": 0,
+      "warnings": 0
+    }
+  },
+  "render": {
+    "output": "<WORKSPACE>\\lab-report-skill\\.scratch\\screenshot-memory\\acceptance\\run\\实验报告-完整.docx",
+    "written_part_ids": [
+      "part_002",
+      "part_003"
+    ],
+    "untouched_part_ids": [
+      "part_004"
+    ],
+    "write_modes": {
+      "part_002": "after_first",
+      "part_003": "after_first"
+    },
+    "template": "<WORKSPACE>\\lab-report-skill\\.scratch\\screenshot-memory\\acceptance\\template.docx",
+    "changed_parts": [
+      "word/document.xml"
+    ]
+  },
+  "verify": {
+    "ok": false,
+    "errors": [
+      "figure_policy 要求真实图证，但未提供 --evidence manifest（part_002）。仅有图/视觉计数不能通过。"
+    ],
+    "warnings": [],
+    "checks": {
+      "other_package_parts_identical": true,
+      "unselected_regions_unchanged": true,
+      "numbered_items_own_paragraph": true,
+      "no_placeholder_in_selected": true,
+      "selected_regions_nonempty": true,
+      "append_mode_allowed": true,
+      "readonly_selection_allowed": true,
+      "no_blank_paragraph_runs": true,
+      "sections_layout_valid": true,
+      "figure_policy_present": true,
+      "figure_media_matches": false,
+      "overlap_single_frame_confirmed": true,
+      "figure_evidence_valid": false,
+      "screenshot_assets_present": false
+    },
+    "selected_part_ids": [
+      "part_002",
+      "part_003"
+    ],
+    "numbering_issues": [],
+    "structure_checks": {
+      "blank_paragraph_issues": [],
+      "section_layout_issues": [],
+      "append_parts": [],
+      "readonly_selected_parts": [],
+      "template_supplied_part_warnings": [],
+      "sectioned_mode_warnings": []
+    },
+    "asset_checks": {
+      "screenshot": {
+        "enabled": true,
+        "delegated_to": "figure_evidence",
+        "ok": false
+      },
+      "flowchart": {
+        "enabled": false,
+        "ok": true
+      }
+    },
+    "figure_evidence": {
+      "policies": [
+        {
+          "part_id": "part_002",
+          "layout": "ide_plus_gui",
+          "slots": [
+            "1."
+          ]
+        }
+      ],
+      "evidence": null,
+      "media": [
+        {
+          "part_id": "part_002",
+          "new_media": 0,
+          "expected": 0,
+          "ok": false
+        }
+      ]
+    },
+    "next_actions": [
+      {
+        "action": "define_figure_policy",
+        "hint": "先给图形型 part 定义契约，例如：`python core/cli.py part-set draft.json --id <part_id> --content-kind figure_slots --figure-labels \"1.,2.\" --figure-layout ide_plus_gui --reference-note \"<参考样板说明>\" --source-part-ids <附录part>`；不要继续用旧 visual_count 口径。"
+      },
+      {
+        "action": "capture_and_bundle_evidence",
+        "hint": "运行 `python integrations/ide-run-capture/scripts/gui-workflow.py --project <项目> --file <目标.py> --out-dir evidence/gui --app-title <GUI窗口标题> --interactions <steps.json> --button-map <buttons.json>`；按 next_actions 人工复核后 --finalize，再写 report_spec.json → bundle_evidence.py → 把回执交给 completion-check --evidence。"
+      }
+    ],
+    "strict": false
+  },
+  "pending_assets": [
+    {
+      "part_id": "part_002",
+      "kind": "screenshots",
+      "layout": "ide_plus_gui",
+      "slots": [
+        "1."
+      ],
+      "next": "用内置 integrations/ide-run-capture 采集 raw_ide+raw_app+composite/evidence 后 embed-figures，再运行 completion-check --evidence"
+    }
+  ],
+  "complete": true,
+  "completed_at": "2026-12-27T14:26:15+08:00",
+  "final_verification": {
+    "ok": true,
+    "errors": [],
+    "warnings": [],
+    "checks": {
+      "other_package_parts_identical": true,
+      "unselected_regions_unchanged": true,
+      "numbered_items_own_paragraph": true,
+      "no_placeholder_in_selected": true,
+      "selected_regions_nonempty": true,
+      "append_mode_allowed": true,
+      "readonly_selection_allowed": true,
+      "no_blank_paragraph_runs": true,
+      "sections_layout_valid": true,
+      "figure_policy_present": true,
+      "figure_media_matches": true,
+      "overlap_single_frame_confirmed": true,
+      "figure_evidence_valid": true,
+      "screenshot_assets_present": true
+    },
+    "selected_part_ids": [
+      "part_002",
+      "part_003"
+    ],
+    "numbering_issues": [],
+    "structure_checks": {
+      "blank_paragraph_issues": [],
+      "section_layout_issues": [],
+      "append_parts": [],
+      "readonly_selected_parts": [],
+      "template_supplied_part_warnings": [],
+      "sectioned_mode_warnings": []
+    },
+    "asset_checks": {
+      "screenshot": {
+        "enabled": true,
+        "delegated_to": "figure_evidence",
+        "ok": true
+      },
+      "flowchart": {
+        "enabled": false,
+        "ok": true
+      }
+    },
+    "figure_evidence": {
+      "policies": [
+        {
+          "part_id": "part_002",
+          "layout": "ide_plus_gui",
+          "slots": [
+            "1."
+          ]
+        }
+      ],
+      "evidence": "<WORKSPACE>\\lab-report-skill\\.scratch\\screenshot-memory\\acceptance\\run\\evidence\\first-run-20261227-142537\\evidence_index.json",
+      "media": [
+        {
+          "part_id": "part_002",
+          "new_media": 1,
+          "expected": 1,
+          "ok": true,
+          "actual_sha256": [
+            "6444ee3635c382b234ad302646547628f9e8734d82eefa2929e475f036a92a2b"
+          ],
+          "expected_sha256": [
+            "6444ee3635c382b234ad302646547628f9e8734d82eefa2929e475f036a92a2b"
+          ]
+        }
+      ],
+      "expected_hashes": {
+        "part_002": [
+          "6444ee3635c382b234ad302646547628f9e8734d82eefa2929e475f036a92a2b"
+        ]
+      }
+    },
+    "next_actions": [],
+    "strict": true
+  },
+  "evidence_index": "<WORKSPACE>\\lab-report-skill\\.scratch\\screenshot-memory\\acceptance\\run\\evidence\\first-run-20261227-142537\\evidence_index.json"
+}

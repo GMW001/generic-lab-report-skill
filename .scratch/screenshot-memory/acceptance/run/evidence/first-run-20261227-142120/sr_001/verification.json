@@ -1,0 +1,23 @@
+{
+  "ok": true,
+  "strict": false,
+  "manifest": "<WORKSPACE>\\lab-report-skill\\.scratch\\screenshot-memory\\acceptance\\run\\evidence\\first-run-20261227-142120\\sr_001\\run.json",
+  "kind": "gui",
+  "checks": {
+    "raw_captures_present": true,
+    "overlap_single_frame_confirmed": true,
+    "composites_present": true,
+    "exit_code_zero_and_observed": true,
+    "gui_interactions_verified": true,
+    "cleanup_acknowledged": true
+  },
+  "errors": [],
+  "warnings": [],
+  "summary": {
+    "raw_ide": 6,
+    "raw_app": 5,
+    "composites": 5,
+    "overlap_single_frame": 5,
+    "interactions": 4
+  }
+}

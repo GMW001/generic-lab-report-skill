@@ -1,0 +1,42 @@
+{
+  "adapter_id": "pycharm.tk_single_frame_overlap",
+  "adapter_kind": "script",
+  "software_id": "pycharm",
+  "software_label": "PyCharm",
+  "scene": "tk_single_frame_overlap",
+  "layout": "ide_plus_gui",
+  "version": "0.1.0",
+  "status": "candidate",
+  "entry": "adapter.py",
+  "adapter_dir": "adapters/pycharm_tk",
+  "software_version": "PyCharm 2026.2.1 (PY-262.9437.214)",
+  "os": "Windows 11",
+  "dpi": 144,
+  "description": "PyCharm + Tk 单帧重叠：一条命令完成 PyCharm 启动/复用 → 打开项目/源文件 → Run → 真实按钮交互 → 自动单帧重叠抓图 → 真实退出码 → 现有 verify.py 门禁。常规运行不使用 CUA。",
+  "parameters": {
+    "context.project_dir": "必填；PyCharm 项目目录绝对路径（不能是 .py 文件）",
+    "context.source_files": "可选；项目内源文件数组（默认 main.py）；每个文件记录 SHA-256",
+    "context.entry_file": "可选；要在 PyCharm 中打开并 Run 的文件（默认 source_files[0] / main.py）",
+    "context.input_text": "可选；演示计算器可据 ui_layout.json 自动派生点击步骤（如 '3+5'）",
+    "context.interaction_steps": "可选；步骤数组 [{shot,label,clicks:[按钮名/坐标],keys:[],expect_change,roi,ignore}]；优先于 scene 默认步骤",
+    "context.interactions_file": "可选；上面步骤的 JSON 文件",
+    "context.app_titles": "可选；Tk 窗口标题片段数组（默认取项目 adapter_scene.json）",
+    "context.profile_settings": "可选；ide_exe / python_sdk / update_project_sdk / launch_timeout_s / wait_app_timeout_s / open_timeout_s / overlap / isolated_profile_fallback / isolated_profile_root / keep_ide_open",
+    "context.review": "可选；人工/Agent 看图后的 {reviewed,code_visible,gui_visible,exit_code,reviewer,human_reviewed}；exit_code 必须等于真实进程退出码",
+    "context.scene_config": "可选；场景配置 JSON（默认 <project_dir>/adapter_scene.json）"
+  },
+  "inputs": ["context.project_dir", "context.source_files", "context.interaction_steps", "context.output_dir"],
+  "outputs": ["result.json", "run.json", "verification.json", "fig_<shot>.png", "raw_ide_*.png", "raw_app_*.png", "adapter_log.json"],
+  "requires": ["Windows 10/11 交互式桌面会话", "PyCharm 2026.2.1（已实机验证；其它版本 candidate）", "已配置的 Python SDK（含 tkinter/Tk 8.6）", "Pillow + numpy（自动像素复核）", "ide-run-capture scripts（stdlib + Pillow/numpy）"],
+  "known_limitations": [
+    "只在 Windows 11 / PyCharm 2026.2.1 / 150% DPI / Python 3.10.20 + Tk 8.6 上做过实机 smoke；PyCharm 2023.2.1 等其它版本未运行，不得标 verified",
+    "只覆盖 tk_single_frame_overlap 场景（Tk 计算器演示）；不是任意 Tk 程序/任意 IDE 的通用适配器",
+    "默认步骤依赖项目内的 adapter_scene.json + ui_layout.json；换项目需提供对应标题/布局/交互步骤",
+    "Win32 键鼠与焦点要求交互式桌面会话且与 PyCharm 同权限；锁屏/服务会话/管理员 IDE 可能失败",
+    "受限沙箱里默认 config/system 目录不能承载 PyCharm 的 AF_UNIX 锁：适配器检测 Start Failed 后自动改用 PYCHARM_PROPERTIES 隔离 profile（复制本机 options/license 到临时目录），不修改用户原配置",
+    "visual_review 由自动像素/几何复核 + 自动 overlap 元数据写入（review_type=automatic_pixel_check），不是人工语义确认；首份完整报告仍须用户确认（ticket 05/06）",
+    "exit_code 来自 Tk 窗口所属进程的 Win32 GetExitCodeProcess（真实运行结果），不是 OCR 识别 Run 面板；raw_ide_final_exit.png 留作人工核对",
+    "首次冷启动+索引可能 20–120 秒；run_adapter 默认 timeout_s=300 可能偏紧，建议 --timeout-s 600"
+  ],
+  "provenance": {"author": "ticket-09", "created_at": "2026-12-27", "source": "builtin candidate"}
+}

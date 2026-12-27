@@ -1,0 +1,590 @@
+﻿{
+  "structure_fingerprint": "5559dbf18bf0be82",
+  "style_fingerprint": "0e8b1630db9ca784",
+  "status": "matched",
+  "profile_id": "验收用户（模拟）/5559dbf18bf0be82",
+  "profile_version": 1,
+  "skill_version": "0.41.0",
+  "template_name": "template",
+  "course": "程序设计",
+  "report_type": "实验报告",
+  "style_check": "matched",
+  "usage_line": "本次使用《template》（课程：程序设计 / 类型：实验报告 / 档案：验收用户（模拟）/5559dbf18bf0be82，档案版本 v1；2026-12-27 学习）。填充范围：全部；截图：自动生成；流程图：不生成。",
+  "parameter_report": "本次使用：template\n课程/类型：程序设计 / 实验报告\n档案：验收用户（模拟）/5559dbf18bf0be82（档案版本 v1；技能版本 v0.41.0）\n填充范围：全部可填区域（fill_scope=all；2/2 部分）\n\n字体与版式：\n- 字体：未读取到（沿用模板）\n- 字号：未读取到（沿用模板）\n- 行距：未读取到（沿用模板）\n\n其他参数：\n- 编号：按模板当前顺序；模板有编号则沿用（template_order）\n- 写作风格：固定学术实验报告体（academic）\n- 运行截图：自动生成（auto）；截图方式：GUI 单帧重叠（ide_plus_gui）\n- 流程图：不生成（off）",
+  "parameter_report_data": {
+    "template_name": "template",
+    "course": "程序设计",
+    "report_type": "实验报告",
+    "profile_id": "验收用户（模拟）/5559dbf18bf0be82",
+    "profile_version": 1,
+    "skill_version": "0.41.0",
+    "fill_scope": "all",
+    "selected_part_ids": [
+      "part_002",
+      "part_003"
+    ],
+    "typography": [
+      "字体：未读取到（沿用模板）",
+      "字号：未读取到（沿用模板）",
+      "行距：未读取到（沿用模板）"
+    ],
+    "lines": [
+      "本次使用：template",
+      "课程/类型：程序设计 / 实验报告",
+      "档案：验收用户（模拟）/5559dbf18bf0be82（档案版本 v1；技能版本 v0.41.0）",
+      "填充范围：全部可填区域（fill_scope=all；2/2 部分）",
+      "",
+      "字体与版式：",
+      "- 字体：未读取到（沿用模板）",
+      "- 字号：未读取到（沿用模板）",
+      "- 行距：未读取到（沿用模板）",
+      "",
+      "其他参数：",
+      "- 编号：按模板当前顺序；模板有编号则沿用（template_order）",
+      "- 写作风格：固定学术实验报告体（academic）",
+      "- 运行截图：自动生成（auto）；截图方式：GUI 单帧重叠（ide_plus_gui）",
+      "- 流程图：不生成（off）"
+    ],
+    "text": "本次使用：template\n课程/类型：程序设计 / 实验报告\n档案：验收用户（模拟）/5559dbf18bf0be82（档案版本 v1；技能版本 v0.41.0）\n填充范围：全部可填区域（fill_scope=all；2/2 部分）\n\n字体与版式：\n- 字体：未读取到（沿用模板）\n- 字号：未读取到（沿用模板）\n- 行距：未读取到（沿用模板）\n\n其他参数：\n- 编号：按模板当前顺序；模板有编号则沿用（template_order）\n- 写作风格：固定学术实验报告体（academic）\n- 运行截图：自动生成（auto）；截图方式：GUI 单帧重叠（ide_plus_gui）\n- 流程图：不生成（off）"
+  },
+  "default_part_ids": [
+    "part_002",
+    "part_003"
+  ],
+  "selected_part_ids": [
+    "part_002",
+    "part_003"
+  ],
+  "fill_plan": {
+    "source": "profile_default",
+    "request": null,
+    "part_ids": [
+      "part_002",
+      "part_003"
+    ],
+    "default_mode": "all"
+  },
+  "template_path": "<WORKSPACE>\\lab-report-skill\\.scratch\\screenshot-memory\\acceptance\\run\\profiles\\验收用户（模拟）\\5559dbf18bf0be82\\template.docx",
+  "profile_dir": "<WORKSPACE>\\lab-report-skill\\.scratch\\screenshot-memory\\acceptance\\run\\profiles\\验收用户（模拟）\\5559dbf18bf0be82",
+  "contract": {
+    "schema_version": 1,
+    "template_name": "template",
+    "structure_fingerprint": "5559dbf18bf0be82",
+    "style_fingerprint": "0e8b1630db9ca784",
+    "summary": {
+      "tables": 1,
+      "table_shapes": [
+        {
+          "rows": 3,
+          "cells_per_row": [
+            1,
+            1,
+            1
+          ]
+        }
+      ],
+      "regions": 4,
+      "nonempty_regions": 4,
+      "top_level_paragraphs": 1,
+      "nested_table_cells": 0,
+      "textboxes": 0,
+      "content_controls": 0,
+      "inline_content_controls": 0,
+      "header_footer_paragraphs": 0,
+      "media_refs": 0
+    },
+    "typography_hints": {
+      "eastAsia_ascii_fonts": [],
+      "sizes": [],
+      "line_spacing_raw": [],
+      "font_defaults": {
+        "east_asia": "",
+        "latin": ""
+      },
+      "resolved": {
+        "east_asia_font": "",
+        "latin_font": "",
+        "font_text": "未读取到",
+        "size_raw": "",
+        "size_text": "未读取到",
+        "line_spacing_raw": "",
+        "line_spacing_text": "未读取到"
+      }
+    },
+    "regions": [
+      {
+        "id": "p0",
+        "type": "body_paragraph",
+        "locator": {
+          "kind": "body_paragraph",
+          "paragraph_index": 0
+        },
+        "text": "程序设计实验报告（screenshot-memory 独立验收样例）",
+        "char_count": 34,
+        "paragraph_count": 1,
+        "table": null,
+        "paragraphs": [
+          "程序设计实验报告（screenshot-memory 独立验收样例）"
+        ],
+        "paragraph_visuals": [
+          0
+        ],
+        "visual_count": 0,
+        "structure_hints": {
+          "paragraph_count": 1,
+          "blank_paragraphs": 0,
+          "max_blank_run": 0,
+          "subheadings": [],
+          "subheading_count": 0,
+          "suggested_write_mode": null,
+          "template_supplied_candidate": false,
+          "code_like": false
+        },
+        "media_refs": []
+      },
+      {
+        "id": "t0_r0_c0",
+        "type": "table_cell",
+        "locator": {
+          "kind": "table_cell",
+          "table": 0,
+          "row": 0,
+          "cell": 0
+        },
+        "text": "五、实验结果（包括设计效果、测试数据、运行结果等）",
+        "char_count": 25,
+        "paragraph_count": 2,
+        "table": 0,
+        "row": 0,
+        "cell": 0,
+        "grid_span": null,
+        "vmerge": null,
+        "paragraphs": [
+          "五、实验结果（包括设计效果、测试数据、运行结果等）",
+          ""
+        ],
+        "paragraph_visuals": [
+          0,
+          0
+        ],
+        "visual_count": 0,
+        "structure_hints": {
+          "paragraph_count": 2,
+          "blank_paragraphs": 1,
+          "max_blank_run": 1,
+          "subheadings": [],
+          "subheading_count": 0,
+          "suggested_write_mode": null,
+          "template_supplied_candidate": false,
+          "code_like": false
+        },
+        "media_refs": []
+      },
+      {
+        "id": "t0_r1_c0",
+        "type": "table_cell",
+        "locator": {
+          "kind": "table_cell",
+          "table": 0,
+          "row": 1,
+          "cell": 0
+        },
+        "text": "六、实验总结",
+        "char_count": 6,
+        "paragraph_count": 2,
+        "table": 0,
+        "row": 1,
+        "cell": 0,
+        "grid_span": null,
+        "vmerge": null,
+        "paragraphs": [
+          "六、实验总结",
+          ""
+        ],
+        "paragraph_visuals": [
+          0,
+          0
+        ],
+        "visual_count": 0,
+        "structure_hints": {
+          "paragraph_count": 2,
+          "blank_paragraphs": 1,
+          "max_blank_run": 1,
+          "subheadings": [],
+          "subheading_count": 0,
+          "suggested_write_mode": null,
+          "template_supplied_candidate": false,
+          "code_like": false
+        },
+        "media_refs": []
+      },
+      {
+        "id": "t0_r2_c0",
+        "type": "table_cell",
+        "locator": {
+          "kind": "table_cell",
+          "table": 0,
+          "row": 2,
+          "cell": 0
+        },
+        "text": "七、附录（包括作品、流程图、源程序及命令清单等）\n本部分保持模板原样（验收时不选择填充）。",
+        "char_count": 45,
+        "paragraph_count": 2,
+        "table": 0,
+        "row": 2,
+        "cell": 0,
+        "grid_span": null,
+        "vmerge": null,
+        "paragraphs": [
+          "七、附录（包括作品、流程图、源程序及命令清单等）",
+          "本部分保持模板原样（验收时不选择填充）。"
+        ],
+        "paragraph_visuals": [
+          0,
+          0
+        ],
+        "visual_count": 0,
+        "structure_hints": {
+          "paragraph_count": 2,
+          "blank_paragraphs": 0,
+          "max_blank_run": 0,
+          "subheadings": [],
+          "subheading_count": 0,
+          "suggested_write_mode": null,
+          "template_supplied_candidate": true,
+          "code_like": false
+        },
+        "media_refs": []
+      }
+    ],
+    "notes": [
+      "候选区域未经用户确认；填充部分和编号需要在首次学习时确认。",
+      "模板指纹只由文字/表格结构生成，不使用文件哈希。",
+      "样式指纹由字体/字号/行距线索、页面设置和样式/主题定义生成；样式变化时需确认是否更新档案。",
+      "支持顶层/嵌套表格单元格、正文段落、文本框、块级内容控件和页眉页脚段落；嵌套表格外层单元格仍不能整体替换（其内层单元格可单独填）。",
+      "structure_hints 为通用启发式：suggested_write_mode=sections 表示多个短小标题+空白占位，应使用锚点映射；template_supplied_candidate 只提示模板可能已给全内容，不是自动只读，请结合用户确认后 part-set --fillable false。"
+    ],
+    "parts": [
+      {
+        "id": "part_002",
+        "display_no": 1,
+        "label": "五、实验结果（包括设计效果、测试数据、运行结果等）",
+        "aliases": [],
+        "role": null,
+        "locator": {
+          "kind": "table_cell",
+          "table": 0,
+          "row": 0,
+          "cell": 0
+        },
+        "source_region_id": "t0_r0_c0",
+        "prompt_aspects": [
+          "设计效果",
+          "测试数据",
+          "运行结果"
+        ],
+        "fillable": true,
+        "write_mode": "after_first",
+        "structure_hints": {
+          "paragraph_count": 2,
+          "blank_paragraphs": 1,
+          "max_blank_run": 1,
+          "subheadings": [],
+          "subheading_count": 0,
+          "suggested_write_mode": null,
+          "template_supplied_candidate": false,
+          "code_like": false
+        },
+        "content_kind": "figure_slots",
+        "figure_policy": {
+          "items": [
+            {
+              "slot": "1.",
+              "caption": ""
+            }
+          ],
+          "layout": "ide_plus_gui",
+          "reference": {
+            "note": "参考样板/用户需求：实验结果=题号 1. + PyCharm 代码与 Tk 计算器 3+5=8 的单帧重叠截图，无长段描述文字"
+          },
+          "required": true,
+          "allow_prose": false
+        }
+      },
+      {
+        "id": "part_003",
+        "display_no": 2,
+        "label": "六、实验总结",
+        "aliases": [],
+        "role": null,
+        "locator": {
+          "kind": "table_cell",
+          "table": 0,
+          "row": 1,
+          "cell": 0
+        },
+        "source_region_id": "t0_r1_c0",
+        "prompt_aspects": [],
+        "fillable": true,
+        "write_mode": "after_first",
+        "structure_hints": {
+          "paragraph_count": 2,
+          "blank_paragraphs": 1,
+          "max_blank_run": 1,
+          "subheadings": [],
+          "subheading_count": 0,
+          "suggested_write_mode": null,
+          "template_supplied_candidate": false,
+          "code_like": false
+        },
+        "content_kind": "prose"
+      },
+      {
+        "id": "part_004",
+        "display_no": 3,
+        "label": "七、附录（包括作品、流程图、源程序及命令清单等）",
+        "aliases": [],
+        "role": null,
+        "locator": {
+          "kind": "table_cell",
+          "table": 0,
+          "row": 2,
+          "cell": 0
+        },
+        "source_region_id": "t0_r2_c0",
+        "prompt_aspects": [
+          "作品",
+          "流程图",
+          "源程序及命令清单"
+        ],
+        "fillable": false,
+        "write_mode": "replace",
+        "structure_hints": {
+          "paragraph_count": 2,
+          "blank_paragraphs": 0,
+          "max_blank_run": 0,
+          "subheadings": [],
+          "subheading_count": 0,
+          "suggested_write_mode": null,
+          "template_supplied_candidate": true,
+          "code_like": false
+        },
+        "content_kind": "prose"
+      }
+    ]
+  },
+  "settings": {
+    "fill_scope": {
+      "label": "填充范围",
+      "value": "all",
+      "source": "user",
+      "confidence": "high",
+      "status": "user_confirmed",
+      "display": "全部可填区域（个人信息格默认留空）",
+      "updated_at": "2026-12-27T14:18:01+08:00"
+    },
+    "numbering": {
+      "label": "编号",
+      "value": "template_order",
+      "source": "template",
+      "confidence": "high",
+      "status": "default",
+      "display": "按模板当前顺序；模板有编号则沿用"
+    },
+    "typography": {
+      "label": "字体行距",
+      "value": "inherit_template",
+      "source": "user",
+      "confidence": "high",
+      "status": "user_confirmed",
+      "display": "沿用模板：字体：未读取到；字号：未读取到；行距：未读取到",
+      "updated_at": "2026-12-27T14:17:39+08:00"
+    },
+    "writing_style": {
+      "label": "写作风格",
+      "value": "academic",
+      "source": "default",
+      "confidence": "high",
+      "status": "default",
+      "display": "固定学术实验报告体"
+    },
+    "screenshot": {
+      "label": "运行截图",
+      "value": "auto",
+      "source": "text_hint",
+      "confidence": "medium",
+      "status": "default",
+      "display": "模板存在截图相关要求，默认自动生成"
+    },
+    "flowchart": {
+      "label": "流程图",
+      "value": "off",
+      "source": "user",
+      "confidence": "high",
+      "status": "user_confirmed",
+      "display": "不生成",
+      "updated_at": "2026-12-27T14:18:13+08:00"
+    },
+    "screenshot_mode": {
+      "label": "截图方式",
+      "value": "ide_plus_gui",
+      "source": "user",
+      "confidence": "high",
+      "status": "user_confirmed",
+      "display": "GUI 单帧重叠（程序窗口直接叠在 IDE 上，同一张图看到代码/Run 面板与真实 GUI；自动置顶与重叠校验，不做横向拼接）",
+      "updated_at": "2026-12-27T14:17:47+08:00"
+    }
+  },
+  "screenshot_bindings": {
+    "schema_version": 1,
+    "requirements": [
+      {
+        "requirement_id": "sr_001",
+        "part_id": "part_002",
+        "part_label": "五、实验结果（包括设计效果、测试数据、运行结果等）",
+        "slot": "1.",
+        "software_id": "pycharm",
+        "software_label": "PyCharm",
+        "scene": "tk_single_frame_overlap",
+        "layout": "ide_plus_gui",
+        "description": "PyCharm 中运行 Tk 计算器，输入 3+5（点击 3、+、5、=）后显示 3 + 5 = 8；PyCharm 代码/Run 面板与真实 Tk 窗口单帧重叠。",
+        "reference_samples": [],
+        "params": {
+          "project_dir": "<WORKSPACE>/lab-report-skill/adapters/pycharm_tk/demo/tk_calculator",
+          "source_files": [
+            "<WORKSPACE>/lab-report-skill/adapters/pycharm_tk/demo/tk_calculator/main.py"
+          ],
+          "input_text": "3+5",
+          "software_version": "2026.2.1",
+          "os": "Windows 11",
+          "dpi": 144,
+          "profile_settings": {
+            "launch_timeout_s": 240,
+            "wait_app_timeout_s": 30,
+            "isolated_profile_root": "<WORKSPACE>/pycharm_tk_runtime_acceptance"
+          }
+        },
+        "status": "adapter_selected",
+        "memory_decision": "reuse",
+        "decision_source": "user",
+        "adapter_id": "pycharm.tk_single_frame_overlap",
+        "adapter_version": "0.1.0",
+        "base_adapter_id": null,
+        "selected_memory": {
+          "adapter_id": "pycharm.tk_single_frame_overlap",
+          "source": "builtin",
+          "source_label": "内置共享库",
+          "software_id": "pycharm",
+          "software_label": "PyCharm",
+          "scene": "tk_single_frame_overlap",
+          "scene_label": "PyCharm + Tk 单帧重叠（计算器多状态点击）",
+          "layout": "ide_plus_gui",
+          "version": "0.1.0",
+          "status": "candidate",
+          "status_label": "候选（未验证）",
+          "verified_at": null,
+          "verified_on": {
+            "software_version": null,
+            "os": null,
+            "dpi": null
+          },
+          "reference_samples": [
+            "<WORKSPACE>\\lab-report-skill\\adapters\\pycharm_tk\\acceptance\\smoke_2026-12-27\\fig_result.png"
+          ],
+          "known_limitations": [
+            "仅 PyCharm 2026.2.1 / Windows 11 实机验证；2023.2.1 未运行，不得标 verified",
+            "仅覆盖 tk_single_frame_overlap（Tk 计算器 demo）；场景依赖项目 adapter_scene.json + ui_layout.json",
+            "visual_review 为自动像素/几何复核（automatic_pixel_check），不是人工语义确认；首份完整报告仍须用户确认",
+            "受限沙箱通过隔离 profile（PYCHARM_PROPERTIES）启动 PyCharm；普通桌面优先复用已有 PyCharm 窗口"
+          ],
+          "description": "PyCharm + Tk 单帧重叠：启动/复用 PyCharm → 打开项目与源文件 → Shift+F10 Run → 确定性按钮点击 → 每状态自动单帧重叠抓图 → 关窗读取真实进程退出码 → get 现有 verify.py 门禁。",
+          "card_text": "来源：内置共享库\n软件：PyCharm\n场景：PyCharm + Tk 单帧重叠（计算器多状态点击）\n适配器：pycharm.tk_single_frame_overlap（版本 0.1.0）\n状态：候选（未验证）\n验证时间：未记录\n参考样张：<WORKSPACE>\\lab-report-skill\\adapters\\pycharm_tk\\acceptance\\smoke_2026-12-27\\fig_result.png\n已知限制：仅 PyCharm 2026.2.1 / Windows 11 实机验证；2023.2.1 未运行，不得标 verified；仅覆盖 tk_single_frame_overlap（Tk 计算器 demo）；场景依赖项目 adapter_scene.json + ui_layout.json；visual_review 为自动像素/几何复核（automatic_pixel_check），不是人工语义确认；首份完整报告仍须用户确认；受限沙箱通过隔离 profile（PYCHARM_PROPERTIES）启动 PyCharm；普通桌面优先复用已有 PyCharm 窗口",
+          "compatibility": {
+            "compatible": true,
+            "needs_revalidation": false,
+            "reasons": [],
+            "reason_codes": [],
+            "checked": {
+              "software_version": "2026.2.1",
+              "os": "Windows 11",
+              "dpi": 144,
+              "reference_sample_sha256": null
+            }
+          },
+          "needs_revalidation": false
+        },
+        "candidates": [
+          {
+            "adapter_id": "pycharm.tk_single_frame_overlap",
+            "source": "builtin",
+            "source_label": "内置共享库",
+            "software_id": "pycharm",
+            "software_label": "PyCharm",
+            "scene": "tk_single_frame_overlap",
+            "scene_label": "PyCharm + Tk 单帧重叠（计算器多状态点击）",
+            "layout": "ide_plus_gui",
+            "version": "0.1.0",
+            "status": "candidate",
+            "status_label": "候选（未验证）",
+            "verified_at": null,
+            "verified_on": {
+              "software_version": null,
+              "os": null,
+              "dpi": null
+            },
+            "reference_samples": [
+              "<WORKSPACE>\\lab-report-skill\\adapters\\pycharm_tk\\acceptance\\smoke_2026-12-27\\fig_result.png"
+            ],
+            "known_limitations": [
+              "仅 PyCharm 2026.2.1 / Windows 11 实机验证；2023.2.1 未运行，不得标 verified",
+              "仅覆盖 tk_single_frame_overlap（Tk 计算器 demo）；场景依赖项目 adapter_scene.json + ui_layout.json",
+              "visual_review 为自动像素/几何复核（automatic_pixel_check），不是人工语义确认；首份完整报告仍须用户确认",
+              "受限沙箱通过隔离 profile（PYCHARM_PROPERTIES）启动 PyCharm；普通桌面优先复用已有 PyCharm 窗口"
+            ],
+            "description": "PyCharm + Tk 单帧重叠：启动/复用 PyCharm → 打开项目与源文件 → Shift+F10 Run → 确定性按钮点击 → 每状态自动单帧重叠抓图 → 关窗读取真实进程退出码 → get 现有 verify.py 门禁。",
+            "card_text": "来源：内置共享库\n软件：PyCharm\n场景：PyCharm + Tk 单帧重叠（计算器多状态点击）\n适配器：pycharm.tk_single_frame_overlap（版本 0.1.0）\n状态：候选（未验证）\n验证时间：未记录\n参考样张：<WORKSPACE>\\lab-report-skill\\adapters\\pycharm_tk\\acceptance\\smoke_2026-12-27\\fig_result.png\n已知限制：仅 PyCharm 2026.2.1 / Windows 11 实机验证；2023.2.1 未运行，不得标 verified；仅覆盖 tk_single_frame_overlap（Tk 计算器 demo）；场景依赖项目 adapter_scene.json + ui_layout.json；visual_review 为自动像素/几何复核（automatic_pixel_check），不是人工语义确认；首份完整报告仍须用户确认；受限沙箱通过隔离 profile（PYCHARM_PROPERTIES）启动 PyCharm；普通桌面优先复用已有 PyCharm 窗口",
+            "compatibility": {
+              "compatible": true,
+              "needs_revalidation": false,
+              "reasons": [],
+              "reason_codes": [],
+              "checked": {
+                "software_version": "2026.2.1",
+                "os": "Windows 11",
+                "dpi": 144,
+                "reference_sample_sha256": null
+              }
+            },
+            "needs_revalidation": false
+          }
+        ],
+        "candidate_adapter_ids": [
+          "pycharm.tk_single_frame_overlap"
+        ],
+        "question_id": "q5",
+        "created_at": "2026-12-27T14:18:20+08:00",
+        "decided_at": "2026-12-27T14:18:23+08:00",
+        "decision_note": "验收用户需求：优先沿用内置候选记忆 pycharm.tk_single_frame_overlap（首次完整报告待确认，未标 verified）",
+        "recommended_adapter_id": "pycharm.tk_single_frame_overlap",
+        "needs_revalidation": false
+      }
+    ],
+    "bindings": [
+      {
+        "requirement_id": "sr_001",
+        "part_id": "part_002",
+        "slot": "1.",
+        "software_id": "pycharm",
+        "scene": "tk_single_frame_overlap",
+        "layout": "ide_plus_gui",
+        "decision": "reuse",
+        "adapter_id": "pycharm.tk_single_frame_overlap",
+        "adapter_version": "0.1.0",
+        "base_adapter_id": null,
+        "decided_at": "2026-12-27T14:18:23+08:00"
+      }
+    ],
+    "all_decided": true
+  }
+}
+

@@ -1,0 +1,83 @@
+{
+  "schema_version": 1,
+  "entries": [
+    {
+      "adapter_id": "pycharm.tk_single_frame_overlap",
+      "adapter_kind": "script",
+      "entry": "<WORKSPACE>\\lab-report-skill\\adapters\\pycharm_tk\\adapter.py",
+      "adapter_dir": "<WORKSPACE>\\lab-report-skill\\adapters\\pycharm_tk",
+      "software_id": "pycharm",
+      "software_label": "PyCharm",
+      "scene": "tk_single_frame_overlap",
+      "scene_label": "PyCharm + Tk 单帧重叠（计算器多状态点击）",
+      "layout": "ide_plus_gui",
+      "version": "0.1.0",
+      "status": "verified",
+      "verified_at": "2026-12-27T14:28:10+08:00",
+      "verified_on": {
+        "software_version": "2026.2.1 (262.9437.214)",
+        "os": "Windows 11 (10.0.26300)",
+        "dpi": 144
+      },
+      "smoke_tested_on": {
+        "software_version": "2026.2.1 (PY-262.9437.214)",
+        "os": "Windows 11 (10.0.26300)",
+        "dpi": 144,
+        "screen": [
+          2560,
+          1600
+        ],
+        "python_sdk": "<PYTHON_ENV>\\envs\\pytorch (Python 3.10.20, Tk 8.6)",
+        "verified": false,
+        "note": "真实 PyCharm+Tk 实机 smoke 记录见 adapters/pycharm_tk/SMOKE.md；仍为 candidate，待首份完整报告用户确认后升级 verified。"
+      },
+      "description": "PyCharm + Tk 单帧重叠：启动/复用 PyCharm → 打开项目与源文件 → Shift+F10 Run → 确定性按钮点击 → 每状态自动单帧重叠抓图 → 关窗读取真实进程退出码 → get 现有 verify.py 门禁。",
+      "reference_samples": [
+        "<WORKSPACE>\\lab-report-skill\\.scratch\\screenshot-memory\\acceptance\\run\\evidence\\first-run-20261227-142537\\sr_001\\fig_result.png"
+      ],
+      "known_limitations": [
+        "仅 PyCharm 2026.2.1 / Windows 11 实机验证；2023.2.1 未运行，不得标 verified",
+        "仅覆盖 tk_single_frame_overlap（Tk 计算器 demo）；场景依赖项目 adapter_scene.json + ui_layout.json",
+        "visual_review 为自动像素/几何复核（automatic_pixel_check），不是人工语义确认；首份完整报告仍须用户确认",
+        "受限沙箱通过隔离 profile（PYCHARM_PROPERTIES）启动 PyCharm；普通桌面优先复用已有 PyCharm 窗口"
+      ],
+      "provenance": {
+        "author": "ticket-09",
+        "created_at": "2026-12-27",
+        "source": "builtin candidate",
+        "smoke": "adapters/pycharm_tk/acceptance/smoke_2026-12-27",
+        "promoted_from_source": "builtin",
+        "verified_at": "2026-12-27T14:28:10+08:00"
+      },
+      "parameter_schema": {
+        "required": [
+          "context.project_dir"
+        ],
+        "optional": [
+          "context.source_files",
+          "context.entry_file",
+          "context.input_text",
+          "context.interaction_steps",
+          "context.interactions_file",
+          "context.app_titles",
+          "context.profile_settings",
+          "context.review"
+        ]
+      },
+      "verified_by": "验收用户（模拟）",
+      "verification_report_sha256": "44223c7ec9723f0df70e1e4b1b0df699add344d1f1315b71d6c363ffa2ddce41",
+      "verification_report_path": "<WORKSPACE>\\lab-report-skill\\.scratch\\screenshot-memory\\acceptance\\run\\实验报告-完整.docx",
+      "verification_evidence_index": "<WORKSPACE>\\lab-report-skill\\.scratch\\screenshot-memory\\acceptance\\run\\evidence\\first-run-20261227-142537\\evidence_index.json",
+      "verification_note": "first complete report confirmed",
+      "verification_history": [
+        {
+          "at": "2026-12-27T14:28:10+08:00",
+          "verified_by": "验收用户（模拟）",
+          "report_sha256": "44223c7ec9723f0df70e1e4b1b0df699add344d1f1315b71d6c363ffa2ddce41",
+          "report_path": "<WORKSPACE>\\lab-report-skill\\.scratch\\screenshot-memory\\acceptance\\run\\实验报告-完整.docx",
+          "evidence_index": "<WORKSPACE>\\lab-report-skill\\.scratch\\screenshot-memory\\acceptance\\run\\evidence\\first-run-20261227-142537\\evidence_index.json"
+        }
+      ]
+    }
+  ]
+}

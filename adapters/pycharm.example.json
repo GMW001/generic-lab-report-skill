@@ -5,7 +5,7 @@
     {
       "command": [
         "D:\\PyCharm\\PyCharm\\PyCharm 2026.2.1\\bin\\pycharm64.exe",
-        "D:\\AI\\DeepSeekWorkSpace\\pycharm_e2e_demo"
+        "<WORKSPACE>\\pycharm_e2e_demo"
       ],
       "wait_for": "pycharm_e2e_demo",
       "wait_timeout_s": 40,

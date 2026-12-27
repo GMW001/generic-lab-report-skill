@@ -1,0 +1,33 @@
+{
+  "schema_version": 1,
+  "request_id": "589255020b6d48efb81372ebac29ad71",
+  "adapter_id": "pycharm.tk_single_frame_overlap",
+  "adapter_kind": "script",
+  "requirement": {
+    "software_id": "pycharm",
+    "scene": "tk_single_frame_overlap",
+    "layout": "ide_plus_gui",
+    "part_id": "part_002",
+    "slot": "1.",
+    "description": "PyCharm 中运行 Tk 计算器，输入 3+5（点击 3、+、5、=）后显示 3 + 5 = 8；PyCharm 代码/Run 面板与真实 Tk 窗口单帧重叠。"
+  },
+  "context": {
+    "project_dir": "<WORKSPACE>/lab-report-skill/adapters/pycharm_tk/demo/tk_calculator",
+    "source_files": [
+      "<WORKSPACE>/lab-report-skill/adapters/pycharm_tk/demo/tk_calculator/main.py"
+    ],
+    "input_text": "3+5",
+    "software_version": "2026.2.1",
+    "os": "Windows 11",
+    "dpi": 144,
+    "profile_settings": {
+      "launch_timeout_s": 240,
+      "wait_app_timeout_s": 30,
+      "isolated_profile_root": "<WORKSPACE>/pycharm_tk_runtime_acceptance"
+    },
+    "output_dir": "<WORKSPACE>\\lab-report-skill\\.scratch\\screenshot-memory\\acceptance\\run\\evidence\\first-run-20261227-142120\\sr_001",
+    "part_id": "part_002",
+    "slot": "1."
+  },
+  "out_dir": "<WORKSPACE>\\lab-report-skill\\.scratch\\screenshot-memory\\acceptance\\run\\evidence\\first-run-20261227-142120\\sr_001"
+}

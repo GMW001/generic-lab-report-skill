@@ -6,8 +6,8 @@
 
 - Windows 桌面，屏幕 2560×1600，缩放 150%（Win32 物理像素）；
 - PyCharm 2026.2.1：`D:\PyCharm\PyCharm\PyCharm 2026.2.1\bin\pycharm64.exe`；
-- Python SDK：`D:\AI\Anacond\envs\pytorch`（Python 3.10.20）；
-- 验收项目：`D:\AI\DeepSeekWorkSpace\pycharm_e2e_demo`，脚本 `main.py` 输出
+- Python SDK：`<PYTHON_ENV>\envs\pytorch`（Python 3.10.20）；
+- 验收项目：`<WORKSPACE>\pycharm_e2e_demo`，脚本 `main.py` 输出
   `PyCharm E2E validation OK` / `sum 1..5 = 15`。
 
 ## 实际步骤
@@ -15,7 +15,7 @@
 1. 用 `pycharm64.exe <项目目录>` 启动项目。只传 `main.py` 会进入 LightEdit 并弹出
    “在项目中打开”的对话框；因此适配配方要传项目目录。
 2. 首次项目没有 Python 解释器，PyCharm 顶部提示“未配置 Python 解释器”。写入项目
-   `.idea/misc.xml` 指向已有 SDK（`project-jdk-name="D:\AI\Anacond\envs\pytorch"`）后重启 PyCharm，
+   `.idea/misc.xml` 指向已有 SDK（`project-jdk-name="<PYTHON_ENV>\envs\pytorch"`）后重启 PyCharm，
    右下角显示 `pytorch [3.10.20]`，警告消失。
 3. 用 Agent 的桌面操作能力（CUA）双击项目树里的 `main.py`；编辑器打开并聚焦。
 4. 运行 Skill 配方：`focus` → `hotkey ["shift","f10"]` → `sleep 3` → `windows[method=auto]`。
@@ -51,8 +51,8 @@
 ## 证据
 
 - 验收截图：[pycharm_e2e_acceptance.png](pycharm_e2e_acceptance.png)（2100×1468，含编辑器和 Run 输出）
-- 验收报告：`D:\AI\DeepSeekWorkSpace\pycharm_e2e_demo\pycharm_e2e_report.docx`
-- 验收项目与配方：`D:\AI\DeepSeekWorkSpace\pycharm_e2e_demo\`
+- 验收报告：`<WORKSPACE>\pycharm_e2e_demo\pycharm_e2e_report.docx`
+- 验收项目与配方：`<WORKSPACE>\pycharm_e2e_demo\`
 
 ![PyCharm 验收截图](pycharm_e2e_acceptance.png)
 

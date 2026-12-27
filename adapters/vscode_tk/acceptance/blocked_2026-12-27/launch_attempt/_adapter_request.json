@@ -1,0 +1,24 @@
+{
+  "schema_version": 1,
+  "request_id": "d06c2f30f3a6475e9c078eaa90cd0188",
+  "adapter_id": "vscode.tk_single_frame_overlap",
+  "adapter_kind": "script",
+  "requirement": {
+    "software_id": "vscode",
+    "scene": "tk_single_frame_overlap",
+    "layout": "ide_plus_gui",
+    "part_id": "part_001",
+    "slot": "1.",
+    "description": "计算器 3+5=8"
+  },
+  "context": {
+    "project_dir": "<WORKSPACE>\\lab-report-skill\\adapters\\vscode_tk\\demo\\tk_calculator",
+    "input_text": "3+5",
+    "profile_settings": {
+      "launch_timeout_s": 25.0,
+      "wait_app_timeout_s": 15.0
+    },
+    "output_dir": "<WORKSPACE>\\lab-report-skill\\adapters\\vscode_tk\\acceptance\\blocked_2026-12-27\\launch_attempt"
+  },
+  "out_dir": "<WORKSPACE>\\lab-report-skill\\adapters\\vscode_tk\\acceptance\\blocked_2026-12-27\\launch_attempt"
+}

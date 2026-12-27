@@ -1,0 +1,17 @@
+{
+  "run_id": "20261227-142128-13c9dd",
+  "source_files": [
+    "<WORKSPACE>\\lab-report-skill\\adapters\\pycharm_tk\\demo\\tk_calculator\\main.py"
+  ],
+  "figures": [
+    {
+      "slot": "1.",
+      "part_id": "part_002",
+      "task": "sr_001",
+      "composite": "<WORKSPACE>\\lab-report-skill\\.scratch\\screenshot-memory\\acceptance\\run\\evidence\\first-run-20261227-142120\\sr_001\\fig_result.png",
+      "run_json": "<WORKSPACE>\\lab-report-skill\\.scratch\\screenshot-memory\\acceptance\\run\\evidence\\first-run-20261227-142120\\sr_001\\run.json",
+      "raw_ide": "<WORKSPACE>\\lab-report-skill\\.scratch\\screenshot-memory\\acceptance\\run\\evidence\\first-run-20261227-142120\\sr_001\\raw_ide_final_exit.png",
+      "raw_app": "<WORKSPACE>\\lab-report-skill\\.scratch\\screenshot-memory\\acceptance\\run\\evidence\\first-run-20261227-142120\\sr_001\\raw_app_result.png"
+    }
+  ]
+}

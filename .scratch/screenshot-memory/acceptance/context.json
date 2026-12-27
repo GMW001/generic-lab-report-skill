@@ -1,0 +1,13 @@
+﻿{
+  "project_dir": "<WORKSPACE>/lab-report-skill/adapters/pycharm_tk/demo/tk_calculator",
+  "source_files": ["<WORKSPACE>/lab-report-skill/adapters/pycharm_tk/demo/tk_calculator/main.py"],
+  "input_text": "3+5",
+  "software_version": "2026.2.1",
+  "os": "Windows 11",
+  "dpi": 144,
+  "profile_settings": {
+    "launch_timeout_s": 240,
+    "wait_app_timeout_s": 30,
+    "isolated_profile_root": "<WORKSPACE>/pycharm_tk_runtime_acceptance"
+  }
+}

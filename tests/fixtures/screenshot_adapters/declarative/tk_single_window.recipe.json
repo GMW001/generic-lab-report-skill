@@ -1,0 +1,41 @@
+{
+  "name": "tk_single_window_demo",
+  "launch": [
+    {
+      "command": [
+        "{{runtime.python_executable}}",
+        "{{params.app_path}}",
+        "--title",
+        "{{params.window_title}}",
+        "--text",
+        "{{params.input_text}}",
+        "--exit-file",
+        "{{request.out_dir}}/run_result.json",
+        "--signal-file",
+        "{{request.out_dir}}/_capture_done"
+      ],
+      "wait_for": "{{params.window_title}}",
+      "wait_timeout_s": 20,
+      "terminate": false
+    }
+  ],
+  "actions": [
+    {
+      "type": "focus",
+      "title_contains": "{{params.window_title}}"
+    },
+    {
+      "type": "sleep",
+      "seconds": 0.2
+    }
+  ],
+  "windows": [
+    {
+      "name": "tk_demo",
+      "title_contains": "{{params.window_title}}",
+      "method": "auto",
+      "require_unique": true,
+      "crop": "{{params.crop}}"
+    }
+  ]
+}

@@ -1,0 +1,192 @@
+﻿{
+  "draft": "<WORKSPACE>\\lab-report-skill\\.scratch\\screenshot-memory\\acceptance\\run\\draft.json",
+  "added_requirement_ids": [
+    "sr_001"
+  ],
+  "requirements": [
+    {
+      "requirement_id": "sr_001",
+      "part_id": "part_002",
+      "part_label": "五、实验结果（包括设计效果、测试数据、运行结果等）",
+      "slot": "1.",
+      "software_id": "pycharm",
+      "software_label": "PyCharm",
+      "scene": "tk_single_frame_overlap",
+      "layout": "ide_plus_gui",
+      "description": "PyCharm 中运行 Tk 计算器，输入 3+5（点击 3、+、5、=）后显示 3 + 5 = 8；PyCharm 代码/Run 面板与真实 Tk 窗口单帧重叠。",
+      "reference_samples": [],
+      "params": {
+        "project_dir": "<WORKSPACE>/lab-report-skill/adapters/pycharm_tk/demo/tk_calculator",
+        "source_files": [
+          "<WORKSPACE>/lab-report-skill/adapters/pycharm_tk/demo/tk_calculator/main.py"
+        ],
+        "input_text": "3+5",
+        "software_version": "2026.2.1",
+        "os": "Windows 11",
+        "dpi": 144,
+        "profile_settings": {
+          "launch_timeout_s": 240,
+          "wait_app_timeout_s": 30,
+          "isolated_profile_root": "<WORKSPACE>/pycharm_tk_runtime_acceptance"
+        }
+      },
+      "status": "pending_decision",
+      "memory_decision": null,
+      "decision_source": null,
+      "adapter_id": null,
+      "adapter_version": null,
+      "base_adapter_id": null,
+      "selected_memory": null,
+      "candidates": [
+        {
+          "adapter_id": "pycharm.tk_single_frame_overlap",
+          "source": "builtin",
+          "source_label": "内置共享库",
+          "software_id": "pycharm",
+          "software_label": "PyCharm",
+          "scene": "tk_single_frame_overlap",
+          "scene_label": "PyCharm + Tk 单帧重叠（计算器多状态点击）",
+          "layout": "ide_plus_gui",
+          "version": "0.1.0",
+          "status": "candidate",
+          "status_label": "候选（未验证）",
+          "verified_at": null,
+          "verified_on": {
+            "software_version": null,
+            "os": null,
+            "dpi": null
+          },
+          "reference_samples": [
+            "<WORKSPACE>\\lab-report-skill\\adapters\\pycharm_tk\\acceptance\\smoke_2026-12-27\\fig_result.png"
+          ],
+          "known_limitations": [
+            "仅 PyCharm 2026.2.1 / Windows 11 实机验证；2023.2.1 未运行，不得标 verified",
+            "仅覆盖 tk_single_frame_overlap（Tk 计算器 demo）；场景依赖项目 adapter_scene.json + ui_layout.json",
+            "visual_review 为自动像素/几何复核（automatic_pixel_check），不是人工语义确认；首份完整报告仍须用户确认",
+            "受限沙箱通过隔离 profile（PYCHARM_PROPERTIES）启动 PyCharm；普通桌面优先复用已有 PyCharm 窗口"
+          ],
+          "description": "PyCharm + Tk 单帧重叠：启动/复用 PyCharm → 打开项目与源文件 → Shift+F10 Run → 确定性按钮点击 → 每状态自动单帧重叠抓图 → 关窗读取真实进程退出码 → get 现有 verify.py 门禁。",
+          "card_text": "来源：内置共享库\n软件：PyCharm\n场景：PyCharm + Tk 单帧重叠（计算器多状态点击）\n适配器：pycharm.tk_single_frame_overlap（版本 0.1.0）\n状态：候选（未验证）\n验证时间：未记录\n参考样张：<WORKSPACE>\\lab-report-skill\\adapters\\pycharm_tk\\acceptance\\smoke_2026-12-27\\fig_result.png\n已知限制：仅 PyCharm 2026.2.1 / Windows 11 实机验证；2023.2.1 未运行，不得标 verified；仅覆盖 tk_single_frame_overlap（Tk 计算器 demo）；场景依赖项目 adapter_scene.json + ui_layout.json；visual_review 为自动像素/几何复核（automatic_pixel_check），不是人工语义确认；首份完整报告仍须用户确认；受限沙箱通过隔离 profile（PYCHARM_PROPERTIES）启动 PyCharm；普通桌面优先复用已有 PyCharm 窗口",
+          "compatibility": {
+            "compatible": true,
+            "needs_revalidation": false,
+            "reasons": [],
+            "reason_codes": [],
+            "checked": {
+              "software_version": "2026.2.1",
+              "os": "Windows 11",
+              "dpi": 144,
+              "reference_sample_sha256": null
+            }
+          },
+          "needs_revalidation": false
+        }
+      ],
+      "candidate_adapter_ids": [
+        "pycharm.tk_single_frame_overlap"
+      ],
+      "question_id": "q5",
+      "created_at": "2026-12-27T14:18:20+08:00",
+      "decided_at": null,
+      "decision_note": null,
+      "recommended_adapter_id": "pycharm.tk_single_frame_overlap",
+      "needs_revalidation": false
+    }
+  ],
+  "pending_questions": [
+    {
+      "id": "q5",
+      "question": "截图需求「sr_001」（1.；PyCharm 中运行 Tk 计算器，输入 3+5（点击 3、+、5、=）后显示 3 + 5 = 8；PyCharm 代码/Run 面板与真实 Tk 窗口单帧重叠。）匹配到以下截图记忆：\n[1] PyCharm｜PyCharm + Tk 单帧重叠（计算器多状态点击）｜适配器：pycharm.tk_single_frame_overlap｜来源：内置共享库｜版本：0.1.0｜状态：候选（未验证）｜验证：未记录\n    样张：<WORKSPACE>\\lab-report-skill\\adapters\\pycharm_tk\\acceptance\\smoke_2026-12-27\\fig_result.png\n    已知限制：仅 PyCharm 2026.2.1 / Windows 11 实机验证；2023.2.1 未运行，不得标 verified；仅覆盖 tk_single_frame_overlap（Tk 计算器 demo）；场景依赖项目 adapter_scene.json + ui_layout.json；visual_review 为自动像素/几何复核（automatic_pixel_check），不是人工语义确认；首份完整报告仍须用户确认；受限沙箱通过隔离 profile（PYCHARM_PROPERTIES）启动 PyCharm；普通桌面优先复用已有 PyCharm 窗口\n请选择：沿用哪一份、基于它修改，或重新适配。",
+      "recommendation": "沿用 pycharm.tk_single_frame_overlap（0.1.0）",
+      "target": "screenshot_memory",
+      "setting_value": null,
+      "impact": "该题号/图位的截图由哪份已验证记忆或首次适配完成",
+      "source": "screenshot_memory",
+      "confidence": "medium",
+      "status": "pending",
+      "answer": null,
+      "created_at": "2026-12-27T14:18:20+08:00",
+      "answered_at": null,
+      "resolution": null,
+      "requirement_id": "sr_001",
+      "candidate_adapter_ids": [
+        "pycharm.tk_single_frame_overlap"
+      ],
+      "recommended_adapter_id": "pycharm.tk_single_frame_overlap",
+      "candidates": [
+        {
+          "adapter_id": "pycharm.tk_single_frame_overlap",
+          "source": "builtin",
+          "source_label": "内置共享库",
+          "software_id": "pycharm",
+          "software_label": "PyCharm",
+          "scene": "tk_single_frame_overlap",
+          "scene_label": "PyCharm + Tk 单帧重叠（计算器多状态点击）",
+          "layout": "ide_plus_gui",
+          "version": "0.1.0",
+          "status": "candidate",
+          "status_label": "候选（未验证）",
+          "verified_at": null,
+          "verified_on": {
+            "software_version": null,
+            "os": null,
+            "dpi": null
+          },
+          "reference_samples": [
+            "<WORKSPACE>\\lab-report-skill\\adapters\\pycharm_tk\\acceptance\\smoke_2026-12-27\\fig_result.png"
+          ],
+          "known_limitations": [
+            "仅 PyCharm 2026.2.1 / Windows 11 实机验证；2023.2.1 未运行，不得标 verified",
+            "仅覆盖 tk_single_frame_overlap（Tk 计算器 demo）；场景依赖项目 adapter_scene.json + ui_layout.json",
+            "visual_review 为自动像素/几何复核（automatic_pixel_check），不是人工语义确认；首份完整报告仍须用户确认",
+            "受限沙箱通过隔离 profile（PYCHARM_PROPERTIES）启动 PyCharm；普通桌面优先复用已有 PyCharm 窗口"
+          ],
+          "description": "PyCharm + Tk 单帧重叠：启动/复用 PyCharm → 打开项目与源文件 → Shift+F10 Run → 确定性按钮点击 → 每状态自动单帧重叠抓图 → 关窗读取真实进程退出码 → get 现有 verify.py 门禁。",
+          "card_text": "来源：内置共享库\n软件：PyCharm\n场景：PyCharm + Tk 单帧重叠（计算器多状态点击）\n适配器：pycharm.tk_single_frame_overlap（版本 0.1.0）\n状态：候选（未验证）\n验证时间：未记录\n参考样张：<WORKSPACE>\\lab-report-skill\\adapters\\pycharm_tk\\acceptance\\smoke_2026-12-27\\fig_result.png\n已知限制：仅 PyCharm 2026.2.1 / Windows 11 实机验证；2023.2.1 未运行，不得标 verified；仅覆盖 tk_single_frame_overlap（Tk 计算器 demo）；场景依赖项目 adapter_scene.json + ui_layout.json；visual_review 为自动像素/几何复核（automatic_pixel_check），不是人工语义确认；首份完整报告仍须用户确认；受限沙箱通过隔离 profile（PYCHARM_PROPERTIES）启动 PyCharm；普通桌面优先复用已有 PyCharm 窗口",
+          "compatibility": {
+            "compatible": true,
+            "needs_revalidation": false,
+            "reasons": [],
+            "reason_codes": [],
+            "checked": {
+              "software_version": "2026.2.1",
+              "os": "Windows 11",
+              "dpi": 144,
+              "reference_sample_sha256": null
+            }
+          },
+          "needs_revalidation": false
+        }
+      ]
+    }
+  ],
+  "summary_lines": [
+    "模板：template（结构指纹 5559dbf18bf0be82）",
+    "候选可填部分（编号待确认）：",
+    "1.五、实验结果（包括设计效果、测试数据、运行结果等）",
+    "2.六、实验总结",
+    "3.七、附录（包括作品、流程图、源程序及命令清单等）",
+    "",
+    "将按以下设置处理：",
+    "1. 填充范围：全部可填区域（个人信息格默认留空）",
+    "2. 编号：按模板当前顺序；模板有编号则沿用",
+    "3. 字体行距：沿用模板：字体：未读取到；字号：未读取到；行距：未读取到",
+    "4. 写作风格：固定学术实验报告体",
+    "5. 运行截图：模板存在截图相关要求，默认自动生成",
+    "6. 流程图：不生成",
+    "7. 截图方式：GUI 单帧重叠（程序窗口直接叠在 IDE 上，同一张图看到代码/Run 面板与真实 GUI；自动置顶与重叠校验，不做横向拼接）",
+    "",
+    "注意：以下区域没有空白占位，模板可能已给全内容；如无需填写请先 part-set --fillable false，不要追加同义复述：",
+    "3 七、附录（包括作品、流程图、源程序及命令清单等）",
+    "",
+    "图形型部分（题号 + 真实截图，不写描述文字；截图须按 figure_policy 契约提供证据）：",
+    "1 五、实验结果（包括设计效果、测试数据、运行结果等）（图位：1.；布局：ide_plus_gui）",
+    "",
+    "需你确认 1 项：",
+    "Q5：截图需求「sr_001」（1.；PyCharm 中运行 Tk 计算器，输入 3+5（点击 3、+、5、=）后显示 3 + 5 = 8；PyCharm 代码/Run 面板与真实 Tk 窗口单帧重叠。）匹配到以下截图记忆：\n[1] PyCharm｜PyCharm + Tk 单帧重叠（计算器多状态点击）｜适配器：pycharm.tk_single_frame_overlap｜来源：内置共享库｜版本：0.1.0｜状态：候选（未验证）｜验证：未记录\n    样张：<WORKSPACE>\\lab-report-skill\\adapters\\pycharm_tk\\acceptance\\smoke_2026-12-27\\fig_result.png\n    已知限制：仅 PyCharm 2026.2.1 / Windows 11 实机验证；2023.2.1 未运行，不得标 verified；仅覆盖 tk_single_frame_overlap（Tk 计算器 demo）；场景依赖项目 adapter_scene.json + ui_layout.json；visual_review 为自动像素/几何复核（automatic_pixel_check），不是人工语义确认；首份完整报告仍须用户确认；受限沙箱通过隔离 profile（PYCHARM_PROPERTIES）启动 PyCharm；普通桌面优先复用已有 PyCharm 窗口\n请选择：沿用哪一份、基于它修改，或重新适配。",
+    "推荐：沿用 pycharm.tk_single_frame_overlap（0.1.0）",
+    "",
+    "请先回复以上待确认项；如需调整其他设置，可回复编号。"
+  ]
+}
+

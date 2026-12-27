@@ -1,0 +1,52 @@
+﻿{
+  "ok": true,
+  "first_report": {
+    "status": "rejected",
+    "report_path": "<WORKSPACE>\\lab-report-skill\\.scratch\\screenshot-memory\\acceptance\\run\\实验报告-完整.docx",
+    "report_sha256": "5aef84540b127cb2071d49609a8ad7af1fbe9427f50df71bd368dbeae13d4f72",
+    "generated_at": "2026-12-27T14:21:59+08:00",
+    "selected_part_ids": [
+      "part_002",
+      "part_003"
+    ],
+    "requirements": [
+      "sr_001"
+    ],
+    "adapter_bindings": [
+      {
+        "requirement_id": "sr_001",
+        "adapter_id": "pycharm.tk_single_frame_overlap",
+        "adapter_version": "0.1.0",
+        "decision": "reuse",
+        "status": "success",
+        "software_version": "2026.2.1 (262.9437.214)",
+        "os": "Windows 11 (10.0.26300)",
+        "dpi": 144,
+        "evidence_dir": "<WORKSPACE>\\lab-report-skill\\.scratch\\screenshot-memory\\acceptance\\run\\evidence\\first-run-20261227-142120\\sr_001",
+        "sample": "<WORKSPACE>\\lab-report-skill\\.scratch\\screenshot-memory\\acceptance\\run\\evidence\\first-run-20261227-142120\\sr_001\\fig_result.png"
+      }
+    ],
+    "evidence_index": "<WORKSPACE>\\lab-report-skill\\.scratch\\screenshot-memory\\acceptance\\run\\evidence\\first-run-20261227-142120\\evidence_index.json",
+    "generation_status": "needs_assets",
+    "verification_ok": true,
+    "verification_checks": {
+      "figure_media_matches": true,
+      "overlap_single_frame_confirmed": true,
+      "figure_evidence_valid": true
+    },
+    "confirmed_at": null,
+    "confirmed_by": null,
+    "confirmation_note": null,
+    "revision": 1,
+    "feedback": [
+      {
+        "at": "2026-12-27T14:25:23+08:00",
+        "revision": 1,
+        "text": "报告缺少“五、实验结果（包括设计效果、测试数据、运行结果等）”与“六、实验总结”的章节标题；标题应保留，选中部分内容在标题下完整生成"
+      }
+    ],
+    "rejected_at": "2026-12-27T14:25:23+08:00",
+    "rejected_by": "验收用户（模拟）"
+  }
+}
+

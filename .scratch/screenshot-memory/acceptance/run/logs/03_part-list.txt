@@ -1,0 +1,125 @@
+﻿[
+  {
+    "id": "part_001",
+    "display_no": 1,
+    "label": "程序设计实验报告（screenshot-memory 独立验收样例）",
+    "aliases": [],
+    "role": null,
+    "locator": {
+      "kind": "body_paragraph",
+      "paragraph_index": 0
+    },
+    "source_region_id": "p0",
+    "prompt_aspects": [],
+    "fillable": true,
+    "write_mode": "replace",
+    "structure_hints": {
+      "paragraph_count": 1,
+      "blank_paragraphs": 0,
+      "max_blank_run": 0,
+      "subheadings": [],
+      "subheading_count": 0,
+      "suggested_write_mode": null,
+      "template_supplied_candidate": false,
+      "code_like": false
+    },
+    "content_kind": "prose",
+    "index": 1
+  },
+  {
+    "id": "part_002",
+    "display_no": 2,
+    "label": "五、实验结果（包括设计效果、测试数据、运行结果等）",
+    "aliases": [],
+    "role": null,
+    "locator": {
+      "kind": "table_cell",
+      "table": 0,
+      "row": 0,
+      "cell": 0
+    },
+    "source_region_id": "t0_r0_c0",
+    "prompt_aspects": [
+      "设计效果",
+      "测试数据",
+      "运行结果"
+    ],
+    "fillable": true,
+    "write_mode": "replace",
+    "structure_hints": {
+      "paragraph_count": 2,
+      "blank_paragraphs": 1,
+      "max_blank_run": 1,
+      "subheadings": [],
+      "subheading_count": 0,
+      "suggested_write_mode": null,
+      "template_supplied_candidate": false,
+      "code_like": false
+    },
+    "content_kind": "prose",
+    "index": 2
+  },
+  {
+    "id": "part_003",
+    "display_no": 3,
+    "label": "六、实验总结",
+    "aliases": [],
+    "role": null,
+    "locator": {
+      "kind": "table_cell",
+      "table": 0,
+      "row": 1,
+      "cell": 0
+    },
+    "source_region_id": "t0_r1_c0",
+    "prompt_aspects": [],
+    "fillable": true,
+    "write_mode": "replace",
+    "structure_hints": {
+      "paragraph_count": 2,
+      "blank_paragraphs": 1,
+      "max_blank_run": 1,
+      "subheadings": [],
+      "subheading_count": 0,
+      "suggested_write_mode": null,
+      "template_supplied_candidate": false,
+      "code_like": false
+    },
+    "content_kind": "prose",
+    "index": 3
+  },
+  {
+    "id": "part_004",
+    "display_no": 4,
+    "label": "七、附录（包括作品、流程图、源程序及命令清单等）",
+    "aliases": [],
+    "role": null,
+    "locator": {
+      "kind": "table_cell",
+      "table": 0,
+      "row": 2,
+      "cell": 0
+    },
+    "source_region_id": "t0_r2_c0",
+    "prompt_aspects": [
+      "作品",
+      "流程图",
+      "源程序及命令清单"
+    ],
+    "fillable": true,
+    "write_mode": "replace",
+    "structure_hints": {
+      "paragraph_count": 2,
+      "blank_paragraphs": 0,
+      "max_blank_run": 0,
+      "subheadings": [],
+      "subheading_count": 0,
+      "suggested_write_mode": null,
+      "template_supplied_candidate": true,
+      "code_like": false
+    },
+    "content_kind": "prose",
+    "index": 4
+  }
+]
+

@@ -1,0 +1,287 @@
+{
+  "schema_version": 1,
+  "tool": "ide-run-capture/run_and_capture.py",
+  "kind": "gui",
+  "run_id": "20261227-142128-13c9dd",
+  "layout": "ide_plus_gui",
+  "shot_name": "input_3_5",
+  "recorded_at": "2026-12-27T14:21:51+08:00",
+  "recipe": {
+    "path": "<WORKSPACE>\\lab-report-skill\\.scratch\\screenshot-memory\\acceptance\\run\\evidence\\first-run-20261227-142120\\sr_001\\_adapter_profile.json",
+    "name": "pycharm_tk_single_frame_overlap"
+  },
+  "project": "<WORKSPACE>\\lab-report-skill\\adapters\\pycharm_tk\\demo\\tk_calculator",
+  "file": "main.py",
+  "ide": {
+    "hwnd": 11274334,
+    "title": "tk_calculator – main.py",
+    "pid": 5408,
+    "rect": [
+      229,
+      30,
+      2329,
+      1498
+    ]
+  },
+  "open_file": null,
+  "app": {
+    "hwnd": 10422222,
+    "title": "PyCharm Tk 计算器",
+    "pid": 55084,
+    "rect": [
+      180,
+      105,
+      1044,
+      944
+    ]
+  },
+  "run": {
+    "hotkey": null,
+    "started_at": "2026-12-27T14:21:47+08:00",
+    "capture_only": true,
+    "exit_code": null,
+    "exit_code_observed": false
+  },
+  "captures": [
+    {
+      "path": "<WORKSPACE>\\lab-report-skill\\.scratch\\screenshot-memory\\acceptance\\run\\evidence\\first-run-20261227-142120\\sr_001\\raw_ide_input_3_5.png",
+      "width": 2100,
+      "height": 1468,
+      "bytes": 219384,
+      "method": "printwindow",
+      "hwnd": 11274334,
+      "dpi": 144,
+      "content_bbox": [
+        12,
+        0,
+        2077,
+        1457
+      ],
+      "content_coverage": 0.9816,
+      "fallback_reason": null,
+      "capture_warning": null,
+      "role": "ide",
+      "sha256": "f7138d64686560a426bf9cede575171b52bc11b84d2d9e438e75bb57a08efb73"
+    },
+    {
+      "path": "<WORKSPACE>\\lab-report-skill\\.scratch\\screenshot-memory\\acceptance\\run\\evidence\\first-run-20261227-142120\\sr_001\\raw_app_input_3_5.png",
+      "width": 864,
+      "height": 839,
+      "bytes": 32800,
+      "method": "screen",
+      "hwnd": 10422222,
+      "dpi": 96,
+      "content_bbox": [
+        0,
+        0,
+        864,
+        839
+      ],
+      "content_coverage": 1.0,
+      "fallback_reason": "partial_content_0.42",
+      "capture_warning": null,
+      "role": "app",
+      "sha256": "ebd081ef7e13d244d30b19fee89f8e510a389ddfb4cbadc88e9a5bb7b3deb824",
+      "stability_reused": true
+    }
+  ],
+  "source_files": [
+    {
+      "path": "<WORKSPACE>\\lab-report-skill\\adapters\\pycharm_tk\\demo\\tk_calculator\\main.py",
+      "sha256": "767b64031ba0f914b99d59032e8da63c89d457fc944047bdc3ae347a9020c1ae"
+    }
+  ],
+  "composites": [
+    {
+      "path": "<WORKSPACE>\\lab-report-skill\\.scratch\\screenshot-memory\\acceptance\\run\\evidence\\first-run-20261227-142120\\sr_001\\fig_input_3_5.png",
+      "sha256": "0d9f0c1457c953ce29962e787f240a52fee47a41a225e0aa16fca1699cc8ce36",
+      "width": 2129,
+      "height": 1459,
+      "layout": "ide_plus_gui",
+      "composite": false,
+      "single_frame": true,
+      "overlap_confirmed": true,
+      "auto_verified": true,
+      "overlap": {
+        "auto_verified": true,
+        "single_frame": true,
+        "overlap_ratio": 0.9442,
+        "app_above_ide": true,
+        "min_ratio": 0.5,
+        "crop": [
+          191,
+          30,
+          2129,
+          1459
+        ],
+        "ide_rect": [
+          238,
+          30,
+          2320,
+          1489
+        ],
+        "app_rect": [
+          191,
+          105,
+          1033,
+          933
+        ],
+        "intersection": [
+          238,
+          105,
+          795,
+          828
+        ],
+        "obstructions": [],
+        "reason": "ok",
+        "z_index_ide": 2,
+        "z_index_app": 1,
+        "ignore_titles": [
+          "Program Manager",
+          "Windows Input Experience"
+        ],
+        "ignore_classes": [
+          "Progman",
+          "Shell_SecondaryTrayWnd",
+          "Shell_TrayWnd",
+          "SysShadow",
+          "Windows.UI.Core.CoreWindow",
+          "WorkerW"
+        ],
+        "ok": true,
+        "shot": "input_3_5"
+      },
+      "crop": [
+        191,
+        30,
+        2129,
+        1459
+      ],
+      "source_frame": "<WORKSPACE>\\lab-report-skill\\.scratch\\screenshot-memory\\acceptance\\run\\evidence\\first-run-20261227-142120\\sr_001\\raw_overlap_input_3_5.png",
+      "source_frame_sha256": "0d9f0c1457c953ce29962e787f240a52fee47a41a225e0aa16fca1699cc8ce36",
+      "inputs": [
+        {
+          "role": "ide",
+          "path": "<WORKSPACE>\\lab-report-skill\\.scratch\\screenshot-memory\\acceptance\\run\\evidence\\first-run-20261227-142120\\sr_001\\raw_ide_input_3_5.png",
+          "sha256": "f7138d64686560a426bf9cede575171b52bc11b84d2d9e438e75bb57a08efb73",
+          "label": "IDE 代码+运行面板（实拍）"
+        },
+        {
+          "role": "app",
+          "path": "<WORKSPACE>\\lab-report-skill\\.scratch\\screenshot-memory\\acceptance\\run\\evidence\\first-run-20261227-142120\\sr_001\\raw_app_input_3_5.png",
+          "sha256": "ebd081ef7e13d244d30b19fee89f8e510a389ddfb4cbadc88e9a5bb7b3deb824",
+          "label": "真实 GUI 运行窗口（实拍）"
+        }
+      ],
+      "shot": "input_3_5",
+      "note": "单帧整屏抓取后按 IDE 窗口可见范围裁剪；程序窗口叠在 IDE 之上；不是横向拼接、不是二次合成。"
+    }
+  ],
+  "interactions": [],
+  "cleanup": {},
+  "capture_ok": true,
+  "final_verification_required": true,
+  "visual_review": {
+    "reviewed": false,
+    "code_visible": false,
+    "gui_visible": false
+  },
+  "sha_unchanged_from_prev_shot": false,
+  "change_detection": {
+    "method": "roi_tolerance",
+    "changed": true,
+    "sha_changed": true,
+    "roi": [
+      54,
+      78,
+      756,
+      125
+    ],
+    "ignore": [],
+    "diff": {
+      "method": "roi_tolerance",
+      "changed": true,
+      "changed_pixels": 1578,
+      "total_pixels": 94500,
+      "changed_ratio": 0.01669841,
+      "bbox": [
+        381,
+        123,
+        101,
+        35
+      ],
+      "roi": [
+        54,
+        78,
+        756,
+        125
+      ],
+      "ignore": [],
+      "threshold": 0.1,
+      "max_diff_pixels": 80,
+      "max_diff_ratio": 0.0005,
+      "mean_abs_diff": 2.1056,
+      "before_size": [
+        864,
+        839
+      ],
+      "after_size": [
+        864,
+        839
+      ],
+      "size_mismatch": false,
+      "diff_path": "<WORKSPACE>\\lab-report-skill\\.scratch\\screenshot-memory\\acceptance\\run\\evidence\\first-run-20261227-142120\\sr_001\\diff_input_3_5.png"
+    }
+  },
+  "stability": {
+    "stable": true,
+    "frames": 2,
+    "elapsed_ms": 1423,
+    "timeout": false,
+    "last_diff": {
+      "changed": false,
+      "changed_pixels": 0,
+      "total_pixels": 724896,
+      "changed_ratio": 0.0,
+      "bbox": null,
+      "roi": [
+        0,
+        0,
+        864,
+        839
+      ],
+      "threshold": 0.12,
+      "max_diff_pixels": 120,
+      "max_diff_ratio": 0.0015,
+      "mean_abs_diff": 0.0,
+      "size_mismatch": false
+    },
+    "output": "<WORKSPACE>\\lab-report-skill\\.scratch\\screenshot-memory\\acceptance\\run\\evidence\\first-run-20261227-142120\\sr_001\\raw_app_input_3_5.png"
+  },
+  "overlap": {
+    "ok": true,
+    "auto_verified": true,
+    "single_frame": true,
+    "confirmed": true,
+    "figure": "<WORKSPACE>\\lab-report-skill\\.scratch\\screenshot-memory\\acceptance\\run\\evidence\\first-run-20261227-142120\\sr_001\\fig_input_3_5.png",
+    "source_frame": "<WORKSPACE>\\lab-report-skill\\.scratch\\screenshot-memory\\acceptance\\run\\evidence\\first-run-20261227-142120\\sr_001\\raw_overlap_input_3_5.png",
+    "crop": [
+      191,
+      30,
+      2129,
+      1459
+    ],
+    "overlap_ratio": 0.9442,
+    "app_above_ide": true,
+    "obstructions": [],
+    "moved": null,
+    "band_used": false
+  },
+  "overlap_confirmed": true,
+  "next_actions": [
+    {
+      "action": "visual_review_and_continue",
+      "hint": "核对新截图中的显示内容；继续下一状态或收尾。"
+    }
+  ]
+}

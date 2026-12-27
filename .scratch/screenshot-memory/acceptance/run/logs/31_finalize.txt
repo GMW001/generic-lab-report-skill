@@ -1,0 +1,19 @@
+﻿{
+  "profile_id": "验收用户（模拟）/5559dbf18bf0be82",
+  "profile_dir": "<WORKSPACE>\\lab-report-skill\\.scratch\\screenshot-memory\\acceptance\\run\\profiles\\验收用户（模拟）\\5559dbf18bf0be82",
+  "manifest": {
+    "schema_version": 1,
+    "course": "程序设计",
+    "report_type": "实验报告",
+    "template_name": "template",
+    "structure_fingerprint": "5559dbf18bf0be82",
+    "style_fingerprint": "0e8b1630db9ca784",
+    "learned_at": "2026-12-27T14:17:00+08:00",
+    "accepted_at": "2026-12-27T14:28:21+08:00",
+    "profile_version": 1,
+    "status": "accepted",
+    "source_template": "template.docx",
+    "skill_version": "0.41.0"
+  }
+}
+
