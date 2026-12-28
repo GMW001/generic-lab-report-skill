@@ -22,11 +22,12 @@ import hashlib
 import json
 from pathlib import Path
 import re
-import shutil
 import subprocess
 import sys
+import tempfile
 import time
 
+from .assets import embed_flowchart, find_asset_targets, validate_flowchart_spec
 from .image_embed import embed_figures
 from .numbering import normalize_mode as normalize_numbering_mode
 from .onboarding import (
@@ -115,8 +116,8 @@ def _read_json(path):
     return json.loads(Path(path).read_text(encoding="utf-8-sig"))
 
 
-def _adapter_descriptor_for(draft, requirement, memory_roots=None,
-                            adapter_overrides=None):
+def _adapter_descriptor_for(requirement, memory_roots=None,
+                            adapter_overrides=None, context=None):
     """Resolve a requirement's bound adapter to a run_adapter descriptor."""
     overrides = adapter_overrides or {}
     override = overrides.get(requirement.get("requirement_id"))
@@ -138,7 +139,8 @@ def _adapter_descriptor_for(draft, requirement, memory_roots=None,
         return None, "adapter_not_found"
     if entry.get("status") == "ported":
         return None, "adapter_ported_needs_revalidation"
-    compat = memory_compatibility(entry, requirement.get("params") or {})
+    compat = memory_compatibility(entry, {**(requirement.get("params") or {}),
+                                          **(context or {})})
     if entry.get("status") == "stale" or compat.get("needs_revalidation"):
         return None, "memory_stale_needs_revalidation"
     return resolve_adapter_descriptor(entry), None
@@ -168,10 +170,9 @@ def _bundle_evidence(spec, out_path):
 
 def _run_requirement_adapter(requirement, adapter, *, context, run_root,
                              require_review, timeout_s=300.0):
-    req_dir = run_root / requirement["requirement_id"]
-    if req_dir.exists():
-        shutil.rmtree(req_dir)
-    req_dir.mkdir(parents=True, exist_ok=True)
+    req_id = requirement["requirement_id"]
+    req_dir = run_root / req_id
+    req_dir.mkdir()
     req_payload = {
         "software_id": requirement.get("software_id"),
         "scene": requirement.get("scene"),
@@ -286,7 +287,7 @@ def run_first_complete_report(draft, content, out_path, *,
                               evidence_dir=None, memory_roots=None,
                               context=None, adapter_overrides=None,
                               require_review=True, require_pending_ok=True,
-                              adapter_timeout_s=300.0):
+                              adapter_timeout_s=300.0, flowcharts=None):
     """Generate and gate the first complete report; never records confirmation.
 
     On success the draft gets ``first_run_required=True`` and a pending
@@ -306,7 +307,13 @@ def run_first_complete_report(draft, content, out_path, *,
                      pending=[q.get("id") for q in pending],
                      next_actions=[{"action": "先回答所有待确认问题",
                                     "hint": "特别是字体/填充范围/截图记忆选择"}])
-    unresolved = _unresolved_screenshot_requirements(draft)
+    requirements = [req for req in draft.get("screenshot_requirements", [])
+                    if req.get("part_id") in selected]
+    ids = [str(req.get("requirement_id") or "") for req in requirements]
+    if any(not re.fullmatch(r"sr_[0-9]+", rid) for rid in ids) or len(ids) != len(set(ids)):
+        return _fail("invalid_requirement_id", "截图需求 id 必须唯一，且格式为 sr_数字")
+    unresolved = _unresolved_screenshot_requirements(
+        {"screenshot_requirements": requirements})
     if unresolved:
         return _fail("screenshot_decision_pending",
                      "还有 %d 个截图需求未确认记忆选择" % len(unresolved),
@@ -326,25 +333,51 @@ def run_first_complete_report(draft, content, out_path, *,
                         "--write-mode after_first（有多个小标题时用 sections）；"
                         "然后重跑 first-report-run" % conflicts[0]["part_id"],
             }])
-    requirements = list(draft.get("screenshot_requirements", []))
     roots = normalize_roots(memory_roots) if memory_roots is not None else None
     template_path = Path((draft.get("template") or {}).get("path", ""))
     contract = draft.get("contract") or {}
-    settings = draft.get("settings") or {}
+    settings = copy.deepcopy(draft.get("settings") or {})
+    # A partial run must leave omitted parts alone. Do not require their
+    # assets, but keep the gate if an enabled asset has no known target at all.
+    for kind in ("screenshot", "flowchart"):
+        targets = {row["part_id"] for row in find_asset_targets(contract, kind)}
+        if kind == "screenshot":
+            targets.update(req.get("part_id") for req in draft.get("screenshot_requirements", []))
+            targets.update(p["id"] for p in contract.get("parts", [])
+                           if p.get("figure_policy"))
+        if targets and targets.isdisjoint(selected):
+            settings[kind] = {"value": "off"}
     if not template_path.is_file():
         return _fail("template_missing", "模板文件不存在：%s" % template_path)
-    if not requirements:
-        # A report without screenshot requirements can still be a first
-        # complete report; just skip adapter/evidence phases.
-        pass
+    flowcharts = flowcharts or {}
+    parts_by_id = {p["id"]: p for p in contract.get("parts", [])}
+    for part_id, spec_path in flowcharts.items():
+        part = parts_by_id.get(part_id) or {}
+        if part_id not in selected or (part.get("locator") or {}).get("kind") != "table_cell":
+            return _fail("invalid_flowchart_target",
+                         "流程图需要已选中的 table_cell 部分：%s" % part_id)
+        try:
+            check = validate_flowchart_spec(_read_json(spec_path))
+        except (OSError, ValueError) as exc:
+            return _fail("invalid_flowchart_spec", str(exc))
+        if not check["ok"]:
+            return _fail("invalid_flowchart_spec", "流程图规格无效：%s" % part_id,
+                         details=check)
+    if (settings.get("flowchart") or {}).get("value") == "auto" and not flowcharts:
+        return _fail("flowchart_spec_required",
+                     "启用了流程图；请提供 --flowchart part_id=spec.json")
     evidence_dir = Path(evidence_dir).expanduser().resolve() if evidence_dir else (
         out_path.parent / "evidence")
-    run_root = evidence_dir / ("first-run-" + datetime.datetime.now().strftime("%Y%m%d-%H%M%S"))
-    run_root.mkdir(parents=True, exist_ok=True)
+    evidence_dir.mkdir(parents=True, exist_ok=True)
+    run_root = Path(tempfile.mkdtemp(prefix="first-run-", dir=evidence_dir))
     adapter_results, figure_specs, adapter_bindings = [], [], []
     for req in requirements:
+        run_context = dict(context or {})
+        per_requirement = run_context.pop("by_requirement", {})
+        if isinstance(per_requirement, dict):
+            run_context.update(per_requirement.get(req["requirement_id"]) or {})
         adapter, why = _adapter_descriptor_for(
-            draft, req, memory_roots=roots, adapter_overrides=adapter_overrides)
+            req, memory_roots=roots, adapter_overrides=adapter_overrides, context=run_context)
         if adapter is None:
             return _fail(why or "adapter_not_bound",
                          "截图需求 %s 尚未绑定可运行的适配器（%s）"
@@ -353,7 +386,7 @@ def run_first_complete_report(draft, content, out_path, *,
                          next_actions=[{"action": "完成首次适配或重新选择记忆",
                                         "hint": "使用 adapt/new 流程产出 candidate 适配器后再生成完整报告"}])
         result, req_dir = _run_requirement_adapter(
-            req, adapter, context=context, run_root=run_root,
+            req, adapter, context=run_context, run_root=run_root,
             require_review=require_review, timeout_s=adapter_timeout_s)
         adapter_results.append({"requirement_id": req.get("requirement_id"),
                                 "adapter_id": adapter.get("adapter_id"),
@@ -490,9 +523,11 @@ def run_first_complete_report(draft, content, out_path, *,
     except Exception:
         numbering = None
     out_path.parent.mkdir(parents=True, exist_ok=True)
+    # This intermediate pass verifies text/structure. Assets are still pending;
+    # the unchanged strict final gate below receives the real draft settings.
     generation = generate_report(
         template_path, contract, content, out_path, selected_ids=selected,
-        typography=typography, numbering=numbering, settings=settings,
+        typography=typography, numbering=numbering,
         audit=True, allow_audit_errors=False, strict=False)
     if not generation.get("ok") and generation.get("status") not in ("needs_assets", "passed"):
         return _fail("report_generation_failed",
@@ -511,6 +546,11 @@ def run_first_complete_report(draft, content, out_path, *,
         except Exception as exc:
             return _fail("figure_embed_failed",
                          "题目/图位 %s 嵌入真实截图失败：%s" % (part_id, exc))
+    for part_id, spec_path in flowcharts.items():
+        try:
+            embed_flowchart(out_path, contract, part_id, spec_path)
+        except (OSError, RuntimeError, ValueError) as exc:
+            return _fail("flowchart_embed_failed", str(exc), part_id=part_id)
     final_verify = verify_render(
         template_path, out_path, contract, selected_ids=selected,
         settings=settings, content=content, strict=True,

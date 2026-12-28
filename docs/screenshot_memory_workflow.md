@@ -1,4 +1,4 @@
-# 截图记忆与首次完整报告工作流（v0.41 开发版）
+# 截图记忆与首次完整报告工作流（v0.43.0）
 
 本文件是 `SKILL.md` 的展开说明：新模板首次学习不再只问字体和样品，而是把
 **截图需求 → 截图记忆/首次适配 → 首次完整报告 → 用户确认** 串成一条有门禁的流程。
@@ -154,7 +154,8 @@ python core/cli.py screenshot-memory-revalidate --draft <工作区>/draft.json \
 ```bash
 python core/cli.py first-report-run --draft <工作区>/draft.json \
   --content <工作区>/content.json --out <工作区>/实验报告-完整.docx \
-  [--evidence-dir <工作区>/evidence] [--context <工作区>/context.json]
+  [--evidence-dir <工作区>/evidence] [--context <工作区>/context.json] \
+  [--flowchart part_id=<工作区>/flow.json]
 ```
 
 该命令（`core/first_report.py`）：
@@ -162,7 +163,7 @@ python core/cli.py first-report-run --draft <工作区>/draft.json \
 1. 校验待确认事项已清空、截图需求已决定且适配器已绑定；校验选中部分不会用 `replace` 覆盖章节标题
    （`heading_would_be_replaced`）；
 2. 用 ticket 01 适配器契约运行真实适配器（GUI 证据要求单帧重叠通过现有 `verify.py`）；
-3. 用现有 `bundle_evidence.py` 汇总证据，`generate_report` 渲染选中部分，`embed_figures` 嵌入主图；
+3. 用现有 `bundle_evidence.py` 汇总证据，`generate_report` 渲染选中部分，`embed_figures` 嵌入主图；启用流程图时传 `--flowchart part_id=spec.json`（可重复），在终检前嵌入已选表格单元格；
 4. 用现有 `verify_render(..., evidence=...)` / completion 门禁复核；产出 `first_report` 记录
    （`pending_confirmation`，含真实报告路径、SHA、adapter_bindings、evidence index、timings）；
    同时把生成阶段的 `needs_assets` manifest 更新为最终 `passed/complete` 清单；
@@ -280,7 +281,7 @@ Start Failed、Tip of the Day、Tk messagebox 等）时，不能让 Agent 无限
   `screenshot-memory-revalidate`。不要用 CUA 在弹窗界面反复点击/等待。
 - 任意应用/阶段（即使不是适配器 runner）发现阻塞弹窗时，可用通用 CLI：
   `python core/cli.py popup-scan` → 返回任意应用阻塞弹窗的标题/进程/类/hwnd/kind/next_actions；
-  对无害提示可用 `popup-dismiss --hwnd <hwnd>`；`user_required`（Trust/登录/许可/权限/更新等）会拒绝自动关闭，
+  `auto_answerable` 只描述看门狗策略，不会按键。对无害提示可用 `popup-dismiss --hwnd <hwnd>`；其余弹窗此命令不会关闭，
   必须请用户处理。它不是某个 IDE 的专用逻辑。
 - 已知预防：PyCharm 的 Start Failed 由隔离 profile 回退处理；VS Code 启动可加
   `--disable-workspace-trust --skip-welcome --skip-release-notes`（以及隔离 `--user-data-dir`）；

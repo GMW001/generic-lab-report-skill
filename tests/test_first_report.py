@@ -3,6 +3,7 @@
 import hashlib
 import json
 import shutil
+import subprocess
 import unittest
 from pathlib import Path
 
@@ -26,6 +27,7 @@ from core.onboarding import (  # noqa: E402
     finalize_draft,
     pending_confirmations,
     resolve_screenshot_requirements,
+    save_draft,
     set_setting,
     submit_sample,
 )
@@ -236,6 +238,102 @@ class FirstCompleteReportTests(unittest.TestCase):
                          if r.get("locator") == self.part.get("locator"))
         self.assertIn("五、实验结果", text)
         self.assertIn("1.", text)
+
+    def test_draft_edit_invalidates_pending_and_accepted_reports(self):
+        self.assertTrue(self._run()["ok"])
+        set_setting(self.draft, "numbering", "word_auto")
+        self.assertEqual(self.draft["first_report"]["status"], "stale")
+        with self.assertRaises(ValueError):
+            confirm_first_complete_report(self.draft, confirmed_by="测试用户")
+        self.assertTrue(self._run()["ok"])
+        confirm_first_complete_report(self.draft, confirmed_by="测试用户")
+        accepted = accept_draft(self.draft)
+        set_setting(accepted, "numbering", "template_order")
+        self.assertEqual(accepted["first_report"]["status"], "stale")
+        self.assertTrue(accepted["first_report"]["report_sha256"])
+        with self.assertRaises(ValueError):
+            finalize_draft(accepted, self.profiles_root)
+
+    def _cli(self, *args):
+        run = subprocess.run(
+            [sys.executable, str(ROOT / "core" / "cli.py"), *map(str, args)],
+            capture_output=True, text=True, encoding="utf-8")
+        return run, json.loads(run.stdout) if run.stdout.lstrip().startswith("{") else {}
+
+    def test_reuse_plan_reruns_bound_adapter_without_updating_profile(self):
+        self.assertTrue(self._run()["ok"])
+        confirm_first_complete_report(self.draft, confirmed_by="测试用户")
+        profile = finalize_draft(accept_draft(self.draft), self.profiles_root)
+        plan = self.tmp / "use.json"
+        cmd, _ = self._cli("use", self.template, "--profile-id", profile["profile_id"],
+                           "--profiles-root", self.profiles_root, "--out", plan)
+        self.assertEqual(cmd.returncode, 0, cmd.stderr)
+        observed = json.loads(plan.read_text(encoding="utf-8"))
+        content = self.tmp / "content.json"
+        content.write_text(json.dumps(self.content), encoding="utf-8")
+        context = self.tmp / "context.json"
+        context.write_text(json.dumps({"by_requirement": {"sr_001": {
+            "project_dir": str(self.tmp), "fixture_mode": "success"}}}), encoding="utf-8")
+        args = ("first-report-run", "--use-plan", plan, "--content", content,
+                "--out", self.tmp / "reused.docx", "--memory-root", self.local_memory)
+        missing, _ = self._cli(*args)
+        self.assertEqual(missing.returncode, 2)
+        cmd, result = self._cli(*args, "--context", context)
+        self.assertEqual(cmd.returncode, 0, cmd.stderr or str(result))
+        self.assertEqual(result["status"], "passed")
+        self.assertNotIn("first_report", result)
+        self.assertNotEqual(result["evidence_index"], self.draft["first_report"]["evidence_index"])
+        stored = ProfileStore(self.profiles_root).load_profile(profile["profile_id"])
+        self.assertEqual(observed["profile_version"], stored["manifest"]["profile_version"])
+
+    def test_partial_run_does_not_require_assets_for_unselected_parts(self):
+        from unittest.mock import patch
+        from core.onboarding import add_part
+        part = add_part(self.draft, self.keep_id)
+        set_setting(self.draft, "fill_scope", [part["id"]])
+        part["write_mode"] = "after_first"
+        # Allow writing this selected fixture section (normally a template hint).
+        part["structure_hints"] = {"template_supplied_candidate": False}
+        part["label"] = "实验总结"
+        with patch("core.first_report.run_adapter") as adapter:
+            result = run_first_complete_report(
+                self.draft, {part["id"]: ["本次实验采用独立校验步骤。"]},
+                self.report_path, evidence_dir=self.evidence_dir)
+        self.assertTrue(result["ok"], result)
+        adapter.assert_not_called()
+        self.assertEqual(self.draft["settings"]["screenshot"]["value"], "auto")
+
+    def test_cli_first_report_embeds_and_checks_flowchart(self):
+        draft = self.draft
+        draft["screenshot_requirements"] = []
+        part_id = self.part["id"]
+        self.part.pop("figure_policy")
+        self.part["content_kind"] = "prose"
+        self.part["label"] = "流程图"
+        set_setting(draft, "screenshot", "off")
+        set_setting(draft, "flowchart", "auto")
+        draft_path = self.tmp / "draft.json"
+        save_draft(draft, draft_path)
+        content = self.tmp / "content.json"
+        content.write_text(json.dumps({part_id: ["程序读取输入并输出计算结果。"]}), encoding="utf-8")
+        spec = self.tmp / "flowchart.json"
+        spec.write_text(json.dumps({"nodes": [
+            {"id": "start", "text": "开始", "shape": "terminal"},
+            {"id": "end", "text": "结束", "shape": "terminal"}],
+            "edges": [{"from": "start", "to": "end"}]}), encoding="utf-8")
+        args = ("first-report-run", "--draft", draft_path, "--content", content,
+                "--out", self.report_path)
+        cmd, result = self._cli(*args)
+        self.assertEqual(cmd.returncode, 2)
+        self.assertEqual(result["error_code"], "flowchart_spec_required")
+        self.assertFalse(self.report_path.exists())
+        cmd, result = self._cli(*args, "--flowchart", "unselected=" + str(spec))
+        self.assertEqual(cmd.returncode, 2)
+        self.assertEqual(result["error_code"], "invalid_flowchart_target")
+        cmd, result = self._cli(*args, "--flowchart", part_id + "=" + str(spec))
+        self.assertEqual(cmd.returncode, 0, cmd.stderr or str(result))
+        self.assertTrue(result["verification"]["checks"]["flowchart_assets_present"])
+        self.assertEqual(result["status"], "pending_confirmation")
 
     def _raised_message(self, fn, *args, **kwargs):
         try:

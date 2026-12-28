@@ -119,6 +119,16 @@ class PopupClassifierTests(unittest.TestCase):
             qt_box, allowed_pids={500}, global_fallback=True,
             baseline_hwnds={1}))
 
+    @unittest.skipUnless(sys.platform == "win32", "Windows foreground API")
+    def test_default_action_never_sends_to_wrong_foreground(self):
+        for focus_result in (False, True):
+            with self.subTest(focus_result=focus_result), \
+                    mock.patch.object(popup_guard, "_bring_to_front", return_value=focus_result), \
+                    mock.patch.object(popup_guard, "_user32") as user32:
+                user32.GetForegroundWindow.return_value = 999
+                self.assertFalse(popup_guard.send_default_action(101))
+                user32.keybd_event.assert_not_called()
+
     def test_enumeration_smoke_on_current_platform(self):
         rows = popup_guard.list_top_windows()
         self.assertIsInstance(rows, list)

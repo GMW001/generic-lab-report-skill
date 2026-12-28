@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
 import shutil
 import json
+import os
 import subprocess
 import sys
 import unittest
@@ -109,7 +110,7 @@ class ParameterReportTests(unittest.TestCase):
         r = subprocess.run([sys.executable, str(ROOT / "core" / "cli.py"),
                             "params-report", "--draft", str(path)],
                            capture_output=True, text=True, encoding="utf-8",
-                           errors="replace")
+                           env=dict(os.environ, PYTHONIOENCODING="gbk", PYTHONUTF8="0"))
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertIn("本次使用：", r.stdout)
         self.assertIn("字体：", r.stdout)

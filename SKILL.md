@@ -1,42 +1,72 @@
 ---
 name: lab-report-skill
-description: 通用实验报告生成助手（通用实验报告生成 Skill / Generic Lab Report Skill；仓库 generic-lab-report-skill）。第一次使用时学习用户上传的 Word 模板、可填部分、字体行距、截图/流程图选项和少量正式表达偏好；保存到本地档案，后续同一模板直接复用。支持任意课程的实验报告或课程设计，不限于数据结构。当用户要求写实验报告、课程设计报告，或上传新的报告模板时使用；数据结构实验 1–4 的旧版专用领域包见 https://github.com/GMW001/pdsu-lab-report 。这是 v0.41.0 开发版（新增 screenshot-memory 截图记忆 / 首次完整报告确认门 / 通用弹窗看门狗）：模板解析（含嵌套表格/文本框/内容控件/页眉页脚）、默认设置、字体/字号/行间距首次确认、草稿/确认/设置与部分编辑、样品预览与修订确认、保存档案、档案修改/生命周期/历史回滚、后续使用回显（每次回复强制可读参数回显：宋体/小四/固定值20磅式字体行距、档案版本与填充范围）与样式变更检测、填充计划、通用 DOCX 填充器与字体行距/Word 自动编号应用、按小标题分层填充（write_mode=sections，自动清除空白占位段）、结构提示（subheadings/blank run/模板自带内容候选）、append 与只读默认拦截、图形槽 figure_policy（实验结果等按题号+截图形态、禁止长描述文字）、ide_plus_gui GUI 实拍模式、通用完成门禁（占位句/连续空白段/sections 布局/截图与流程图必须真实嵌入；completion-check --evidence 校验 raw/composite/媒体 SHA/源码绑定）、内容级审计、渲染后验证、接入渲染的范围感知 deai、流程图渲染/嵌入与资产计划、Windows 截屏、Agent 可自适配的截图配方/截图方式选择（默认同软件运行截图：在编程软件内 Run 后截同一窗口；支持 type_text 喂 stdin；并排截图默认等高适配）/统一截图流程、PNG 嵌入与题注、Code::Blocks 自动截图适配和一键 generate 管线已实现，并用化学实验报告模板做了非数据结构端到端验证；PyCharm 2026.2.1 已完成实机验收；v0.36.0 已将 GUI 实拍采集器 ide-run-capture 作为内置 integrations/ide-run-capture 子 skill 随包分发；v0.37.0 进一步内置 gui-workflow 单命令编排、AttachThreadInput 聚焦、权限链预检与结构化 next_actions；v0.38.0 将 IDE 接入改为通用 profile（PyCharm 仅已验证 profile，VS Code 等换 profile 即可）；v0.40.0 把 GUI 截图改为自动单帧重叠（自动 z-order 重排/遮挡处理/重叠校验，拒绝横向拼接），完整领域适配仍在开发中。
-version: "0.42.0"
+description: 通用 Word 实验报告生成助手。学习用户模板和 golden 样本，确认可填范围和版式，按实验任务生成报告并验证正文、源码与真实截图/流程图；后续复用已确认档案。
+version: "0.43.0"
 license: MIT
 ---
 
-# 通用实验报告生成助手（v0.41.0 开发版）
+# 通用实验报告生成助手（v0.43.0）
 
-完整设计以 `docs/通用实验报告Skill设计方案.md` 为准。该文件记录首次学习、默认优先、低置信度确认、部分填充、文字换行、代码边框、学术风格、开放章节、去 AI 痕迹和实现路线。
+从 Skill 根目录运行以下命令，输出文件写入本次任务工作区。示例名和 part id 必须替换为实际值。先取得用户的 `.docx` 模板、题目、golden 样本（如有）、已有源码和运行条件；没有模板就请用户提供或选择一份实际的模板，不猜造学校格式。CLI 的管道输出和 JSON 文件用 UTF-8。没有真实运行证据，不能把运行结果或异常写成事实。
 
-## 开始前
+## 入口：先查可复用档案
 
-1. 识别课程、报告类型与实验/报告题目。
-2. 在用户数据目录的 `profiles/index.json` 查档案（以课程、报告类型、模板结构指纹匹配）：
+```powershell
+python core/cli.py use "template.docx" --course "课程名" --report-type "实验报告" --out use.json
+```
 
-   ```bash
-   python core/cli.py lookup <模板.docx> --course <课程> --report-type <报告类型>
-   ```
+读 `use.json`：`matched` → [档案复用](#后续生成)；`no_profile` → 首次学习；`ambiguous` → 用户选档案，再带 `--profile-id` 执行；`style_changed`、`profile_missing` 或 `profile_mismatch` → 先解决冲突，不盲目套旧档案。读取已匹配计划的 `usage_line` 和 `parameter_report` 回显参数；新模板创建草稿后用 `params-report --draft`。
 
-   有匹配档案时直接加载；回复开头必须放 `use` 返回的 `parameter_report` 参数回显块（见下方“每次回复的强制参数回显”）。
-3. 无匹配档案 → 进入首次学习模式；只在这个阶段询问，且尽量少问。
+## 新模板：从确认范围到交付
 
-## 截图适配器记忆与首次完整报告（v0.41 新模板首次学习必读）
+**1. 生成草稿并记录用户决定。** 显示 `summary_lines`、`format_description` 和 `pending_confirmations`；集中询问影响成品的待确认项。用实际问题 id 逐条记录，省略 `--value` 表示用户接受该题推荐。新模板不能用样品预览代替完整报告确认。
 
-> 完整命令、字段、验收与限制见 `docs/screenshot_memory_workflow.md`。本节是新模板首次学习的**主流程**；
-> 旧的 `sample → approve-sample → accept` 仅保留兼容，**不能用 `sample` / `sample_preview.docx` 代替首次完整报告确认**。
-> 截图由“软件 × 截图场景”的适配器完成；常规运行不允许 Agent 用 CUA / 虚拟桌面逐步定位窗口。
+```powershell
+python core/cli.py draft "template.docx" --course "课程名" --report-type "实验报告" --first-learning --out draft.json
+python core/cli.py answer draft.json --id q1 --value "沿用模板"
+python core/cli.py part-list draft.json
+python core/cli.py params-report --draft draft.json
+```
 
-新模板首次学习必须按以下顺序：
+填充范围按用户确认的 `display_no` 或标题；正文内容用 `part_id` 作为键。如果只是答复结构题、或字体回答返回 `setting_applied=false`，再用 `part-set` / `set-setting` 应用决定。按 golden 样本保留标题、实际小节和编号；模板自带且不改写的部分设为只读（`part-set draft.json --id ... --fillable false`）。标题后填内容用 `after_first`；多个现有小标题用 `sections`。不要默认用 `append` 或覆盖标题。
 
-1. **draft 带 `--first-learning`**：`python core/cli.py draft <模板.docx> --course <课程> --report-type 实验报告 --first-learning --out draft.json`。不加 `--ids` 时会同时生成“自动候选部分”和 `fill_scope`（填哪些/不填哪些）确认题；输出含 `format_description` 与 `pending_confirmations`。
-2. **格式描述 → 用户确认**：把 `format_description`（字体/字号/行距）展示给用户，用 `answer --id <qid>` 记录确认；自定义字体按旧流程 `set-setting --key typography ...` 写入。
-3. **填充范围**：回答 `target=fill_scope` 的问题（可答“只填第 1、2 部分”或“不填第 3 部分，其余都填”）；未选部分保持模板原样，档案保存 `part_ids` 与 `not_filled_part_ids`。
-4. **截图需求**：对每个选中的截图 part/slot 写需求 JSON（software_id/scene/layout/params），执行 `screenshot-requirements --draft draft.json --spec requirements.json`。系统按软件+场景匹配内置/共享/本机记忆，输出记忆卡（来源、版本、状态、验证日期、样张、需复验警告）与 `pending_questions`。
-5. **用户选记忆**：把记忆卡展示给用户；用 `screenshot-memory-decide --decision reuse|adapt|new [--adapter-id ...]` 记录。`adapt/new` 的 candidate 用 `screenshot-memory-register`（或 `--base` 派生）登记、`screenshot-memory-bind` 绑定。**没有匹配时自动进入 new，不出现空的“是否沿用”**；`stale/ported` 不能直接沿用，必须先 `screenshot-memory-revalidate` 或重新适配。
-6. **首次完整报告**：先检查 `part-list` 的 `write_mode`：有“小标题 + 空白/正文”的选中部分先 `part-set --id <id> --write-mode after_first`（多小标题用 `sections`），否则 `first-report-run` 会返回 `heading_would_be_replaced`（保护模板章节标题，避免报告缺标题）。准备只包含选中部分的完整 `content.json`（图形型 part 为题号列表如 `["1."]`），执行 `first-report-run --draft draft.json --content content.json --out 实验报告-完整.docx`。它会真实运行绑定的适配器 → 现有 `bundle_evidence` → `generate_report` → `embed_figures` → `verify_render(..., evidence=...)`，返回 `pending_confirmation`、真实报告 SHA、证据与耗时；失败不交付。**此时尚不能 `accept/finalize`。**
-7. **用户看真实完整报告并明确确认**：向用户展示实际 `.docx` 和关键页面；确认则 `first-report-confirm --draft draft.json --report 实验报告-完整.docx --confirmed-by "<用户>"`；不满意则 `first-report-reject --draft draft.json --feedback "<意见>"`，修正后重新 `first-report-run`。确认后才会把本次新/修改的 candidate 升级为 `verified`，并输出 `shared_publish_prompt`（是否写入共享库，默认不发布）。
-8. **完成与复用**：`accept draft.json` → `finalize draft.json`（首次完整报告已确认时无需 sample；未确认会被拒绝）。模板档案写入 `screenshot_bindings.json` 与 `first_run_confirmation.json`；同模板后续直接复用，不再重复问。新模板命中同软件+场景时仍展示记忆卡请用户选择。
+**2. 写完整内容和资产。** `content.json` 只含选中部分，例如 `{"part_001":["1. 第一条","2. 第二条"],"part_002":{"现有小标题":["正文"]},"part_003":["1."]}`。普通部分用文本或字符串数组，`sections` 以精确锚点为键，`figure_slots` 只用题号/短图注。代码部分按模板放真实源文件内容；按 golden 给每个编号条目独立成段。不用占位文字代替资产。若 golden 是题号与实拍对应，例：
+
+```powershell
+python core/cli.py part-set draft.json --id part_003 --write-mode after_first --figure-labels "1." --figure-layout ide_plus_gui --source-part-ids part_004
+```
+
+GUI 用 `ide_plus_gui`（单帧重叠），控制台可用 `single_window`，`screenshot_mode` 必须与图形政策一致。`--source-part-ids` 仅在相应部分确实保存本次运行源代码时使用。启用流程图时，按真实算法写规范，例如 `{"nodes":[{"id":"s","text":"开始","shape":"terminal"},{"id":"e","text":"结束","shape":"terminal"}],"edges":[{"from":"s","to":"e"}]}`（仅结构示例），运行 `python core/cli.py flowchart-check flow.json`。把流程图交给第 4 步的 `--flowchart`，目标须为模板已选的流程图/算法设计表格单元格。若当前模板结构不支持自动嵌入，不要降级门禁；让用户选可支持的位置。只有用户确认本次不需要某资产，才把对应设置设为 `off`。
+
+**3. 需要截图时登记需求和绑定。** 每个题号一条记录：`{"requirements":[{"part_id":"part_003","slot":"1.","software_id":"实际软件标识","scene":"实际场景标识","layout":"ide_plus_gui","params":{}}]}`。展示候选记忆、样张和限制，由用户决定。没有候选自动进入 `new`；`ported/stale` 不能直接沿用。
+
+```powershell
+python core/cli.py screenshot-requirements --draft draft.json --spec requirements.json
+python core/cli.py screenshot-memory-decide --draft draft.json --requirement-id sr_001 --decision reuse --adapter-id ID
+```
+
+`adapt/new` 时，先产出实际 candidate 再绑定。描述符最少包含 `adapter_id,adapter_kind,software_id,scene,layout,version`；脚本适配器用 `adapter_kind=script` 和可解析的 `entry`，接收 `--request` JSON、`--out-dir`，输出契约规定的 `result.json` 和真实证据。已有适配器按其描述符及 README 提供参数；新适配器按 `docs/specs/screenshot-memory.md` 和 `adapters/README.md` 开发，不能假定任意应用已适配。若当前环境无法采集，报告阻塞及所需动作，不伪造或交付半成品。
+
+```powershell
+python core/cli.py screenshot-memory-register --file candidate.json
+python core/cli.py screenshot-memory-bind --draft draft.json --requirement-id sr_001 --adapter-id ID --version VERSION
+```
+
+`adapt` 可用 `screenshot-memory-register --base 旧ID --new-adapter-id 新ID --version VERSION`（可选 `--file` 覆盖配置）。上下文 JSON 填**本次**适配器需要的项目路径、入口、源码与输入/交互，例如 `{"project_dir":"实际项目目录","entry_file":"main.py","source_files":["main.py"],"by_requirement":{"sr_001":{"input_text":"3+5"}}}`。同名字段按全局 context、该需求的局部 context 顺序覆盖草稿需求参数；多个题目分别传 `by_requirement`。无需截图时跳过此步，且不传截图 context。
+
+**4. 生成并检查。** 以下示例同时启用了截图和流程图；不需要某资产时省去对应参数；多个流程图目标可重复传 `--flowchart`。该命令运行适配器、嵌入资产并执行严格验证。仅在 exit 0、`ok=true`、`status=pending_confirmation` 时，展示真实 DOCX 和关键页给用户审阅。失败查看 `error_code`、`next_actions`、`verification`；不要交付失败的 DOCX。截图或版式需要实机/人工复核时如实说明。
+
+```powershell
+python core/cli.py first-report-run --draft draft.json --content content.json --out report.docx --context context.json --flowchart part_002=flow.json
+```
+
+**5. 用户明确确认后再建档。** 不满意就记录 `first-report-reject --draft draft.json --feedback "实际意见"`，修正、重跑并再次展示；修改设置、填充部分或截图绑定会使已生成的确认记录失效。不要替用户确认，不默认发布记忆。
+
+```powershell
+python core/cli.py first-report-confirm --draft draft.json --report report.docx --confirmed-by "用户名称"
+python core/cli.py accept draft.json
+python core/cli.py finalize draft.json
+```
 
 截图状态与边界：
 
@@ -47,7 +77,7 @@ license: MIT
 - 非 IDE 软件（Excel/浏览器）本轮不做；不承诺未经适配的任意软件。
 - 不设固定分钟 SLA；记录 `timings`，避免无谓 CUA 定位与返工。真实 PyCharm 首次冷启动可能 2–3 分钟（隔离 profile/索引），后续复用需实测。
 - **弹窗阻塞（通用，不针对单一应用）**：适配器 runner 带弹窗看门狗；任意目标应用/新出现的 native modal 弹窗都会被识别。有标题阻塞弹窗约 4.5s、无标题启动/进度弹窗约 20s 后，**先做一次通用「默认动作」**：把弹窗置前按 Enter（= 弹窗自己的默认按钮，如「Open Project」的 This Window、确认框的「确定」），等价于用户按回车；不看应用名/不按窗口类分支，弹窗消失就继续跑（记 `auto_answered` warning）；仍不消失才中止。凭据/付款/许可类（password、sign in、登录、license、激活、支付…）不代答，返回 `error_code=popup_blocking` → 请用户处理；关闭后重跑 `first-report-run` 或 `screenshot-memory-revalidate`。无害提示（Tip of the Day/Release Notes）自动关闭并记 warning。详见 `docs/screenshot_memory_workflow.md` §6。
-- **任意应用弹窗通用入口**：在任何阶段（包括不是适配器 runner 的操作）发现弹窗卡住时，先 `python core/cli.py popup-scan` 获取弹窗标题/进程/kind/hwnd；无害提示可 `popup-dismiss --hwnd <id>`；`user_required` 里除凭据/付款/许可类外，适配器运行期间的阻塞弹窗会由看门狗以**通用默认动作**自动应答（不看应用名）。仍 `popup_blocking` 才请用户处理。不要反复用 CUA 点击。
+- **任意应用弹窗通用入口**：在任何阶段（包括不是适配器 runner 的操作）发现弹窗卡住时，先 `python core/cli.py popup-scan` 获取弹窗标题/进程/kind/hwnd；无害提示可 `popup-dismiss --hwnd <id>`；`user_required` 里除凭据/付款/许可类外，适配器运行期间的阻塞弹窗会由看门狗以**通用默认动作**自动应答（不看应用名）。独立 CLI 的 `auto_answerable` 只是看门狗策略提示，不会发送按键；仍 `popup_blocking` 才请用户处理。不要反复用 CUA 点击。
 
 ## 每次回复的强制参数回显（含演示/实拍）
 
@@ -85,12 +115,12 @@ license: MIT
 - 把“档案默认参数”和“本次临时参数（`--only`、临时截图 recipe 等）”分开写。临时项必须标注 **“仅本次，未写入档案”**；不要把实拍/演示 recipe 写进档案，也不要把临时参数混成档案默认。
 - 档案/草稿参数变化后重新生成 `params-report`，不要复述上一次的旧表。
 
-## 首次学习模式
+## 草稿编辑与旧版样品兼容
 
-> **新模板首次学习请以“截图适配器记忆与首次完整报告（v0.41）”为主流程**；以下 `sample → approve-sample`
+> **新模板首次学习请以“新模板：从确认范围到交付”为主流程**；以下 `sample → approve-sample`
 > 是旧稿兼容/中间预览路径，不能替代首次完整报告的用户确认（`first-report-confirm`）。
 
-1. 请用户上传 `.docx` 模板（没有模板时说明可用默认方案，不阻断）。
+1. 请用户上传 `.docx` 模板（先选择实际模板，不凭空生成学校格式）。
 2. 使用核心 CLI 读取模板并选候选区域，生成草稿：
 
    ```bash
@@ -163,14 +193,14 @@ license: MIT
 
 ## 后续生成
 
-- 后续使用先运行：
+入口命令生成的 `use.json` 必须为 `matched`。按 `fill_plan.part_ids` 和 `contract.parts` 准备新内容；需要只写部分时，在 `use` 加 `--only "只填第 4、6 部分"` 重新输出计划。只回显当次范围，不写回档案。已有截图绑定会重跑所选部分，必须提供新 `--context`，不会把档案里的项目路径、源码或输入当成当次参数。若新题目的软件、场景或题号与旧档案不同，应先调整档案的确认范围/绑定，不能假借旧证据。旧档案没有截图绑定时走本节后面的手工资产流程，或重新学习模板补齐绑定。
 
-  ```bash
-  python core/cli.py use <模板.docx> --course <课程> --report-type <报告类型> \
-    --only "只填第 4、6 部分"
-  ```
+```powershell
+python core/cli.py first-report-run --use-plan use.json --content content.json --out report.docx --context context.json --flowchart part_002=flow.json
+```
 
-  回复开头用返回的 `usage_line` 作首行，并紧接 `parameter_report`（或 `params-report --profile <id>` 的文本块）作为参数回显；不要漏掉字体/字号/行距的可读说明。`status=no_profile` 时进入首次学习；`status=ambiguous` 时列出候选的 id/课程/版本让用户选，然后用 `use ... --profile-id <id>` 明确选择；`status=profile_missing` / `profile_mismatch` 说明指定档案不存在或模板结构不匹配；`status=style_changed` 表示模板的字体/字号/行距/页面设置等样式已变化，不能直接沿用旧档案，要告知用户并重新学习/确认；只有 `status=matched` 才继续。只填部分时使用 `fill_plan.part_ids` 作为本次生成范围。`--only` 只对本次生效。
+省去本次不需要的资产参数。仅 exit 0、`ok=true`、`status=passed` 才交付；附最终报告与必要验证/证据路径。这里不运行 `confirm/accept/finalize`，不会修改模板档案。以下保留档案维护与低层命令供异常处理和旧流程使用。
+
 - 用户说“以后默认只填第 4、6 部分”时运行：
 
   ```bash

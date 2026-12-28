@@ -1,3 +1,3 @@
-"""Generic lab-report skill core (v0.41.0 screenshot-memory dev)."""
+"""Generic lab-report skill core."""
 
-__version__ = "0.41.0"
+__version__ = "0.43.0"

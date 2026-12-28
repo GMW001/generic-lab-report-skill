@@ -161,8 +161,17 @@ def _fill_scope_display(draft, ids):
     return "只填 " + "、".join(by_id[pid].get("label", pid) for pid in ids if pid in by_id)
 
 
-def _invalidate_sample(draft, reason):
-    """Mark a pending/approved sample stale after settings or parts changed."""
+def _invalidate_first_report(draft, reason):
+    """Keep old evidence, but invalidate its confirmation after a change."""
+    report = draft.get("first_report")
+    if report and report.get("status") in ("pending_confirmation", "confirmed"):
+        report.update(status="stale", stale_at=_now(), stale_reason=reason)
+        draft["accepted_at"] = None
+        draft["status"] = "draft"
+
+
+def _invalidate_previews(draft, reason):
+    _invalidate_first_report(draft, reason)
     sample = draft.get("sample")
     if sample and sample.get("status") in ("pending", "approved"):
         sample["status"] = "stale"
@@ -352,7 +361,7 @@ def set_setting(draft, key, value, display=None, note=None):
             "old_display": old_display, "new_display": new_display,
             "note": note,
         })
-        _invalidate_sample(draft, "setting:%s" % key)
+        _invalidate_previews(draft, "setting:%s" % key)
     draft["summary_lines"] = build_summary_lines(draft)
     return new_entry
 
@@ -536,7 +545,7 @@ def set_part(draft, part_id, **changes):
         "at": _now(), "part_id": part_id, "old": old, "new": copy.deepcopy(target),
     })
     _reconcile_fill_scope_with_parts(draft)
-    _invalidate_sample(draft, "part:%s" % part_id)
+    _invalidate_previews(draft, "part:%s" % part_id)
     draft["summary_lines"] = build_summary_lines(draft)
     return target
 
@@ -595,7 +604,7 @@ def add_part(draft, region_id, label=None, display_no=None, fillable=True,
         "at": _now(), "part_id": pid, "old": None, "new": copy.deepcopy(part),
     })
     _reconcile_fill_scope_with_parts(draft)
-    _invalidate_sample(draft, "part_added:%s" % pid)
+    _invalidate_previews(draft, "part_added:%s" % pid)
     draft["summary_lines"] = build_summary_lines(draft)
     return part
 
@@ -609,7 +618,7 @@ def remove_part(draft, part_id):
         "at": _now(), "part_id": part_id, "old": copy.deepcopy(target), "new": None,
     })
     _reconcile_fill_scope_with_parts(draft)
-    _invalidate_sample(draft, "part_removed:%s" % part_id)
+    _invalidate_previews(draft, "part_removed:%s" % part_id)
     draft["summary_lines"] = build_summary_lines(draft)
     return target
 
@@ -824,6 +833,7 @@ def add_screenshot_requirement(draft, part_id, slot, software_id, scene,
         "decision_note": None,
     }
     draft.setdefault("screenshot_requirements", []).append(requirement)
+    _invalidate_first_report(draft, "screenshot_requirement_added")
     return requirement
 
 
@@ -1002,6 +1012,7 @@ def decide_screenshot_memory(draft, requirement_id, decision, adapter_id=None,
         req["base_adapter_id"] = None
         req["selected_memory"] = None
         req["status"] = "needs_adaptation"
+    _invalidate_first_report(draft, "screenshot_memory_decision:%s" % requirement_id)
     req["memory_decision"] = decision
     req["decision_source"] = "user"
     req["decided_at"] = _now()
@@ -1094,6 +1105,7 @@ def bind_adapted_adapter(draft, requirement_id, adapter_id, adapter_version=None
                              % (key, entry.get(key), req.get(req_key)))
     req["adapter_id"] = entry.get("adapter_id")
     req["adapter_version"] = entry.get("version")
+    _invalidate_first_report(draft, "screenshot_memory_binding:%s" % requirement_id)
     req["status"] = "candidate_bound"
     req["bound_at"] = _now()
     req["selected_memory"] = memory_card(entry)
@@ -1388,6 +1400,8 @@ def accept_draft(draft, use_recommendations=False):
     accepted = copy.deepcopy(draft)
     if pending:
         accept_all_recommendations(accepted)
+        if _first_run_gate_required(accepted) and not _first_run_gate_confirmed(accepted):
+            raise ValueError("采纳推荐后首次完整报告确认已失效；请重新生成并确认")
         if (not _first_run_gate_confirmed(accepted)
                 and (accepted.get("sample") or {}).get("status") != "approved"):
             raise ValueError("采纳推荐后设置发生变化，原样品已失效；请重新提交并确认新样品后再 accept")

@@ -2,6 +2,7 @@
 """Adapter lifecycle: candidate -> verified, adapt copies, version pinning (ticket 06)."""
 import json
 import shutil
+import subprocess
 import sys
 import unittest
 from pathlib import Path
@@ -105,6 +106,19 @@ class AdapterLifecycleUnitTests(unittest.TestCase):
         self.assertNotEqual((self.local / "index.json").read_bytes(), before)
         self.assertEqual(len([r for r in rows if r["adapter_id"] == "fixture.base"]), 1)
         self.assertEqual(len([r for r in rows if r["adapter_id"] == candidate["adapter_id"]]), 1)
+
+    def test_cli_derives_candidate_without_file(self):
+        run = subprocess.run(
+            [sys.executable, str(ROOT / "core" / "cli.py"),
+             "screenshot-memory-register", "--base", "fixture.base",
+             "--new-adapter-id", "fixture.derived", "--version", "1.1.0",
+             "--memory-root", str(self.local)],
+            capture_output=True, text=True, encoding="utf-8")
+        self.assertEqual(run.returncode, 0, run.stderr or run.stdout)
+        entry = json.loads(run.stdout)["entry"]
+        self.assertEqual(entry["adapter_id"], "fixture.derived")
+        self.assertEqual(entry["status"], "candidate")
+        self.assertEqual(find_adapter("fixture.base", roots=self.roots)["status"], "verified")
 
     def test_duplicate_candidate_collision_is_refused(self):
         derive_candidate("fixture.base", new_adapter_id="fixture.adapt",

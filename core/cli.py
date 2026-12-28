@@ -471,7 +471,7 @@ def main(argv=None):
 
     p = sub.add_parser("screenshot-memory-register",
                        help="登记新的候选适配器到本地记忆（adapt/new 首次适配用）")
-    p.add_argument("--file", required=True, help="候选适配器描述符/记忆条目 JSON")
+    p.add_argument("--file", help="候选适配器 JSON；与 --base 一起用时为覆盖字段")
     p.add_argument("--base", help="基于已有适配器派生新候选（adapt）；给出 base adapter_id")
     p.add_argument("--new-adapter-id", help="派生的新 adapter_id（省略自动生成）")
     p.add_argument("--version", help="候选版本；省略沿用 base/文件中的版本")
@@ -526,10 +526,14 @@ def main(argv=None):
                    help="显式信任导出包中带验证记录的 verified 条目（默认降为 candidate）")
 
     p = sub.add_parser("first-report-run",
-                       help="按选中部分生成首次完整报告，沉淀证据并跑 verify/completion 门（ticket 05）")
-    p.add_argument("--draft", required=True)
+                       help="按首次学习草稿或已匹配档案计划生成完整报告并验证")
+    source = p.add_mutually_exclusive_group(required=True)
+    source.add_argument("--draft", help="首次学习草稿")
+    source.add_argument("--use-plan", help="use --out 写出的 matched 计划；生成报告但不修改档案")
     p.add_argument("--content", required=True, help="本次完整内容 JSON（只含用户选中的填充部分）")
     p.add_argument("--out", required=True, help="完整报告 docx 输出路径")
+    p.add_argument("--flowchart", action="append", default=[],
+                   help="嵌入已选部分的流程图：part_id=spec.json（可重复）")
     p.add_argument("--evidence-dir", help="可选：证据根目录（默认 <out 所在目录>/evidence）")
     p.add_argument("--context", help="本次运行上下文 JSON（项目/源码/输入等，可合并 requirement.params）")
     p.add_argument("--memory-root", action="append", default=[])
@@ -562,7 +566,7 @@ def main(argv=None):
     p = sub.add_parser("popup-scan",
                        help="扫描当前桌面阻塞弹窗（任意应用；通用，不针对单一软件）")
     p = sub.add_parser("popup-dismiss",
-                       help="仅关闭无害信息弹窗；Trust/登录/许可/权限等需用户处理的弹窗会被拒绝")
+                       help="仅关闭无害信息弹窗，不会对其他弹窗发送默认动作")
     p.add_argument("--hwnd", type=int, required=True)
 
     p = sub.add_parser("screenshot-mode-question", help="screenshot 开启但截图方式未选时，给草稿添加确认题")
@@ -1115,7 +1119,9 @@ def main(argv=None):
                          ensure_ascii=False, indent=2))
         return 0
     elif args.command == "screenshot-memory-register":
-        payload = _read_json(args.file)
+        if not args.file and not args.base:
+            ap.error("screenshot-memory-register 需要 --file 或 --base")
+        payload = _read_json(args.file) if args.file else {}
         roots = _memory_roots_arg(args.memory_root)
         root = None
         if roots:
@@ -1251,23 +1257,56 @@ def main(argv=None):
         print(json.dumps(result, ensure_ascii=False, indent=2))
         return 0 if result.get("ok") else 2
     elif args.command == "first-report-run":
-        draft = load_draft(args.draft)
+        if args.use_plan:
+            plan = _read_json(args.use_plan)
+            if plan.get("status") != "matched":
+                ap.error("--use-plan 需要 use 返回 status=matched 的计划")
+            draft = {
+                "template": {"path": plan["template_path"]},
+                "contract": plan["contract"],
+                "settings": copy.deepcopy(plan["settings"]),
+                "screenshot_requirements": (plan.get("screenshot_bindings") or {}).get("requirements", []),
+            }
+            draft["settings"]["fill_scope"] = {"value": plan["fill_plan"]["part_ids"]}
+        else:
+            draft = load_draft(args.draft)
         content = _read_json(args.content)
         roots = _memory_roots_arg(args.memory_root)
         context = _read_json(args.context) if args.context else {}
+        if args.use_plan:
+            selected = set(plan["fill_plan"]["part_ids"])
+            if (any(item.get("part_id") in selected for item in draft["screenshot_requirements"])
+                    and not context):
+                ap.error("复用截图绑定必须用 --context 提供本次项目、源码和运行参数")
+            # Drop historical source/input/project values, but retain omitted
+            # requirements so the partial-run gate can identify their scope.
+            draft["screenshot_requirements"] = [
+                {**item, "params": {}} for item in draft["screenshot_requirements"]
+            ]
         overrides = {}
         for item in args.adapter_override:
             if "=" not in item:
                 ap.error("--adapter-override 需要 requirement_id=adapter.json：%s" % item)
             rid, path = item.split("=", 1)
             overrides[rid.strip()] = _read_json(path.strip())
+        flowcharts = {}
+        for item in args.flowchart:
+            part_id, sep, path = item.partition("=")
+            part_id, path = part_id.strip(), path.strip()
+            if not sep or not part_id or not path or part_id in flowcharts:
+                ap.error("--flowchart 需要唯一的 part_id=spec.json")
+            flowcharts[part_id] = path
         result = run_first_complete_report(
             draft, content, args.out, evidence_dir=args.evidence_dir,
             memory_roots=roots, context=context,
             adapter_overrides=overrides or None, require_review=True,
-            adapter_timeout_s=args.adapter_timeout_s)
-        if result.get("ok") and not args.no_save:
-            save_draft(draft, args.draft)
+            adapter_timeout_s=args.adapter_timeout_s, flowcharts=flowcharts)
+        if result.get("ok"):
+            if args.use_plan:
+                result.pop("first_report", None)
+                result["status"] = "passed"
+            elif not args.no_save:
+                save_draft(draft, args.draft)
         print(json.dumps(result, ensure_ascii=False, indent=2))
         return 0 if result.get("ok") else 2
     elif args.command == "first-report-confirm":
@@ -1312,8 +1351,8 @@ def main(argv=None):
                           "popups": popups,
                           "next_actions": ([
                               {"action": "show_popup_to_user",
-                               "hint": "请用户关闭或处理弹窗（Trust/登录/许可/权限等只能用户处理）；"
-                                       "不要用 CUA 反复点弹窗。无害信息弹窗可用 popup-dismiss。"}
+                               "hint": "仅扫描，不代答；独立操作中请用户处理阻塞弹窗。"
+                                       "无害信息弹窗可用 popup-dismiss；适配器运行内由看门狗按策略处理。"}
                           ] if popups else [])},
                          ensure_ascii=False, indent=2))
         return 0 if not popups else 2
@@ -1328,7 +1367,7 @@ def main(argv=None):
         if match.get("kind") != "benign":
             print(json.dumps({
                 "ok": False, "error_code": "user_action_required",
-                "error": "该弹窗不是无害信息弹窗（%s），必须由用户本人处理；不自动关闭/不代答"
+                "error": "该弹窗不是无害信息弹窗（%s）；popup-dismiss 不会关闭或代答"
                          % match.get("reason"),
                 "popup": match,
                 "next_actions": [{"action": "ask_user_close_popup",
@@ -1407,4 +1446,7 @@ def main(argv=None):
 
 
 if __name__ == "__main__":
+    # Commands are consumed by other Agents through redirected pipes.
+    sys.stdout.reconfigure(encoding="utf-8")
+    sys.stderr.reconfigure(encoding="utf-8", errors="backslashreplace")
     raise SystemExit(main())

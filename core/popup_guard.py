@@ -212,6 +212,10 @@ def scan_current():
         global_fallback=True, baseline_hwnds=None)
     for item in found:
         item["scope"] = "global"
+        answerable, reason = is_auto_answerable(item, dialog_texts(item["hwnd"]))
+        item["auto_answerable"] = item["kind"] != "benign" and answerable
+        if item["kind"] != "benign":
+            item["auto_answer_reason"] = reason
     return found
 
 
@@ -386,6 +390,7 @@ if IS_WINDOWS:
 
     def _bring_to_front(hwnd):
         hwnd = int(hwnd)
+        attached = set()
         try:
             if _user32.IsIconic(hwnd):
                 _user32.ShowWindow(hwnd, 9)  # SW_RESTORE
@@ -398,23 +403,25 @@ if IS_WINDOWS:
                 if not w:
                     continue
                 wtid = _user32.GetWindowThreadProcessId(w, None)
-                if wtid and wtid != tid:
-                    try:
-                        _user32.AttachThreadInput(tid, wtid, True)
-                    except Exception:
-                        pass
+                if wtid and wtid != tid and wtid not in attached:
+                    if _user32.AttachThreadInput(tid, wtid, True):
+                        attached.add(wtid)
             _user32.BringWindowToTop(hwnd)
             _user32.SetForegroundWindow(hwnd)
             time.sleep(0.2)
-            return _user32.GetForegroundWindow() == hwnd
         except Exception:
             return False
+        finally:
+            for wtid in attached:
+                _user32.AttachThreadInput(tid, wtid, False)
+        return _user32.GetForegroundWindow() == hwnd
 
     def send_default_action(hwnd, key="enter"):
-        """Press the dialog's default action (Enter) or Escape. App-agnostic."""
+        """Press the default action only when the target has keyboard focus."""
         vk = 0x0D if key == "enter" else 0x1B
         try:
-            _bring_to_front(hwnd)
+            if not _bring_to_front(hwnd) or _user32.GetForegroundWindow() != int(hwnd):
+                return False
             _user32.keybd_event(vk, 0, 0, 0)
             time.sleep(0.03)
             _user32.keybd_event(vk, 0, 2, 0)
