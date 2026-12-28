@@ -121,11 +121,13 @@ def main(argv=None):
                 if rp and rp.is_file() and rp.resolve() == comp.resolve():
                     comp_rec = rec
                     break
-            raw_ide = _pick("ide", sf.get("raw_ide"))
-            raw_app = _pick("app", sf.get("raw_app"))
-            review = dict(sf.get("visual_review") or run.get("visual_review") or {})
             layout = sf.get("layout") or run.get("layout") or (
                 "ide_plus_gui" if run.get("kind") == "gui" else "single_window")
+            raw_ide = _pick("ide", sf.get("raw_ide"))
+            raw_app = (_pick("app", sf.get("raw_app"))
+                       if layout != "single_window" or sf.get("raw_app") or by_role.get("app")
+                       else None)
+            review = dict(sf.get("visual_review") or run.get("visual_review") or {})
             if comp_rec.get("single_frame") and comp_rec.get("overlap_confirmed"):
                 review.setdefault("overlap_confirmed", True)
             interactions = sf.get("interactions")
@@ -148,16 +150,17 @@ def main(argv=None):
                 "overlap_confirmed": bool(comp_rec.get("overlap_confirmed")),
                 "overlap": comp_rec.get("overlap"),
                 "raw_ide": _file_entry(raw_ide, out.parent),
-                "raw_app": _file_entry(raw_app, out.parent),
+                "raw_app": _file_entry(raw_app, out.parent) if raw_app else None,
                 "exit_code": exit_code,
                 "exit_code_observed": observed,
                 "interactions": interactions,
                 "visual_review": review,
             }
-            if not review.get("reviewed") or not review.get("code_visible") \
-                    or not review.get("gui_visible") \
+            if (layout != "single_window" or run.get("kind") == "gui") and (
+                    not review.get("reviewed") or not review.get("code_visible")
+                    or not review.get("gui_visible")
                     or (layout == "ide_plus_gui"
-                        and review.get("overlap_confirmed") is not True):
+                        and review.get("overlap_confirmed") is not True)):
                 if not args.allow_unreviewed:
                     errors.append("figures[%d] visual_review 未确认（需看真实截图后填写；"
                                   "ide_plus_gui 还需 overlap_confirmed 单帧重叠自动校验）" % i)
@@ -189,10 +192,11 @@ def main(argv=None):
             print(json.dumps({"ok": False, "errors": errors}, ensure_ascii=False,
                              indent=2), file=sys.stderr)
             return 2
+        layouts = {fig["layout"] for fig in figures}
         index = {
-            "schema_version": 2, "kind": "gui",
-            "run_id": spec.get("run_id") or (run_ids[0] if run_ids else None),
-            "layout": "ide_plus_gui",
+            "schema_version": 2, "kind": "gui" if layouts != {"single_window"} else "console",
+            "run_id": spec.get("run_id") or (run_ids[0] if len(set(run_ids)) == 1 else None),
+            "layout": next(iter(layouts)) if len(layouts) == 1 else "mixed",
             "source_files": source_files,
             "figures": figures,
             "cleanup": cleanup,

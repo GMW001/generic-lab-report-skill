@@ -462,7 +462,7 @@ def run_first_complete_report(draft, content, out_path, *,
         bundle_spec = {
             # When one adapter run produces all figures they share its run_id;
             # the bundle's top-level run_id must match the figures' run_id.
-            **({"run_id": run_ids[0]} if run_ids else {}),
+            **({"run_id": run_ids[0]} if len(set(run_ids)) == 1 else {}),
             "source_files": sorted(set(source_files)),
             "figures": figure_specs,
         }

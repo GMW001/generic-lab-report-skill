@@ -233,7 +233,7 @@ def _capture_warning(shot):
     return None
 
 
-def _capture_window_data(hwnd, rect, method="auto"):
+def _capture_window_data(hwnd, rect, method="auto", screen_guard=None):
     """Capture BGRA with auto fallback on blank OR partial (DPI-clipped) output.
 
     Explicit method='print' keeps the raw PrintWindow output; method='screen'
@@ -260,14 +260,16 @@ def _capture_window_data(hwnd, rect, method="auto"):
             elif coverage < 0.88:
                 fallback = "partial_content_%.2f" % coverage
             if fallback:
-                data = _capture_window_screen(hwnd, rect)
+                data = (_capture_window_screen(hwnd, rect) if screen_guard is None
+                        else _capture_window_screen(hwnd, rect, screen_guard))
                 used = "screen(auto:%s)" % fallback
                 coverage = _content_coverage(data, width, height)
                 blank = _looks_blank_bgra(data, width, height)
         else:
             used = "print"
     elif method == "screen":
-        data = _capture_window_screen(hwnd, rect)
+        data = (_capture_window_screen(hwnd, rect) if screen_guard is None
+                else _capture_window_screen(hwnd, rect, screen_guard))
         used = "screen"
         coverage = _content_coverage(data, width, height)
         blank = _looks_blank_bgra(data, width, height)
@@ -319,13 +321,18 @@ def _force_foreground(hwnd):
     return user32.GetForegroundWindow() == hwnd
 
 
-def _capture_window_screen(hwnd, rect):
+def _capture_window_screen(hwnd, rect, screen_guard=None):
     """Bring window forward briefly (AttachThreadInput), screen-grab, restore."""
     from . import win_capture
     user32 = ctypes.windll.user32
     previous = user32.GetForegroundWindow()
     try:
-        _force_foreground(hwnd)
+        focused = _force_foreground(hwnd)
+        if screen_guard is not None:
+            if not focused:
+                raise OSError("无法在屏幕回退前确认目标窗口取得焦点")
+            screen_guard(hwnd)
+            rect = _window_rect(hwnd)
         data, _w, _h = win_capture.grab(rect[0], rect[1],
                                          rect[2] - rect[0], rect[3] - rect[1])
         return data
@@ -703,7 +710,7 @@ def _fit_horizontal(shots, rgb, recipe):
     return new_shots, new_rgb, info
 
 
-def _capture_recipe_impl(recipe, out_path=None):
+def _capture_recipe_impl(recipe, out_path=None, raw_dir=None, screen_guard=None):
     """Capture one or more windows and compose them into one PNG.
 
     recipe JSON shape::
@@ -748,7 +755,10 @@ def _capture_recipe_impl(recipe, out_path=None):
         if width <= 0 or height <= 0:
             raise ValueError("窗口尺寸无效：%dx%d (hwnd=%s)" % (width, height, hwnd))
         method = str(spec.get("method", "auto")).lower()
-        shot = _capture_window_data(hwnd, rect, method=method)
+        if screen_guard is None:
+            shot = _capture_window_data(hwnd, rect, method=method)
+        else:
+            shot = _capture_window_data(hwnd, rect, method=method, screen_guard=screen_guard)
         data = shot["data"]
         used_method = shot["method_used"]
         if spec.get("crop") is not None:
@@ -759,8 +769,17 @@ def _capture_recipe_impl(recipe, out_path=None):
                       "content_coverage": shot["content_coverage"],
                       "fallback_reason": shot["fallback_reason"]})
         warning = _capture_warning(shot)
+        if screen_guard is not None and shot.get("blank"):
+            warning = warning or "抓图为空白/纯色；不能作为实际运行证据"
         if warning:
             shots[-1]["capture_warning"] = warning
+    if raw_dir is not None:
+        raw_dir = Path(raw_dir)
+        raw_dir.mkdir(parents=True, exist_ok=True)
+        for i, panel in enumerate(shots):
+            p = raw_dir / ("raw_%02d.png" % i)
+            win_capture.save_png(panel["data"], panel["width"], panel["height"], str(p))
+            panel["raw_path"] = str(p.resolve())
     bg = bytes(int(v) for v in recipe.get("background", [255, 255, 255]))
     gap_color = bytes(int(v) for v in recipe.get("gap_color", [200, 200, 200]))
     gap = int(recipe.get("gap_px", 12))

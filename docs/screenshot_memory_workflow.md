@@ -1,4 +1,4 @@
-# 截图记忆与首次完整报告工作流（v0.44.0）
+# 截图记忆与首次完整报告工作流（v0.45.0）
 
 本文件是 `SKILL.md` 的展开说明：新模板首次学习不再只问字体和样品，而是把
 **截图需求 → 截图记忆/首次适配 → 首次完整报告 → 用户确认** 串成一条有门禁的流程。
@@ -242,7 +242,7 @@ python core/cli.py screenshot-memory-import --bundle <导出目录>
 | `codeblocks17.console_compact` / `codeblocks17.console_overlap` | Code::Blocks 17 控制台 | **ported** | 旧自动截图迁入新契约；本机无 CB17，未在新契约复验；不能当 verified |
 | `pycharm.tk_single_frame_overlap` | PyCharm + Tk 单帧重叠 | **candidate（真实 smoke 已通过）** | 2026.2.1/Windows 11/DPI 144 实机 smoke：单帧重叠 5 张、真实退出码 0、verify 通过；历史 v0.41 独立验收用模拟用户决定升级了隔离本地条目，随包仍为 candidate |
 | `vscode.tk_single_frame_overlap` | VS Code + Tk 单帧重叠 | **candidate（真实 smoke 未跑通）** | 适配器/测试已交付（42 tests）；DSH 工具 shell 为 Low 完整性，VS Code 启动前退出 / Electron Mojo `OpenProcess 拒绝访问`；无 smoke 证据、`verified=false`；需 Medium+ 正常桌面按 `adapters/vscode_tk/SMOKE.md` 复验 |
-| 声明式 recipe runner（非随包记忆条目） | 单窗口（console） | 有 Tk 单窗测试 | `adapter_kind=declarative_recipe`；不支持 `ide_plus_gui`（必须脚本适配器）；可抓真实 Tk 窗口并过 verify |
+| 声明式 recipe runner（非随包记忆条目） | 单窗；v0.45 新增双窗 | 历史 Tk 单窗；新 workflow 有模拟 Win32 契约测试 | 旧配方仍限单窗；新增 `recipe.workflow` 支持 overlay、side_by_side、ide_plus_gui，实机状态见 §8 |
 | 非 IDE 软件（Excel/浏览器） | — | **无随包场景适配器或验收** | 可尝试底层 Windows 单窗抓取，不等于有报告运行证据 |
 
 ## 5. 边界与注意
@@ -298,3 +298,12 @@ Start Failed、Tip of the Day、Tk messagebox 等）时，不能让 Agent 无限
 - 共享 `win_ui.capture_window` 的包围盒加速可用于 PyCharm/Tk、VS Code/Tk 及其他实际调用该函数的路径。不覆盖 Code::Blocks 传统抓图、声明式 `core/screenshots.py` 抓图、重叠主图的整屏采集。
 - `profile_settings.launch_profile=isolated` 仅由 PyCharm/Tk 适配器读取。只有已知默认配置目录不可用且具备可用隔离配置时才设置。这避免失败尝试，不跳过冷启动或索引。保持隔离目录不变可复用该上下文的缓存，不要在冷/热测试间混用统计。
 - 用相同桌面、SDK、DPI、项目、输入、超时、冷/热缓存策略和启动模式分别跑旧/新版本；每次输出到独立目录，核对 exit code 真实观察、交互通过、单帧重叠、`verification.json.ok=true` 后才比较端到端耗时。显式隔离与标准启动后回退的比较应另列。像素扫描微基准不等于端到端测量。
+
+
+## 8. v0.45 无代码工作流：验收与边界
+
+- **软件侧验收**：不给目标软件写专用适配器代码，只用 JSON 配置驱动启动、取得前台、真实输入、观察画面变化、截取真实像素并核验退出；现有 verify 与报告门禁均通过，才能认定该软件与场景有效。针对锁屏、安全桌面、保护内容、不可前置、不同完整性、远程会话限制、启动器转交其他进程、长驻不退出等，不能承诺“任意 Windows 软件”。新路径仅操作本次启动 exe 所有的目标窗，第二个窗口（底图）需提前打开，不向底图发输入。
+- **Agent 侧验收**：未参与开发的 Agent 以 SKILL.md 为唯一流程说明，从零完成模板学习、新场景配置、真实报告生成和用户确认；用标准 CLI，不要求特定 CUA、Agent 或沙箱。运行时仍须有 Windows 交互桌面、必要权限和用户配合；失败/缺环境不能记通过。历史独立验收不等于 v0.45 新路径通过。
+- **证据**：单窗只要求真实单窗；overlay/side_by_side 保留 raw 及来源、真实交互和自动像素复核；ide_plus_gui 用共享 overlap_capture 的 DWM 边界、前后遮挡判断与同帧 SHA，不可回退拼接。自动像素/ROI 检查不能证明业务值或 Word 版式正确；用户在首次报告确认时审阅。
+- **真实退出**：新 workflow 从所启动进程的 wait 取值；不接受由 recipe 填写退出码、交互通过或重叠字段。仅请求关闭自己的窗口，不强杀作为成功证据。独立后台进程、弹窗阻塞、缺真实退出信号均可能失败。旧配方继续兼容其既有证据方式。
+- **当前缺口**：v0.45 的双窗调用与证据契约有模拟测试，未做可用桌面的新软件成功验收。字符映射表 smoke 实际启动并定位了目标窗，但当前执行器无法确认前台，返回 focus_failed，在输入/证据阶段前停止。尚未完成只读 SKILL 的独立 Agent 新流程验收；没有通用弹窗自动处理、超过两窗或跨目标窗动作；内联 recipe 记忆限本地登记/复用，不支持共享打包。

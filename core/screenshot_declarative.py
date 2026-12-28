@@ -18,13 +18,10 @@
 
 当前能力边界
 ------------
-* 只支持 ``layout="single_window"``：``recipe.windows`` 必须正好 1 个窗口，
+* 旧配方支持 ``layout="single_window"``：``recipe.windows`` 必须正好 1 个窗口，
   ``recipe.launch`` / ``recipe.actions`` / 窗口定位 / ``crop`` / DPI 自动回退
   全部沿用 :func:`core.screenshots.capture_recipe`（不复制抓图逻辑）。
-* ``layout="ide_plus_gui"`` 需要由自动几何校验得到的单帧重叠元数据，声明式
-  recipe 无法诚实地声明这些字段；本 runner 会返回 ``unsupported_layout`` 并
-  给出 next_actions，提示改用脚本适配器 / ``gui-workflow``，绝不伪造
-  ``single_frame/overlap_confirmed/auto_verified``。
+* 新 ``recipe.workflow`` 路径使用受跟踪的 Windows 进程退出码、实际交互证据和共享重叠抓图。
 * 只报告既有 ``verify.py`` 能验收的证据：``run.json``（``kind="console"``、
   ``layout="single_window"``）+ 最终 fig PNG + 本次请求文件；最终标准结果由
   ``run_adapter`` 返回（不在 out_dir 写一个“门禁前”的 result.json，避免
@@ -1006,13 +1003,13 @@ def compile_declarative_recipe(adapter, request, *, python_executable=None):
     if not isinstance(layout, str) or not layout.strip():
         _raise("invalid_request", "缺少 layout（adapter.layout 或 requirement.layout）")
     layout = layout.strip()
-    if layout not in SUPPORTED_LAYOUTS:
+    supported = (*SUPPORTED_LAYOUTS, "overlay", "side_by_side", "ide_plus_gui")
+    if layout not in supported:
         _raise("unsupported_layout",
-               "声明式 recipe 适配器只支持 layout=single_window；当前 layout=%r。"
-               "ide_plus_gui 单帧重叠必须由自动几何校验产出（脚本适配器 / gui-workflow），"
-               "声明式 recipe 不会伪造 single_frame/overlap_confirmed/auto_verified。"
-               % layout, details={"layout": layout,
-                                  "supported": list(SUPPORTED_LAYOUTS)})
+               "声明式 recipe 不支持 layout=%r；允许 %s。"
+               "多窗必须使用 recipe.workflow 取得实际证据。"
+               % (layout, " / ".join(supported)),
+               details={"layout": layout, "supported": list(supported)})
 
     base_dir = _adapter_base_dir(adapter)
     python = (os.fspath(python_executable) if python_executable
@@ -1039,6 +1036,18 @@ def compile_declarative_recipe(adapter, request, *, python_executable=None):
     if not isinstance(recipe, dict):
         _raise("recipe_invalid", "recipe 渲染后必须是 JSON 对象",
                details={"field": "recipe"})
+    if "workflow" in recipe:
+        from .screenshot_workflow import validate_workflow
+        try:
+            validate_workflow(recipe, layout)
+        except ValueError as exc:
+            _raise("recipe_invalid", str(exc))
+        if adapter.get("evidence"):
+            _raise("recipe_invalid", "workflow 自动生成证据，不接受 adapter.evidence 覆盖")
+        return {"workflow_recipe": recipe, "layout": layout, "out_dir": str(out_dir)}
+    if layout not in SUPPORTED_LAYOUTS:
+        _raise("unsupported_layout", "多窗证据需要 recipe.workflow；旧配方仅支持 single_window",
+               details={"supported": list(SUPPORTED_LAYOUTS), "layout": layout})
     _validate_recipe(recipe)
 
     raw_evidence = adapter.get("evidence")
@@ -1423,6 +1432,11 @@ def execute_declarative_recipe(*, adapter, request, request_path=None,
                 adapter, request, python_executable=python_executable)
         finally:
             stages["compile_ms"] = int(round((time.perf_counter() - t_compile) * 1000))
+        if "workflow_recipe" in plan:
+            from .screenshot_workflow import execute_workflow
+            overlay = _EnvironmentOverlay(_overlay_environment(adapter, env))
+            with overlay:
+                return execute_workflow(adapter, request, plan, deadline)
         stages.setdefault("capture_ms", 0)
         stages.setdefault("run_result_ms", 0)
         stages.setdefault("evidence_ms", 0)

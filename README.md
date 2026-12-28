@@ -3,7 +3,7 @@
 > 中文别名：**通用实验报告生成助手** / 通用实验报告生成 Skill / 通用实验报告 Skill / 实验报告生成器。
 > 仓库名：`generic-lab-report-skill`；英文别名：Generic Lab Report Skill。
 
-通用实验报告生成助手（v0.44.0）：上传 Word 模板，学习版式、可填部分、字体/字号/行距和截图/流程图要求，再生成任意课程的实验报告或课程设计报告。
+通用实验报告生成助手（v0.45.0）：上传 Word 模板，学习版式、可填部分、字体/字号/行距和截图/流程图要求，再生成任意课程的实验报告或课程设计报告。
 
 目标：不再绑定数据结构课程。AI 从用户上传的模板学习版式、可填部分、字体行距、截图/流程图选项和少量正式表达偏好，保存到用户本地档案；后续同一模板直接复用。学术风格固定，个人文风弱化；只在与其他人的报告比较时做防雷同检查。
 
@@ -14,7 +14,7 @@
 - **按软件 × 截图场景的可复用适配器**：统一 `Screenshot Adapter` 契约（脚本型或声明式 recipe）；适配器负责完整路径（启动/打开/Run/交互/重叠/抓图/证据），常规运行不要求 Agent 用 CUA 或虚拟桌面定位。声明式适配器支持单窗口（真实 Tk 验证），`ide_plus_gui` 仍由脚本适配器与现有自动单帧重叠门禁处理。
 - **记忆库**：`screenshot_memory/builtin/`（随包内置）、`shared/`（用户确认后发布）与本地记忆（`%LOCALAPPDATA%\lab-report-skill\screenshot-memory`）。按 `软件 + 场景` 匹配；首次学习展示记忆卡，由用户选“沿用 / 基于它修改 / 重新适配”；版本/OS/DPI/样张/上次运行失败会标 `stale` 并要求真实复验，不静默回退。
 - **首次学习新流程**（`draft --first-learning`）：查/描述字体字号行距并请用户确认 → 问填哪些/不填哪些（`fill_scope` 保存 `part_ids` 与 `not_filled_part_ids`）→ 登记截图需求并询问是否沿用截图记忆 → 生成**用户选中部分的完整报告**（真实内容 + 真实截图，不是占位/文字描述/样例）→ 过现有 verify / `completion-check --evidence` → 用户看真实 `.docx` 并明确确认（`first-report-confirm`）→ 才 `accept` / `finalize`，才把本次新适配器升为 `verified`。`sample-preview` 只能作中间预览，不能替代。
-- **真实适配器与状态**：`pycharm.tk_single_frame_overlap`（PyCharm 2026.2.1 + Tk，Windows 11 / 150% DPI）已完成真实实机 smoke：5 张自动单帧重叠图、真实退出码 0、verify 全过；仍为 **candidate**，待首次完整报告用户确认后升级。`codeblocks17.console_compact` / `console_overlap` 迁入旧自动流程并标为 **ported**（本机无 Code::Blocks 17，未在新契约复验，不冒充 verified）。`vscode.tk_single_frame_overlap` 适配器/42 tests 已交付，但本 DSH 工具 shell 为 Low 完整性，VS Code 启动前退出 / Electron Mojo 被拒，真实 smoke 未跑通，保持 **candidate/verified=false**，需正常桌面复验（`adapters/vscode_tk/SMOKE.md`）。非 IDE 软件（Excel/浏览器）本轮不做。
+- **真实适配器与状态**：`pycharm.tk_single_frame_overlap`（PyCharm 2026.2.1 + Tk，Windows 11 / 150% DPI）已完成真实实机 smoke：5 张自动单帧重叠图、真实退出码 0、verify 全过；仍为 **candidate**，待首次完整报告用户确认后升级。`codeblocks17.console_compact` / `console_overlap` 迁入旧自动流程并标为 **ported**（本机无 Code::Blocks 17，未在新契约复验，不冒充 verified）。`vscode.tk_single_frame_overlap` 适配器/42 tests 已交付，但本 DSH 工具 shell 为 Low 完整性，VS Code 启动前退出 / Electron Mojo 被拒，真实 smoke 未跑通，保持 **candidate/verified=false**，需正常桌面复验（`adapters/vscode_tk/SMOKE.md`）。非 IDE 可试新声明式工作流，但 Excel/浏览器没有随包实机验收；可观察窗口和退出才有望交付证据。
 - **共享/导出/导入**：`screenshot-memory-publish` 默认只预览，用户确认后才写入共享库（`--user-confirmed`）；发布前脱敏本机路径/账号/题目数据；`screenshot-memory-export/import` 携带校验和，导入的 verified 默认降为 candidate（`--accept-verified` 才显式信任）。
 - **Windows 脚本适配器的弹窗防护**：经 `run_adapter` 的 `script` runner 执行时默认启用，按进程与窗口规则识别匹配的弹窗。符合策略且能取得焦点时才试默认动作；凭据/付款/许可类不代答，无法解决时报告 `popup_blocking`。声明式 runner 或直接执行旧脚本不走这层。`popup-scan` 仅扫描，`popup-dismiss` 只关闭无害提示。
 - **历史独立验收（v0.41.0，PyCharm 2026.2.1 + 自带 Tk 计算器）**：独立 Agent 在给定模板、场景、运行环境和用户验收脚本下，跑通真实截图与报告拒绝、修订、再确认、建档。用户决定由验收用例模拟；仅隔离本地记忆升级，内置状态未变。见 `.scratch/screenshot-memory/acceptance/independent-acceptance-report.md`；不代表其他 Agent/软件或当前版本均做过实机复测。

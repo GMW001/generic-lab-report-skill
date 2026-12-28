@@ -230,8 +230,13 @@ def register_candidate(entry, *, root=None, memory_roots=None):
     for key in ("adapter_id", "adapter_kind", "software_id", "scene", "layout"):
         if not str(data.get(key) or "").strip():
             raise ValueError("候选适配器条目缺少非空字段：%s" % key)
-    if not data.get("entry") and not data.get("command"):
-        raise ValueError("候选适配器缺少 entry 或 command")
+    if data["adapter_kind"] == "declarative_recipe":
+        if not isinstance(data.get("recipe"), dict) or data.get("recipe_path"):
+            raise ValueError("登记声明式记忆时请内联 recipe JSON，不接受外部 recipe_path")
+        if not data["recipe"]:
+            raise ValueError("候选声明式适配器缺少非空 recipe")
+    elif not data.get("entry") and not data.get("command"):
+        raise ValueError("候选脚本适配器缺少 entry 或 command")
     data["status"] = "candidate"
     data.setdefault("version", "0.1.0")
     data.setdefault("created_at", _now())

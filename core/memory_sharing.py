@@ -174,6 +174,8 @@ def _prepare_payload(entry, memory_roots=None, include_samples=True):
     if entry.get("status") != "verified" and entry.get("status") != "candidate":
         raise ValueError("只有 verified（或待导出的 candidate）记忆可以做共享/导出准备；"
                          "当前状态：%r" % entry.get("status"))
+    if entry.get("adapter_kind") == "declarative_recipe":
+        raise ValueError("内联 recipe 暂只支持本机登记；尚未实现可脱敏的共享打包")
     files, pkg_dir, pkg_entry = _copy_adapter_files(entry, memory_roots)
     clean = {
         k: copy.deepcopy(entry[k]) for k in (
