@@ -70,15 +70,20 @@ python core/cli.py finalize draft.json
 
 截图状态与边界：
 
+- **先检查运行条件**：截图执行器需要可交互的 Windows 桌面、能前置的目标窗口、允许启动子进程/注入必要输入的沙箱与同等权限，及当前工作区写权限。锁屏、不同完整性或过严格的沙箱可能阻断；VS Code/Electron 已知 Low 完整性下失败，按适配器文档在正常桌面复验，不绕过沙箱。两套 Tk 适配器还需要配置好的 IDE、带 Tk 的项目解释器与运行适配器的 Pillow/numpy。目标窗口、SDK、DPI、源码和输入需按本次任务核对。
+- **从零开始不要求已建档**：首次学习在草稿中登记本次需求并选择/绑定可运行适配器；复用时才需要匹配且绑定可用的档案，仍须提供本次项目、源码和输入。只读本页能理解流程，不会使未接入的软件自动可用；碰到缺能力按对应适配器 README 操作或报告阻塞。
+- **配方与门禁不同**：可对可定位、允许捕获的 Windows 窗口尝试底层 `screenshot-window` / `screenshot-recipe`。新软件没有匹配记忆时进入 `new`，不会自动生成适配器。证据型 `declarative_recipe` 只接受恰好一个窗口（`single_window`）并要求真实观察退出码；不支持 `ide_plus_gui`、拼接或 overlay。泛用抓图或已有 PNG 不等于可通过报告证据门禁。
+- **确认责任**：用户决定模板范围、参数和记忆选择，审阅首份完整 DOCX 后明确确认；需要时处理无法自动解决的弹窗，另行同意共享发布。自动像素/几何复核不替代对运行结果、截图语义和版式的核对。
+
 - `verified`：真实运行 + 证据门禁 + 首次完整报告用户确认；`candidate`：待确认；`ported`：旧实现迁移（Code::Blocks 17 当前状态，**不得冒充 verified**）；`stale`：版本/OS/DPI/样张/上次运行失败触发，必须复验。
-- 内置记忆：`screenshot_memory/builtin/`（`codeblocks17.console_compact` / `console_overlap` = ported；`pycharm.tk_single_frame_overlap` = candidate，2026.2.1 + Tk 真实 smoke 已通过、待首次完整报告确认后才能 verified；`vscode.tk_single_frame_overlap` = candidate，适配器/测试已交付但真实 smoke 因当前 DSH Low 完整性/Electron 启动阻止未跑通，需正常桌面按 `adapters/vscode_tk/SMOKE.md` 复验）。未实机不得标 verified。
+- 内置记忆：`screenshot_memory/builtin/`（`codeblocks17.console_compact` / `console_overlap` = ported；`pycharm.tk_single_frame_overlap` = candidate，2026.2.1 + Tk 真实 smoke 已通过、历史验收只升级隔离本地条目；随包条目仍未升级；`vscode.tk_single_frame_overlap` = candidate，适配器/测试已交付但真实 smoke 因当前 DSH Low 完整性/Electron 启动阻止未跑通，需正常桌面按 `adapters/vscode_tk/SMOKE.md` 复验）。未实机不得标 verified。
 - `ide_plus_gui` 仍是自动单帧重叠（`single_frame=true, composite=false, overlap_confirmed=true`）；拒绝横向拼接/旧 v0.39 证据；`verify` / `completion-check --evidence` 门禁不降级。
 - 共享发布必须用户确认：`screenshot-memory-publish --shared-root screenshot_memory/shared` 先预览，用户明确同意后加 `--user-confirmed`；发布时脱敏本机路径/账号/题目数据；导入默认不信任 verified（需 `--accept-verified`）。导出/导入：`screenshot-memory-export` / `screenshot-memory-import`。
-- 非 IDE 软件（Excel/浏览器）本轮不做；不承诺未经适配的任意软件。
-- 截图耗时先看 `timings.adapter.stages` 和 `adapter_log.json`。已知默认启动目录不兼容时，可按适配器说明显式选用隔离 profile；其他环境仍优先复用，勿盲目缩短超时。非敏感弹窗首次聚焦失败后仅再试一次，仍失败则报告阻塞。
+- 未随包交付或验收 Excel、浏览器的场景化适配器；能否低层抓窗口需在目标桌面验证，不能据此宣称整套报告证据链获支持。
+- 截图耗时先看 `timings.adapter.stages` 和 `adapter_log.json`。PyCharm/Tk 在已知默认启动目录不兼容时，可按其说明显式选用隔离 profile；这不是跨适配器参数。共享像素扫描仅适用于调用 `ide-run-capture/win_ui.py` 的路径，不代表截图全流程提速。
 - 不设固定分钟 SLA；记录 `timings`，避免无谓 CUA 定位与返工。真实 PyCharm 首次冷启动可能 2–3 分钟（隔离 profile/索引），后续复用需实测。
-- **弹窗阻塞（通用，不针对单一应用）**：适配器 runner 带弹窗看门狗；任意目标应用/新出现的 native modal 弹窗都会被识别。有标题阻塞弹窗约 4.5s、无标题启动/进度弹窗约 20s 后，**先做一次通用「默认动作」**：把弹窗置前按 Enter（= 弹窗自己的默认按钮，如「Open Project」的 This Window、确认框的「确定」），等价于用户按回车；不看应用名/不按窗口类分支，弹窗消失就继续跑（记 `auto_answered` warning）；仍不消失才中止。凭据/付款/许可类（password、sign in、登录、license、激活、支付…）不代答，返回 `error_code=popup_blocking` → 请用户处理；关闭后重跑 `first-report-run` 或 `screenshot-memory-revalidate`。无害提示（Tip of the Day/Release Notes）自动关闭并记 warning。详见 `docs/screenshot_memory_workflow.md` §6。
-- **任意应用弹窗通用入口**：在任何阶段（包括不是适配器 runner 的操作）发现弹窗卡住时，先 `python core/cli.py popup-scan` 获取弹窗标题/进程/kind/hwnd；无害提示可 `popup-dismiss --hwnd <id>`；`user_required` 里除凭据/付款/许可类外，适配器运行期间的阻塞弹窗会由看门狗以**通用默认动作**自动应答（不看应用名）。独立 CLI 的 `auto_answerable` 只是看门狗策略提示，不会发送按键；仍 `popup_blocking` 才请用户处理。不要反复用 CUA 点击。
+- **弹窗阻塞（通用，不针对单一应用）**：Windows `script` runner 默认启用弹窗看门狗（可关闭），按进程范围和模态窗口规则识别；进程内声明式 runner、直接调用旧截图脚本不走这一层。首次聚焦失败会再试一次，仍失败则返回阻塞。有标题阻塞弹窗约 4.5s、无标题启动/进度弹窗约 20s 后，**先做一次通用「默认动作」**：把弹窗置前按 Enter（= 弹窗自己的默认按钮，如「Open Project」的 This Window、确认框的「确定」），等价于用户按回车；不看应用名/不按窗口类分支，弹窗消失就继续跑（记 `auto_answered` warning）；仍不消失才中止。凭据/付款/许可类（password、sign in、登录、license、激活、支付…）不代答，返回 `error_code=popup_blocking` → 请用户处理；关闭后重跑 `first-report-run` 或 `screenshot-memory-revalidate`。无害提示（Tip of the Day/Release Notes）自动关闭并记 warning。详见 `docs/screenshot_memory_workflow.md` §6。
+- **独立桌面弹窗诊断**：遇到疑似阻塞时（包括不在适配器 runner 内），先 `python core/cli.py popup-scan` 获取弹窗标题/进程/kind/hwnd；无害提示可 `popup-dismiss --hwnd <id>`；`user_required` 里除凭据/付款/许可类外，匹配规则且能取得焦点的阻塞弹窗，脚本看门狗才会试一次**通用默认动作**（不看应用名）。独立 CLI 的 `auto_answerable` 只是看门狗策略提示，不会发送按键；仍 `popup_blocking` 才请用户处理。不要反复用 CUA 点击。
 
 ## 每次回复的强制参数回显（含演示/实拍）
 
@@ -455,7 +460,7 @@ python -m unittest discover -s tests -v
 
 ```bash
 python integrations/ide-run-capture/scripts/probe_env.py --project <专用项目目录> --python <python.exe>
-# 推荐：单命令 GUI 证据编排（IDE profile 驱动；任意 IDE；需已有 IDE 窗口；权限/焦点/按钮坐标/SHA 校验内置）
+# 推荐：单命令 GUI 证据编排（IDE profile 驱动；须已适配并验证；需已有 IDE 窗口；权限/焦点/按钮坐标/SHA 校验内置）
 python integrations/ide-run-capture/scripts/gui-workflow.py --project <专用项目目录> \
   --file <目标.py> --out-dir evidence/gui --python <python.exe> \
   --profile integrations/ide-run-capture/recipes/pycharm_tk_gui.json \
@@ -472,7 +477,7 @@ python integrations/ide-run-capture/scripts/run_and_capture.py --project <专用
 python integrations/ide-run-capture/scripts/bundle_evidence.py --spec evidence/report_spec.json --out evidence/index.json
 ```
 
-**换 IDE 只换 `--profile`**：`integrations/ide-run-capture/references/ide_profile.md` 给出字段表、三类打开方式和加新 IDE 的 7 步；VS Code 示例为 `verified:false`。PyCharm 只是已验证的 profile（2026.2.1）；其他 IDE 未实机验证前不能声称已支持。`gui-workflow` 的 `button_map` 是相对 app 窗口 rect 的物理像素偏移，必须按当前 DPI/窗口校准；SHA 不变会停下给校准建议。`--finalize` 的 exit_code/可见性/清理字段必须由 Agent 看真实截图后如实传入，脚本不 OCR、不编造。完整规则见 `integrations/ide-run-capture/SKILL.md`；GUI 交互仍必须真实完成，不能靠脚本伪造。
+**新 IDE 需要适配并验证 `--profile`**：`integrations/ide-run-capture/references/ide_profile.md` 给出字段表、三类打开方式和加新 IDE 的 7 步；VS Code 示例为 `verified:false`。PyCharm 只是已验证的 profile（2026.2.1）；其他 IDE 未实机验证前不能声称已支持。`gui-workflow` 的 `button_map` 是相对 app 窗口 rect 的物理像素偏移，必须按当前 DPI/窗口校准；SHA 不变会停下给校准建议。`--finalize` 的 exit_code/可见性/清理字段必须由 Agent 看真实截图后如实传入，脚本不 OCR、不编造。完整规则见 `integrations/ide-run-capture/SKILL.md`；GUI 交互仍必须真实完成，不能靠脚本伪造。
 
 **v0.39.0 截图 P0 改进**：`gui-workflow` 默认连续帧稳定等待（`--no-wait-stable` 可退回固定 settle）；每步可写 `roi`/`ignore`/`diff_threshold`/`max_diff_pixels`/`max_diff_ratio`，输出 `diff_<shot>.png`，用 ROI/容差 diff 判定点击是否生效（raw SHA 仍存证）；`clicks`/`targets` 支持 `{"by":"uia|ocr|template|button"}` 与 `{"try":[...]}` 回退链。可选依赖 `pip install -r integrations/ide-run-capture/requirements-locator.txt`；机制与边界见 `integrations/ide-run-capture/references/screenshot_pipeline.md`，示例 `examples/calculator_interactions_locator.example.json`。synthetic benchmark 见 `benchmarks/synthetic_results.json`（非真实 GUI）。
 

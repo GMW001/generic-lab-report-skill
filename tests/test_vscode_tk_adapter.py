@@ -393,6 +393,40 @@ class VscodeTkAdapterContractTests(unittest.TestCase):
 
 
 class VscodeTkAdapterHelperTests(unittest.TestCase):
+    @unittest.skipUnless(sys.platform == "win32", "Windows shared capture")
+    def test_capture_script_uses_shared_bbox_for_vscode_raw_window(self):
+        from tempfile import TemporaryDirectory
+        from types import SimpleNamespace
+        from unittest.mock import patch
+
+        # VS Code invokes this shared script with the capture bridge, not its
+        # own raw-window pixel implementation.
+        spec = importlib.util.spec_from_file_location(
+            "vscode_shared_capture", VERIFY_SCRIPT.with_name("run_and_capture.py"))
+        script = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(script)
+        self.assertIs(script.win_ui, adapter.win_ui)
+        self.assertIs(adapter._call_script, adapter._pc._call_script)
+
+        frame = bytes((16, 32, 64, 0)) * 12
+        backend = sys.modules["win_capture"]
+
+        def save_png(_data, _w, _h, path):
+            return Path(path).write_bytes(b"mock capture")
+
+        with TemporaryDirectory() as tmp, \
+                patch.object(backend, "grab_window", return_value=frame), \
+                patch.object(backend, "save_png", side_effect=save_png), \
+                patch.object(script.win_ui, "_window_rect", return_value=(0, 0, 4, 3)), \
+                patch.object(script.win_ui, "get_dpi_for_window", return_value=144), \
+                patch.object(script.win_ui, "_user32", return_value=SimpleNamespace()), \
+                patch.object(script.win_ui, "_content_bbox_bgra",
+                             wraps=script.win_ui._content_bbox_bgra) as bbox:
+            result = script._capture("app", 101, Path(tmp), "vscode")
+        bbox.assert_called_once_with(frame, 4, 3)
+        self.assertEqual(result["content_bbox"], [0, 0, 4, 3])
+        self.assertEqual(result["method"], "printwindow")
+
     """Pure resolution/geometry/probe/diagnostics/auto-review helpers."""
 
     def setUp(self):

@@ -1,8 +1,6 @@
 # IDE 适配配方（Agent 可自行生成）
 
-这里不内置每个 IDE 的自动化代码；`core` 只提供通用的 `launch` / `actions` /
-`windows` 配方。用户侧的 Agent 可以观察用户电脑上的 IDE，生成或修改一份配方 JSON，
-不需要改核心代码。
+本页主要描述底层 `launch` / `actions` / `windows` 抓图配方。Agent 可按可访问的 Windows 桌面尝试新窗口，但这不是任意软件的自动操作或证据验收。随包场景适配器及状态见 `../docs/screenshot_memory_workflow.md` §4；证据型 `declarative_recipe` 只允许单窗口，不能将本页的拼接或 overlay 当成 `ide_plus_gui` 证据。
 
 ## 配方字段
 

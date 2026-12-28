@@ -240,10 +240,10 @@ python core/cli.py screenshot-memory-import --bundle <导出目录>
 | 适配器 | 软件/场景 | 当前状态 | 说明 |
 |---|---|---|---|
 | `codeblocks17.console_compact` / `codeblocks17.console_overlap` | Code::Blocks 17 控制台 | **ported** | 旧自动截图迁入新契约；本机无 CB17，未在新契约复验；不能当 verified |
-| `pycharm.tk_single_frame_overlap` | PyCharm + Tk 单帧重叠 | **candidate（真实 smoke 已通过）** | 2026.2.1/Windows 11/DPI 144 实机 smoke：单帧重叠 5 张、真实退出码 0、verify 通过；首次完整报告确认后升级 verified |
+| `pycharm.tk_single_frame_overlap` | PyCharm + Tk 单帧重叠 | **candidate（真实 smoke 已通过）** | 2026.2.1/Windows 11/DPI 144 实机 smoke：单帧重叠 5 张、真实退出码 0、verify 通过；历史 v0.41 独立验收用模拟用户决定升级了隔离本地条目，随包仍为 candidate |
 | `vscode.tk_single_frame_overlap` | VS Code + Tk 单帧重叠 | **candidate（真实 smoke 未跑通）** | 适配器/测试已交付（42 tests）；DSH 工具 shell 为 Low 完整性，VS Code 启动前退出 / Electron Mojo `OpenProcess 拒绝访问`；无 smoke 证据、`verified=false`；需 Medium+ 正常桌面按 `adapters/vscode_tk/SMOKE.md` 复验 |
-| 声明式 recipe 适配器 | 单窗口（console） | 已实现 | `adapter_kind=declarative_recipe`；不支持 `ide_plus_gui`（必须脚本适配器）；可抓真实 Tk 窗口并过 verify |
-| 非 IDE 软件（Excel/浏览器） | — | **本轮不做** | 不声称支持 |
+| 声明式 recipe runner（非随包记忆条目） | 单窗口（console） | 有 Tk 单窗测试 | `adapter_kind=declarative_recipe`；不支持 `ide_plus_gui`（必须脚本适配器）；可抓真实 Tk 窗口并过 verify |
+| 非 IDE 软件（Excel/浏览器） | — | **无随包场景适配器或验收** | 可尝试底层 Windows 单窗抓取，不等于有报告运行证据 |
 
 ## 5. 边界与注意
 
@@ -260,11 +260,10 @@ python core/cli.py screenshot-memory-import --bundle <导出目录>
 截图过程中 IDE/应用出现弹窗（Trust Project、登录、许可证、权限、SDK 选择、更新提示、
 Start Failed、Tip of the Day、Tk messagebox 等）时，不能让 Agent 无限等待或用 CUA 在弹窗上反复点击。
 
-- 脚本适配器由 `run_adapter` 的**通用**弹窗看门狗保护，不针对某个应用写死：适配器启动的任意目标软件及其子进程
+- Windows 上从 `run_adapter` 的 `script` runner 启动的适配器默认有**通用**弹窗看门狗，不针对某个应用写死。进程内声明式 runner、直接执行旧截图脚本或显式关闭 `popup_guard` 时不走这层。启用时：适配器启动的目标进程及其子进程
   由进程树自动覆盖；复用已在运行的应用或外部进程时，适配器可用 `popup_guard.target_processes` /
   `target_pids` 声明。默认 `global_fallback=true` 还会识别运行期间**新出现的 native modal/提示弹窗**
-  （例如 `#32770` 对话框、owned modal frame、带 Trust/登录/许可/更新等标题的窗口），适用于 Excel/Qt/Tk/
-  任意未来适配器；启动前已存在窗口、普通主窗口、Go to File 等瞬时窗口、OS shell 窗口不误报。
+  （例如 `#32770` 对话框、owned modal frame、带 Trust/登录/许可/更新等标题的窗口），只覆盖实际匹配规则且能访问的窗口；这不是 Excel、浏览器等软件的截图支持声明。启动前已存在窗口、普通主窗口、Go to File 等瞬时窗口、OS shell 窗口不误报。
 - 持久阻塞弹窗超过 grace（**有标题**默认约 4.5s；**无标题**启动/进度类默认 20s，可用
   `popup_guard.untitled_grace_s` 配置；避免误杀 PyCharm 冷启动的空白 `SunAwtDialog`）→
   **0.42.0 起先做一次通用「默认动作」**：把弹窗置前并按 Enter（= 弹窗自己的默认按钮，如「Open Project」的
@@ -280,8 +279,8 @@ Start Failed、Tip of the Day、Tk messagebox 等）时，不能让 Agent 无限
   再手工点。只有遇到 `popup_blocking`（凭据/付款/许可类，或按过默认按钮仍不消失）时：停止当前重试，
   把弹窗标题/提示给用户看，请用户关闭或处理；弹窗关闭后重跑 `first-report-run` 或
   `screenshot-memory-revalidate`。不要用 CUA 在弹窗界面反复点击/等待。
-- 任意应用/阶段（即使不是适配器 runner）发现阻塞弹窗时，可用通用 CLI：
-  `python core/cli.py popup-scan` → 返回任意应用阻塞弹窗的标题/进程/类/hwnd/kind/next_actions；
+- 即使不在适配器 runner 内，也可调用桌面诊断 CLI：
+  `python core/cli.py popup-scan` → 返回扫描匹配到的阻塞弹窗标题/进程/类/hwnd/kind/next_actions；
   `auto_answerable` 只描述看门狗策略，不会按键。对无害提示可用 `popup-dismiss --hwnd <hwnd>`；其余弹窗此命令不会关闭，
   必须请用户处理。它不是某个 IDE 的专用逻辑。
 - 已知预防：PyCharm 的 Start Failed 由隔离 profile 回退处理；VS Code 启动可加
@@ -289,12 +288,13 @@ Start Failed、Tip of the Day、Tk messagebox 等）时，不能让 Agent 无限
   适配器内部程序化方式优先，不把弹窗处理变成 Agent 的手工步骤。
 - 适配器通过 descriptor 的 `popup_guard` 配置（`target_processes`/`target_pids`、`allowed_processes`、
   `ignore_title_substrings`、`grace_s`、`global_fallback`、`auto_answer`）接入；默认开启、默认 global fallback、
-  默认 `auto_answer: true`；任意新适配器/任何软件都走同一套；调试时可 `"popup_guard": false`。
+  默认 `auto_answer: true`；由 Windows script runner 启用时才执行上述策略；调试时可 `"popup_guard": false`。
 
 
 ## 7. 截图性能诊断与复测
 
 - 历史真实 smoke：`adapters/pycharm_tk/acceptance/smoke_2026-12-27/`。以 `result.json.timings.total_ms`（适配器口径）作分母，`timings.stages` 与日志互证；`step_ms` 已包含于 `interactions_ms`，不能重复计入。整次 runner 另含准备和外层验证。
 - 原始记录的前三阶段为 `launch_ms=149696`、`interactions_ms=25782`、`run_ms=8966`，适配器总计 `188254 ms`；记录了标准启动失败后隔离冷启动，**未单独记录索引与重试各自耗时**。交互的稳定等待保留，捕获仍需要实际像素与单帧重叠。
-- 只有已知默认配置目录不可用且可使用隔离配置时，才按适配器说明配置 `profile_settings.launch_profile=isolated`。这避免失败尝试，不跳过冷启动或索引。保持隔离目录不变可复用该上下文的缓存，不要在冷/热测试间混用统计。
+- 共享 `win_ui.capture_window` 的包围盒加速可用于 PyCharm/Tk、VS Code/Tk 及其他实际调用该函数的路径。不覆盖 Code::Blocks 传统抓图、声明式 `core/screenshots.py` 抓图、重叠主图的整屏采集。
+- `profile_settings.launch_profile=isolated` 仅由 PyCharm/Tk 适配器读取。只有已知默认配置目录不可用且具备可用隔离配置时才设置。这避免失败尝试，不跳过冷启动或索引。保持隔离目录不变可复用该上下文的缓存，不要在冷/热测试间混用统计。
 - 用相同桌面、SDK、DPI、项目、输入、超时、冷/热缓存策略和启动模式分别跑旧/新版本；每次输出到独立目录，核对 exit code 真实观察、交互通过、单帧重叠、`verification.json.ok=true` 后才比较端到端耗时。显式隔离与标准启动后回退的比较应另列。像素扫描微基准不等于端到端测量。

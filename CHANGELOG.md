@@ -2,9 +2,9 @@
 
 ## 0.44.0
 
-- 已知默认配置目录不可用时，截图适配器可显式选用隔离运行 profile，跳过预期失败的标准启动；默认仍优先复用、其次标准启动，隔离目录无权限时返回可操作的错误。
-- Win32 抓图的非黑内容包围盒采用已有 Pillow 的原生操作，保留严格等价的采样、阈值、坐标与标准库回退。截图证据和退出码门禁不变。
-- 通用弹窗看门狗前台聚焦失败后只在下一轮再试一次；仍失败即返回明确阻塞，成功发送后不重复按键。凭据类仍不代答。
+- 仅内置 PyCharm/Tk 适配器新增 `profile_settings.launch_profile=isolated`：已知默认配置不可用时可跳过标准启动尝试；仍优先复用窗口。未测得冷启动或索引提速。
+- 共享 `ide-run-capture/win_ui.py` 的非黑内容包围盒使用已有 Pillow 加速。PyCharm/Tk 与 VS Code/Tk 的原始窗口抓图和稳定探测使用此函数；Code::Blocks 传统抓图、`core/screenshots.py` 声明式抓图及整屏重叠帧采集不走此函数。只有函数级实测，截图证据和退出码门禁不变。
+- Windows `script` runner 默认启用的通用弹窗看门狗（含通过该入口运行的 PyCharm、VS Code、Code::Blocks）在前台聚焦失败后仅再试一次；仍失败则明确报阻塞，成功发送后不重复按键，凭据类不代答。进程内声明式 runner 和直接执行旧脚本未接入该看门狗。
 - 性能基线与验证口径见 `docs/screenshot_memory_workflow.md`；同口径成功实机复测仍待具备可用的交互桌面与 IDE 配置权限。
 
 ## 0.43.0
@@ -26,7 +26,7 @@
   「已按默认按钮自动应答弹窗」；仍在才按原 `popup_blocking` 中止。
 - 判定只读弹窗自身：标题 + `EnumChildWindows` 枚举到的控件文字（`dialog_texts`）。
   **凭据/付款/许可类**（password、sign in、登录、license、激活、支付、验证码…）不代答；
-  其余（Open Project、确认框、Trust 等）一律按默认动作试一次 —— 不写任何 PyCharm 专用分支。
+  其他匹配看门狗规则且允许聚焦的阻塞弹窗（如 Open Project）按默认动作试一次 —— 不写任何 PyCharm 专用分支。
 - `popup_guard.auto_answer` 配置（默认 true）可关；`auto_answer: false` 回到旧的「非无害弹窗直接中止」。
 - 新增 3 个测试（内容判定 / 自动应答后仍卡则阻塞 / 凭据类不代答），`tests/test_popup_guard.py` 13 tests OK；
   docs/screenshot_memory_workflow.md §6 与 SKILL.md 同步。
@@ -46,7 +46,7 @@
 - **真实 PyCharm+Tk 适配器**（ticket 09）：`adapters/pycharm_tk/` 一条命令完成启动/复用→打开项目→Shift+F10 Run→4 步真实点击（3、+、5、=）→每状态自动单帧重叠→关窗真实退出码→verify；2026-12-27 真实 smoke（PyCharm 2026.2.1 / Windows 11 / 144 DPI）成功，5 张单帧重叠图、真实退出码 0、verify 0 error 0 warning；证据 `adapters/pycharm_tk/acceptance/smoke_2026-12-27/`；内置候选记忆 `pycharm.tk_single_frame_overlap`（candidate，待首次完整报告用户确认）。
 - **Code::Blocks 迁移**（ticket 10）：旧自动截图迁入 `codeblocks17.console_compact/console_overlap` 脚本适配器与内置记忆；状态 **ported**（本机无 CB17，未在新契约真实复验；旧证据无 raw_ide/raw_app，不冒充 ide_plus_gui/verified）。隔离 profile 等真实环境限制写入 README/SMOKE。
 - **VS Code+Tk 适配器**（ticket 11）：`adapters/vscode_tk/` 适配器/descriptor/候选记忆/42 tests 已交付，启动前清 Electron 环境、隔离 user-data-dir、Ctrl+Shift+B tasks、单帧重叠/真实退出码胶水；**真实 VS Code+Tk smoke 未跑通**：DSH 工具 shell Low 完整性，VS Code 启动前退出（0x80000003）/Electron Mojo `OpenProcess 拒绝访问 (0x5)`；统一入口返回 `ide_launch_blocked_electron`，证据 `adapters/vscode_tk/acceptance/blocked_2026-12-27/`；保持 **candidate / verified=false**，需 Medium+ 正常桌面按 SMOKE.md 复验。
-- **弹窗阻塞防护（通用，适用于任意应用）**（ticket 13，用户反馈）：新增 `core/popup_guard.py` 看门狗并接入 `run_adapter`/脚本适配器：覆盖适配器启动的任意目标应用及子进程（进程树），复用应用用 `target_processes`/`target_pids` 声明，默认 `global_fallback` 识别任意应用运行期间新出现的 native modal/提示弹窗；持久模态弹窗（Trust/登录/许可/权限/SDK/更新/Start Failed 等）超 grace 后立即终止适配器并返回 `popup_blocking`（含标题/进程/类名/next_actions），不再干等 timeout；Tip of the Day/Release Notes 等无害提示可自动关闭并记 warning；安全/登录/许可/信任类绝不自动代答。另提供 `popup-scan`（任意应用）与仅限无害弹窗的 `popup-dismiss`；Agent 按 SKILL 停下请用户处理，不用 CUA 弹窗上反复点击。真实 Win32 `#32770` 弹窗自测：5.73s 内识别、终止并关闭，证据 `.scratch/screenshot-memory/acceptance/popup_guard_selftest.json`。经独立验收发现并修正：PyCharm 冷启动无标题 `SunAwtDialog` 启动/进度窗误杀——有标题弹窗 4.5s、无标题弹窗 20s（`untitled_grace_s` 可配）后才中止。
+- **弹窗阻塞防护（ticket 13，当时行为）**：在脚本适配器 runner 接入按进程与窗口规则检测的 Windows 看门狗。持续阻塞时返回 `popup_blocking`，无害提示可关闭；当时不代答阻塞类弹窗（现行策略见 0.42.0、0.44.0）。历史 Win32 `#32770` 自测见 `.scratch/screenshot-memory/acceptance/popup_guard_selftest.json`；不代表所有软件或 runner 已过实机验收。
 - **独立验收与标题保护（ticket 12）**：独立 Agent 按 SKILL 用真实 PyCharm+Tk 完成新模板首次学习；首轮看门狗误杀 PyCharm 冷启动空标题 `SunAwtDialog`（已改 20s untitled grace），复跑 40.05s 成功产出完整报告（真实单帧重叠、真实退出码 0、completion-check 全过）。验收用户发现 `replace` 会把“五、实验结果/六、实验总结”章节标题替换掉 → 新增 `first-report-run` 预检 `heading_would_be_replaced`，要求 `after_first/sections`；完整报告生成后同步把 manifest 从中间态 `needs_assets` 更新为最终 `passed/complete`。修订后 38.27s 生成最终报告（SHA `44223c7e…`，标题保留、真实图嵌入、媒体 SHA 一致）→ 验收用户确认 → builtin PyCharm candidate 在隔离 `memory-local` 升 verified（builtin 不变）→ `accept/finalize` 成功（profile `验收用户（模拟）/5559dbf18bf0be82` v1）；拒绝→修订→确认→记录完整。全量 349 tests OK（skipped=2，其中 1 为 opt-in VS Code live）。VS Code 实机 smoke 仍受 DSH Low 完整性阻塞，ticket 11 保持 candidate。
 - **测试**：报告测试 294+ 项（含新增 01–10 测试；`tests/test_pycharm_tk_adapter.py` 24 项，其中 1 项 live skip；声明式 18 项；Code::Blocks 24 项）；真实 PyCharm smoke 证据随包。
 
@@ -92,7 +92,7 @@
 - `gui-workflow` 不再有 PyCharm 默认 recipe，必须显式 `--profile`（`--recipe` 兼容）；非 PyCharm profile 缺 `open_args` 会明确报错，不会静默套 PyCharm 参数；`verified:false` 给 warning。
 - 新增 `integrations/ide-run-capture/references/ide_profile.md`（字段表、三类打开方式、7 步接入新 IDE、验证矩阵）；`recipes/vscode_python_gui.example.json`、`ide_profile.template.json`；PyCharm recipes 补 `ide_kind/ide_label/open_args/verified`。
 - 通用文案修正：默认合成标签 `IDE：代码 + 运行面板（实拍）`；verify/close_window/next_actions/open_file 从 PyCharm 口径改为 IDE 通用口径（PyCharm 仅示例/已验证项）。
-- 报告 `figure_policy` / `ide_plus_gui` / evidence 门禁不依赖 IDE 种类；换 IDE 只需换 profile。报告测试 162 项、内置采集器测试 17 项通过。
+- 报告 `figure_policy` / `ide_plus_gui` / evidence 门禁不依赖 IDE 种类；新 IDE 需配置并验证 profile。报告测试 162 项、内置采集器测试 17 项通过。
 
 ## 0.37.0（2026-12-26）
 

@@ -201,6 +201,39 @@ class PopupWatchdogIntegrationTests(unittest.TestCase):
         self.assertEqual(result["details"]["popups"][0]["title"], "Trust Project")
         self.assertNotIn("timed_out", result["error"].lower())
 
+    def test_codeblocks_script_runner_uses_shared_focus_retry(self):
+        from core.screenshot_memory import resolve_adapter_descriptor
+
+        memory = ROOT / "screenshot_memory" / "builtin"
+        entries = json.loads((memory / "index.json").read_text(encoding="utf-8"))["entries"]
+        row = next(entry for entry in entries
+                   if entry["adapter_id"] == "codeblocks17.console_compact")
+        descriptor = resolve_adapter_descriptor(dict(row, _root=str(memory)))
+        requirement = {**self.requirement, **{key: descriptor[key]
+                       for key in ("software_id", "scene", "layout")}}
+        popup = _win(hwnd=556, title="Open Project", process="codeblocks17.exe",
+                     class_name="#32770", pid=500)
+
+        def poll_without_timer(watch):
+            with mock.patch.object(watch, "_allowed_pids", return_value={500}):
+                for now in (100.0, 105.0, 106.0):
+                    blocked = watch.poll_once(now=now)
+                    if blocked:
+                        watch.on_blocked([blocked])
+                        return
+
+        with mock.patch.object(popup_guard.PopupWatch, "start", poll_without_timer), \
+             mock.patch.object(popup_guard, "list_top_windows", return_value=[popup]), \
+             mock.patch.object(popup_guard, "dialog_texts", return_value=[]), \
+             mock.patch.object(popup_guard, "send_default_action", return_value=False) as sent:
+            result = run_adapter(descriptor, requirement, self.context,
+                                 self.tmp / "out_cb_focus", timeout_s=10)
+        self.assertEqual(result["error_code"], "popup_blocking", result)
+        item = result["details"]["popups"][0]
+        self.assertEqual(item["process"], "codeblocks17.exe")
+        self.assertEqual(item["auto_answer_failure"], "foreground_unavailable")
+        self.assertEqual(sent.call_count, 2)
+
     def test_benign_auto_dismiss_is_reported_only_as_warning(self):
         class BenignWatch:
             def __init__(self, root_pid=None, config=None, on_blocked=None, **kw):
