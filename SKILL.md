@@ -1,11 +1,11 @@
 ---
 name: lab-report-skill
 description: 通用 Word 实验报告生成助手。学习用户模板和 golden 样本，确认可填范围和版式，按实验任务生成报告并验证正文、源码与真实截图/流程图；后续复用已确认档案。
-version: "0.43.0"
+version: "0.44.0"
 license: MIT
 ---
 
-# 通用实验报告生成助手（v0.43.0）
+# 通用实验报告生成助手（v0.44.0）
 
 从 Skill 根目录运行以下命令，输出文件写入本次任务工作区。示例名和 part id 必须替换为实际值。先取得用户的 `.docx` 模板、题目、golden 样本（如有）、已有源码和运行条件；没有模板就请用户提供或选择一份实际的模板，不猜造学校格式。CLI 的管道输出和 JSON 文件用 UTF-8。没有真实运行证据，不能把运行结果或异常写成事实。
 
@@ -75,6 +75,7 @@ python core/cli.py finalize draft.json
 - `ide_plus_gui` 仍是自动单帧重叠（`single_frame=true, composite=false, overlap_confirmed=true`）；拒绝横向拼接/旧 v0.39 证据；`verify` / `completion-check --evidence` 门禁不降级。
 - 共享发布必须用户确认：`screenshot-memory-publish --shared-root screenshot_memory/shared` 先预览，用户明确同意后加 `--user-confirmed`；发布时脱敏本机路径/账号/题目数据；导入默认不信任 verified（需 `--accept-verified`）。导出/导入：`screenshot-memory-export` / `screenshot-memory-import`。
 - 非 IDE 软件（Excel/浏览器）本轮不做；不承诺未经适配的任意软件。
+- 截图耗时先看 `timings.adapter.stages` 和 `adapter_log.json`。已知默认启动目录不兼容时，可按适配器说明显式选用隔离 profile；其他环境仍优先复用，勿盲目缩短超时。非敏感弹窗首次聚焦失败后仅再试一次，仍失败则报告阻塞。
 - 不设固定分钟 SLA；记录 `timings`，避免无谓 CUA 定位与返工。真实 PyCharm 首次冷启动可能 2–3 分钟（隔离 profile/索引），后续复用需实测。
 - **弹窗阻塞（通用，不针对单一应用）**：适配器 runner 带弹窗看门狗；任意目标应用/新出现的 native modal 弹窗都会被识别。有标题阻塞弹窗约 4.5s、无标题启动/进度弹窗约 20s 后，**先做一次通用「默认动作」**：把弹窗置前按 Enter（= 弹窗自己的默认按钮，如「Open Project」的 This Window、确认框的「确定」），等价于用户按回车；不看应用名/不按窗口类分支，弹窗消失就继续跑（记 `auto_answered` warning）；仍不消失才中止。凭据/付款/许可类（password、sign in、登录、license、激活、支付…）不代答，返回 `error_code=popup_blocking` → 请用户处理；关闭后重跑 `first-report-run` 或 `screenshot-memory-revalidate`。无害提示（Tip of the Day/Release Notes）自动关闭并记 warning。详见 `docs/screenshot_memory_workflow.md` §6。
 - **任意应用弹窗通用入口**：在任何阶段（包括不是适配器 runner 的操作）发现弹窗卡住时，先 `python core/cli.py popup-scan` 获取弹窗标题/进程/kind/hwnd；无害提示可 `popup-dismiss --hwnd <id>`；`user_required` 里除凭据/付款/许可类外，适配器运行期间的阻塞弹窗会由看门狗以**通用默认动作**自动应答（不看应用名）。独立 CLI 的 `auto_answerable` 只是看门狗策略提示，不会发送按键；仍 `popup_blocking` 才请用户处理。不要反复用 CUA 点击。

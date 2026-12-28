@@ -339,13 +339,14 @@ DEFAULT_SETTINGS = {
                 "ignore_titles": [], "ignore_classes": []},
     "keep_ide_open": True,
     "isolated_profile_fallback": True,
+    "launch_profile": "standard",
     "isolated_profile_root": None,
     "review_mode": "auto",
 }
 
 _DIRECT_CONTEXT_SETTINGS = (
     "ide_exe", "python_sdk", "app_titles", "overlap", "keep_ide_open",
-    "isolated_profile_fallback", "isolated_profile_root", "launch_timeout_s",
+    "isolated_profile_fallback", "isolated_profile_root", "launch_profile", "launch_timeout_s",
     "wait_app_timeout_s", "open_timeout_s", "ready_delay_s",
     "interaction_settle_s", "final_exit_settle_s", "update_project_sdk",
 )
@@ -1923,7 +1924,12 @@ class AdapterRun:
             (time.perf_counter() - open_started) * 1000))
 
     def _launch_ide(self, project_name):
-        started = time.perf_counter()
+        mode = self.settings.get("launch_profile", "standard")
+        if mode == "isolated":
+            self.log["launch_attempts"] = [{"mode": "isolated", "reason": "explicit_profile"}]
+            return self._launch_isolated(project_name), "isolated"
+        if mode != "standard":
+            raise AdapterError("invalid_request", "launch_profile 只支持 standard 或 isolated")
         entry_path = self.project_dir / self.entry_rel
         attempt = {"mode": "standard"}
         proc = None
@@ -1986,7 +1992,14 @@ class AdapterRun:
         root = self.settings.get("isolated_profile_root")
         if not root:
             root = Path(tempfile.gettempdir()) / "pycharm_tk_profile"
-        props = prepare_isolated_profile(root, data_dir, self.log)
+        try:
+            props = prepare_isolated_profile(root, data_dir, self.log)
+        except OSError as exc:
+            raise AdapterError(
+                "ide_launch_failed", "无法准备隔离 profile：%s" % exc,
+                next_actions=[{"action": "check_isolated_profile_access",
+                               "hint": "检查工作区隔离目录和本机 IDE 配置访问权限，或先在正常桌面打开目标项目再复用。"}],
+            ) from exc
         env = dict(ide_profile.launch_env())
         env["PYCHARM_PROPERTIES"] = str(props)
         proc = _launch_pycharm(self.ide_exe, self.project_dir,

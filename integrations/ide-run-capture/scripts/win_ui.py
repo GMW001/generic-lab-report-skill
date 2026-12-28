@@ -329,6 +329,37 @@ def _looks_blank_bgra(data, width, height):
 
 
 def _content_bbox_bgra(data, width, height, threshold=10):
+    """Use Pillow's native pixel operations when available; keep exact sampling."""
+    if width <= 0 or height <= 0 or len(data) < width * height * 4:
+        return None
+    if not 0 <= threshold < 255:
+        return _content_bbox_python(data, width, height, threshold)
+    try:
+        from PIL import Image, ImageChops
+    except ImportError:
+        return _content_bbox_python(data, width, height, threshold)
+
+    step = 2 if width * height > 1_000_000 else 1
+    if step == 1:
+        r, g, b = Image.frombytes("RGB", (width, height), data, "raw", "BGRX").split()
+    else:
+        stride = width * 4
+        size = ((width + 1) // 2, (height + 1) // 2)
+        channels = []
+        for offset in range(3):
+            sampled = b"".join(data[y * stride + offset:(y + 1) * stride:8]
+                               for y in range(0, height, 2))
+            channels.append(Image.frombytes("L", size, sampled))
+        b, g, r = channels
+    maximum = ImageChops.lighter(ImageChops.lighter(r, g), b)
+    box = maximum.point([255 if v > threshold else 0 for v in range(256)]).getbbox()
+    if box is None:
+        return None
+    x0, y0, x1, y1 = box
+    return [x0 * step, y0 * step, (x1 - x0 - 1) * step + 1, (y1 - y0 - 1) * step + 1]
+
+
+def _content_bbox_python(data, width, height, threshold=10):
     """Bounding box of non-black painted pixels (detect clipped PaintWindow)."""
     if width <= 0 or height <= 0 or len(data) < width * height * 4:
         return None

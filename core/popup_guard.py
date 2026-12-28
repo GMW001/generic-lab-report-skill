@@ -423,11 +423,16 @@ if IS_WINDOWS:
             if not _bring_to_front(hwnd) or _user32.GetForegroundWindow() != int(hwnd):
                 return False
             _user32.keybd_event(vk, 0, 0, 0)
-            time.sleep(0.03)
-            _user32.keybd_event(vk, 0, 2, 0)
-            return True
         except Exception:
             return False
+        try:
+            time.sleep(0.03)
+        finally:
+            try:
+                _user32.keybd_event(vk, 0, 2, 0)
+            except OSError:
+                pass
+        return True
 
 else:  # pragma: no cover - non-Windows
     def list_top_windows():
@@ -464,6 +469,9 @@ class PopupWatch:
         self.auto_dismiss_benign = bool(config.get("auto_dismiss_benign", True))
         # 0.42.0: 通用弹窗自决（默认开）。关掉后回到旧行为：非无害弹窗直接中止。
         self.auto_answer = bool(config.get("auto_answer", True))
+        # Retry a transient foreground denial once, without ever sending a
+        # key to the wrong window or repeating a successful keypress.
+        self._focus_failed = set()
         self.allowed_processes = {
             str(x).lower() for x in
             (config.get("allowed_processes") or ALLOWED_IDE_PROCESSES)}
@@ -521,6 +529,7 @@ class PopupWatch:
             if hwnd not in current:
                 self._seen.pop(hwnd, None)
                 self._answered.pop(hwnd, None)
+                self._focus_failed.discard(hwnd)
         for hwnd, (first_seen, cand) in current.items():
             if now - first_seen < popup_grace_seconds(
                     cand, self.grace_s, self.untitled_grace_s):
@@ -537,14 +546,18 @@ class PopupWatch:
             if self.auto_answer and hwnd not in self._answered:
                 texts = dialog_texts(hwnd)
                 answerable, why = is_auto_answerable(cand, texts)
-                if answerable and send_default_action(hwnd):
-                    self._answered[hwnd] = now
-                    item = dict(cand, auto_answered=True,
-                                method="default_button", texts=list(texts)[:8],
-                                reason=why, at=time.time())
-                    with self._lock:
-                        self.handled.append(item)
-                    continue
+                if answerable:
+                    if send_default_action(hwnd):
+                        self._answered[hwnd] = now
+                        item = dict(cand, auto_answered=True,
+                                    method="default_button",
+                                    reason=why, at=time.time())
+                        with self._lock:
+                            self.handled.append(item)
+                        continue
+                    if hwnd not in self._focus_failed:
+                        self._focus_failed.add(hwnd)
+                        continue
             if hwnd in self._answered:
                 # 已经按过默认按钮，仍卡在同一个弹窗：再等一个 grace 就判阻塞。
                 if now - self._answered[hwnd] < self.grace_s:
@@ -552,6 +565,9 @@ class PopupWatch:
             item = dict(cand, first_seen=first_seen, detected_at=time.time())
             if hwnd in self._answered:
                 item["auto_answer_tried"] = True
+            elif hwnd in self._focus_failed:
+                item["auto_answer_failure"] = "foreground_unavailable"
+                item["reason"] = "未能确认弹窗在前台；未发送 Enter，请用户关闭或处理弹窗"
             with self._lock:
                 self.blocked = [item]
             return item
@@ -577,6 +593,7 @@ class PopupWatch:
     def start(self):
         self._seen = {}
         self._answered = {}
+        self._focus_failed.clear()
         try:
             self._baseline = {w.get("hwnd") for w in list_top_windows()}
         except Exception:

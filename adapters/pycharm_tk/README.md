@@ -63,6 +63,11 @@ python core/cli.py screenshot-adapter-run ^
   复制描述符并把 `adapter_dir` 改成绝对路径（或直接用 `run_adapter` 传 dict 覆盖）。
 - 也可用 Python API：`core.screenshot_adapters.run_adapter(descriptor, requirement, context, out_dir, timeout_s=600)`。
 
+已知默认配置目录会出现 Start Failed，且已有可用的隔离配置时，可传
+`profile_settings.launch_profile="isolated"` 和独立可写的 `isolated_profile_root`，
+跳过标准启动尝试；已打开正确项目仍优先复用。默认 `standard` 保持原回退行为。
+隔离目录与认证/SDK 仍须可用；这不是对冷启动索引耗时的承诺。
+
 ## 参数（requirement / context）
 
 `requirement` 需与适配器声明一致：`software_id=pycharm`、`scene=tk_single_frame_overlap`、

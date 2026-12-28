@@ -260,6 +260,34 @@ class GenericDialogAutoAnswerTests(unittest.TestCase):
             self.assertIsNotNone(item)                      # still there -> blocked
             self.assertEqual(item["hwnd"], 552)
 
+    def test_transient_foreground_denial_retries_once_without_duplicate_keypress(self):
+        win = _win(hwnd=554, title="Open Project")
+        watch = popup_guard.PopupWatch(root_pid=500)
+        watch._allowed_pids = lambda: {500}
+        with mock.patch.object(popup_guard, "list_top_windows", return_value=[win]), \
+             mock.patch.object(popup_guard, "dialog_texts", return_value=[]), \
+             mock.patch.object(popup_guard, "send_default_action", side_effect=[False, True]) as sent:
+            self.assertIsNone(watch.poll_once(now=100.0))
+            self.assertIsNone(watch.poll_once(now=105.0))
+            self.assertIsNone(watch.poll_once(now=106.0))
+            self.assertIsNone(watch.poll_once(now=107.0))
+            self.assertEqual(sent.call_count, 2)
+            self.assertTrue(watch.handled[0]["auto_answered"])
+
+    def test_persistent_foreground_denial_returns_popup_blocker(self):
+        win = _win(hwnd=555, title="Open Project")
+        watch = popup_guard.PopupWatch(root_pid=500)
+        watch._allowed_pids = lambda: {500}
+        with mock.patch.object(popup_guard, "list_top_windows", return_value=[win]), \
+             mock.patch.object(popup_guard, "dialog_texts", return_value=[]), \
+             mock.patch.object(popup_guard, "send_default_action", return_value=False) as sent:
+            watch.poll_once(now=100.0)
+            self.assertIsNone(watch.poll_once(now=105.0))
+            item = watch.poll_once(now=106.0)
+            self.assertEqual(item["auto_answer_failure"], "foreground_unavailable")
+            self.assertEqual(sent.call_count, 2)
+            self.assertFalse(watch.handled)
+
     def test_watch_does_not_auto_answer_credential_dialogs(self):
         win = _win(hwnd=553, pid=500, title="Sign in to JetBrains Account",
                    class_name="SunAwtDialog")

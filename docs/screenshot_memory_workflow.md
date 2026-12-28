@@ -1,4 +1,4 @@
-# 截图记忆与首次完整报告工作流（v0.43.0）
+# 截图记忆与首次完整报告工作流（v0.44.0）
 
 本文件是 `SKILL.md` 的展开说明：新模板首次学习不再只问字体和样品，而是把
 **截图需求 → 截图记忆/首次适配 → 首次完整报告 → 用户确认** 串成一条有门禁的流程。
@@ -270,7 +270,8 @@ Start Failed、Tip of the Day、Tk messagebox 等）时，不能让 Agent 无限
   **0.42.0 起先做一次通用「默认动作」**：把弹窗置前并按 Enter（= 弹窗自己的默认按钮，如「Open Project」的
   「This Window」、提示框的「确定」），等价于用户按回车；不看应用名、不按窗口类分支。弹窗消失就继续跑，
   `popup_handled` 里记 `auto_answered: true` 并在 warnings 里显示「已按默认按钮自动应答弹窗」；
-  若再等一个 grace 仍在 → 立即终止适配器进程树，返回 `error_code="popup_blocking"`，
+  如果前台聚焦失败，下一轮仅再试一次（不向别的窗口发键）；两次均失败返回 `foreground_unavailable`。
+  已发出 Enter 后若再等一个 grace 仍在 → 立即终止适配器进程树，返回 `error_code="popup_blocking"`，
   `error`/`details.popups` 含标题、进程、窗口类与原因；`next_actions` 指引用户处理并重跑；**不会等到 300s timeout**。
 - 无害提示（Tip of the Day / Release Notes / What's New 等）仍自动 `WM_CLOSE` 并作为 warning 记录；
   **凭据/付款/许可类**（标题或控件文字含 password、sign in、登录、license、激活、支付、验证码…）
@@ -289,3 +290,11 @@ Start Failed、Tip of the Day、Tk messagebox 等）时，不能让 Agent 无限
 - 适配器通过 descriptor 的 `popup_guard` 配置（`target_processes`/`target_pids`、`allowed_processes`、
   `ignore_title_substrings`、`grace_s`、`global_fallback`、`auto_answer`）接入；默认开启、默认 global fallback、
   默认 `auto_answer: true`；任意新适配器/任何软件都走同一套；调试时可 `"popup_guard": false`。
+
+
+## 7. 截图性能诊断与复测
+
+- 历史真实 smoke：`adapters/pycharm_tk/acceptance/smoke_2026-12-27/`。以 `result.json.timings.total_ms`（适配器口径）作分母，`timings.stages` 与日志互证；`step_ms` 已包含于 `interactions_ms`，不能重复计入。整次 runner 另含准备和外层验证。
+- 原始记录的前三阶段为 `launch_ms=149696`、`interactions_ms=25782`、`run_ms=8966`，适配器总计 `188254 ms`；记录了标准启动失败后隔离冷启动，**未单独记录索引与重试各自耗时**。交互的稳定等待保留，捕获仍需要实际像素与单帧重叠。
+- 只有已知默认配置目录不可用且可使用隔离配置时，才按适配器说明配置 `profile_settings.launch_profile=isolated`。这避免失败尝试，不跳过冷启动或索引。保持隔离目录不变可复用该上下文的缓存，不要在冷/热测试间混用统计。
+- 用相同桌面、SDK、DPI、项目、输入、超时、冷/热缓存策略和启动模式分别跑旧/新版本；每次输出到独立目录，核对 exit code 真实观察、交互通过、单帧重叠、`verification.json.ok=true` 后才比较端到端耗时。显式隔离与标准启动后回退的比较应另列。像素扫描微基准不等于端到端测量。

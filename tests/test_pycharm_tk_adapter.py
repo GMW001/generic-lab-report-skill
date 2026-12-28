@@ -268,6 +268,32 @@ class PyCharmTkAdapterContractTests(unittest.TestCase):
 
 
 class PyCharmTkAdapterHelperTests(unittest.TestCase):
+    def test_explicit_isolated_launch_skips_standard_attempt(self):
+        from types import SimpleNamespace
+        from unittest.mock import Mock, patch
+        isolated = Mock(return_value={"hwnd": 1})
+        session = SimpleNamespace(settings={"launch_profile": "isolated"},
+                                  log={}, _launch_isolated=isolated)
+        with patch.object(adapter, "_launch_pycharm") as standard:
+            window, mode = adapter.AdapterRun._launch_ide(session, "demo")
+        standard.assert_not_called()
+        isolated.assert_called_once_with("demo")
+        self.assertEqual((window, mode), ({"hwnd": 1}, "isolated"))
+        self.assertEqual(session.log["launch_attempts"][0]["reason"], "explicit_profile")
+
+    def test_native_bbox_matches_fallback_in_both_sampling_modes(self):
+        win_ui = adapter.win_ui
+        for width, height in ((17, 13), (1101, 911)):
+            with self.subTest(size=(width, height)):
+                data = bytearray(width * height * 4)
+                for x, y, channel, value in ((2, 4, 0, 11), (8, 8, 1, 12),
+                                              (16, 12, 2, 10), (5, 9, 2, 255),
+                                              (0, 0, 3, 255)):
+                    data[(y * width + x) * 4 + channel] = value
+                frame = bytes(data)
+                self.assertEqual(win_ui._content_bbox_bgra(frame, width, height),
+                                 win_ui._content_bbox_python(frame, width, height))
+
     """Pure resolution/geometry/auto-review helpers (no desktop)."""
 
     def setUp(self):
